@@ -1,20 +1,4 @@
-/** v4.2.35 验证：DNR 的 `regexFilter` 能按 scheme 拦住请求，且与 `requestDomains`/`tabIds` 共存。
- *
- *  背景：https 账号的 Authorization 规则要加 `regexFilter: '^https://'`，让账号被
- *  导到同 host 的 http 时**不再带 Bearer**（v4.2.35 修复）。这条判据不依赖云端账号库：
- *  直接在扩展页里装一条与会话规则同形的 `modifyHeaders` 规则，观察本地服务端收到的头。
- *
- *  A https 请求被正则命中（头出现）——证明 regexFilter + requestDomains + tabIds 可共存；
- *  B 同一页签导航到 http ——头消失（正则挡住）；
- *  C 去掉 regexFilter 后 http 请求**又**带上头——证明 B 的"消失"是正则造成的，
- *    不是 main_frame 不匹配或 tabId 不对。
- *  D https 请求命中 Cookie 回放规则（`Cookie: SID=…` 被 set）——v4.2.38 的回落；
- *  E 同一规则在 http 上不命中 ⇒ 会话 Cookie 不会落进明文请求；
- *  F 规则把父域写进 `initiatorDomains` 时，子域页面发起的请求**仍命中** ——
- *    证明「只写账号 host」不会在账号页面被重定向到子域时把 Bearer 关掉。
- *
- *  服务端：http 与 https 都绑 127.0.0.2；`qllocal.test` 经 host-resolver-rules 解析到它，
- *  443 用自签证书（--ignore-certificate-errors）。 */
+// DNR scheme 拦截判据
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +17,6 @@ const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
 mf.host_permissions = ['*://qllocal.test/*', '*://sub.qllocal.test/*', '*://127.0.0.1/*'];
 fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
 
-/* ---- 自签证书（CN=qllocal.test，与 verify-httpscheme 同方案） ---- */
 x509.cryptoProvider.set(globalThis.crypto);
 const certAlg = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
 const certKeys = await globalThis.crypto.subtle.generateKey(certAlg, true, ['sign', 'verify']);
@@ -115,7 +98,6 @@ const ctx = await chromium.launchPersistentContext(profile, {
     '--no-first-run',
     '--ignore-certificate-errors',
     '--host-resolver-rules=MAP qllocal.test 127.0.0.2, MAP sub.qllocal.test 127.0.0.2',
-    // 本机若配了系统代理，请求会绕开 host-resolver-rules 指向的本地服务
     '--no-proxy-server',
   ],
 });
@@ -203,9 +185,6 @@ const controlHit = await (async () => {
 check('C 去掉 regexFilter 后 http 又带上头（B 的缺席确实来自正则）', controlHit !== null,
   `token=${controlHit?.token ?? '无'}`);
 
-/* ---- D/E：同一机制用在 Cookie 上（v4.2.38 的回放限定）----
- * 产品里 https 账号的 nav/sub 两条 set 规则带 `regexFilter: '^https://'`，
- * 这里用同形的会话规则验证"正则确实只让 Cookie 落在 https 上"。 */
 await page.evaluate(async (id) => {
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [9002],
@@ -255,9 +234,6 @@ check('E http 请求不命中 `^https://`，回放 Cookie 不落明文',
   cookieHttp !== null && !(cookieHttp.cookie ?? '').includes('SID=HTTPS-ONLY'),
   `cookie=${cookieHttp?.cookie ?? '无'}`);
 
-/* ---- F：父域条目对子域 initiator 仍然生效（产品里 initiatorDomains 只写账号 host）----
- * 账号站点常被重定向到 www/sub 子域；若 Chrome 不把父域条目匹配到子域 initiator，
- * v4.2.32 的收窄就会在子域页面上把 Bearer 关掉。 */
 const subTabId = await page.evaluate(async () => {
   const t = await chrome.tabs.create({ url: 'http://sub.qllocal.test/subpage', active: true });
   return t.id;

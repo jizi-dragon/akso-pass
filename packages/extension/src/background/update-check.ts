@@ -1,20 +1,4 @@
-/**
- * 更新提醒（后台半边）—— **只提醒，不自动更新**。
- *
- * 产品口径（2026-11-09 用户确认）：
- *   · 打开浏览器时若发现新版本 → 角标 + 页面横幅提醒；
- *   · 点击跳转 GitHub Releases，由用户**自己下载安装**；
- *   · 无论是否更新，用户必须知情：横幅显示"当前 / 最新 / 不会自动更新"。
- *
- * 触发点：
- *   · `chrome.runtime.onStartup`（浏览器启动）；
- *   · `chrome.runtime.onInstalled`（安装/更新本扩展）；
- *   · `chrome.alarms` 每 6 小时（SW 会被回收，不能靠 setTimeout）；
- *   · 用户点"检查更新"（`update.check`）。
- *
- * 网络：akso-cloud 自托管的 `latest.json`（不再直连 GitHub API，避免匿名配额）。
- * 失败**绝不影响任何业务功能**，只把原因记进 `UpdateState.error`，UI 里可显示"上次检查失败"。
- */
+// 新版本检查与提醒
 import { EXT_VERSION, LOCAL_KEYS } from '../shared/constants';
 import {
   applyUpdateDefaults,
@@ -63,7 +47,6 @@ export function applyUpdateBadge(state: UpdateState): void {
       void chrome.action.setTitle({ title: `Akso Pass v${state.currentVersion}` });
     }
   } catch {
-    // SW 冷启动瞬间 action 偶发不可用；提醒是"尽力而为"，不能抛
   }
 }
 
@@ -77,10 +60,6 @@ export async function getUpdateState(): Promise<UpdateState> {
   return state;
 }
 
-/**
- * 检查一次。`force=false` 时受 6 小时间隔约束（启动/定时器走这条）；
- * 用户点"检查更新"用 `force=true`。
- */
 export async function checkForUpdate(options: { force?: boolean } = {}): Promise<UpdateState> {
   const state = await readState();
   state.currentVersion = EXT_VERSION;
@@ -98,10 +77,6 @@ export async function checkForUpdate(options: { force?: boolean } = {}): Promise
       signal: controller.signal,
       cache: 'no-store',
     });
-    /*
-     * fetch 期间用户/其它页面可能已经改过 state（忽略版本、手动检查、
-     * 或测试直接写入）。写入前重新读一次，避免把旧快照覆盖回去。
-     */
     const next = await readState();
     next.currentVersion = EXT_VERSION;
     next.checkedAt = now;
@@ -139,7 +114,6 @@ export async function checkForUpdate(options: { force?: boolean } = {}): Promise
   }
 }
 
-/** 用户点"忽略此版本"：同一版本不再打扰（换新版本会重新提醒）。 */
 export async function dismissUpdate(version?: string): Promise<UpdateState> {
   const state = await readState();
   state.currentVersion = EXT_VERSION;
@@ -177,9 +151,7 @@ export function registerUpdateCheck(): void {
         chrome.alarms.create(ALARM_NAME, { periodInMinutes: ALARM_PERIOD_MINUTES });
       }
     }).catch(() => {
-      // 拿不到 alarms（权限缺失/旧浏览器）时退化为"仅启动与手动检查"
     });
-    // 浏览器启动时 SW 不一定立刻醒：这里再兜一次"首次打开且从未检查过"的场景
     void checkForUpdate();
   } catch {
     // 更新提醒是附加能力，任何一步失败都不能影响 SW 的主体逻辑

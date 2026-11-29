@@ -1,4 +1,4 @@
-/** C-pre: patch dist/background.js 的 https:// 模板字面量为 http://（体验用临时补丁） */
+// 临时补丁 dist 的 scheme
 import fs from 'node:fs';
 const f = 'dist/background.js';
 let c = fs.readFileSync(f, 'utf8');

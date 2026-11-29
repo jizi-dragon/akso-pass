@@ -1,3 +1,5 @@
+// 亲子继承验证
+
 /** 亲子继承（opener 继承）功能验证（v3.9.6） */
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
@@ -49,7 +51,6 @@ const bs0 = await bindingsOf();
 const tabA = bs0.find((b) => b.accountId === accountId)?.t;
 console.log(`账号=${accountId} 绑定页签 tabA=${tabA}`);
 
-/* O1: A 的页签内 window.open 同站弹窗 → 自动继承 */
 const tabAPage = ctx.pages().find((p) => p.url().includes('example.com'));
 if (!tabAPage) { console.log('未找到 A 页签 Page'); process.exit(1); }
 const [popup1] = await Promise.all([
@@ -87,7 +88,6 @@ console.log(`O3 手动页签不继承: ${!bs3.some((b) => b.t === manualTabId) ?
 /* O4: A 原页签仍绑定 */
 console.log(`O4 原页签保持绑定: ${bs3.some((b) => b.t === tabA && b.accountId === accountId) ? '✔' : '✖'}`);
 
-/* O5: 继承弹窗的种子管道（bridge→MAIN→命名空间 localStorage）端到端畅通 */
 console.log(`O5 弹窗 URL: ${popup1.url()}`);
 const seedRes = await page.evaluate(async ({ tabId, accountId }) => {
   try {
@@ -99,7 +99,6 @@ const seedRes = await page.evaluate(async ({ tabId, accountId }) => {
 }, { tabId: popup1TabId[1], accountId });
 console.log(`O5 bridgeDown: ${JSON.stringify(seedRes)}`);
 await popup1.waitForTimeout(600);
-/* SPA 语义：读裸键 __auth_token__ → patch 重定向到命名空间 → 拿到 A 的 token */
 const bareRead = await popup1.evaluate(() => localStorage.getItem('__auth_token__'));
 console.log(`O5 裸键读(SPA 视角)=${JSON.stringify(bareRead)}`);
 console.log(`O5 种子管道端到端: ${bareRead === 'TESTTOKEN-ABC123' ? '✔' : '✖'}`);

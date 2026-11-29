@@ -1,17 +1,4 @@
-/**
- * v4.2.45 回归：**调试跳转能在真实页签里解析出对象 / 生命周期 / 工作流地址**。
- *
- * 为什么必须真浏览器：解析函数是在**页面主世界**注入执行的（要走 DNR 的 Bearer、
- * 读页面自己的 `__auth_token__`、拿 `chrome.tabs.get(tabId).url` 的 origin），
- * 静态判据只能证明 URL 拼接对，证明不了这条链路真的通。
- *
- * 构造：本地 HTTP 服务同时扮演「平台业务页」与三个平台接口：
- *   - `/web/view?mid=m-1`  只有 mid → 走菜单反查 objectId；
- *   - `/web/view?bid=…`    直接带 bid；
- *   - `/web/plain`         有 token、没有对象上下文；
- *   - `/web/notoken`       没有 token。
- * 断言四个场景 + 三个地址形状 + 「带 bid 时不再请求菜单」。
- */
+// 调试跳转真机判据
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -25,7 +12,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIST = path.join(ROOT, 'dist');
 const TMP = path.join(ROOT, 'tmp');
 
-/* ---- 口径判据（v4.2.48）：调试浮层必须复用共用网格内核，不能自绘一套 ---- */
 {
   const src = stripComments(
     fs.readFileSync(path.join(ROOT, 'packages', 'extension', 'src', 'content', 'debug-overlay.ts'), 'utf8'),
@@ -43,7 +29,6 @@ const TMP = path.join(ROOT, 'tmp');
   }
 }
 
-
 {
   const src = stripComments(
     fs.readFileSync(path.join(ROOT, 'packages', 'extension', 'src', 'background', 'service-worker.ts'), 'utf8'),
@@ -59,7 +44,6 @@ const TMP = path.join(ROOT, 'tmp');
     process.exit(1);
   }
 }
-
 
 function findPwChromium() {
   const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
@@ -113,8 +97,6 @@ const server = http.createServer((req, res) => {
   }
   if (u.pathname === '/api/platform/Layout/GetFormInstance') {
     calls.form++;
-    // 页面地址带 noform=1 时模拟「该对象没有可读的表单实例」：接口 500，
-    // 解析应当继续（对象 id 来自 URL），只是拿不到名称/生命周期，不能整次失败。
     if ((req.headers.referer ?? '').includes('noform=1')) {
       req.resume();
       res.writeHead(500, { 'content-type': 'application/json' });
@@ -161,7 +143,6 @@ const server = http.createServer((req, res) => {
       data: [
         { id: 'wf-1', name: '变更审批流程', code: 'DC_FLOW__c', status: 20, newVersionWorkflowConfigId: 'cfg-1', lifecycleStatusIds: null },
         { id: 'wf-2', name: '变更关闭流程', code: 'DC_CLOSE__c', status: 20, newVersionWorkflowConfigId: 'cfg-2', lifecycleStatusIds: null },
-        // 停用（30）/ 未启用（10）都要被过滤掉：列表里留着只会点进空编辑器
         { id: 'wf-3', name: '已停用的旧流程', code: 'OLD__c', status: 30, newVersionWorkflowConfigId: 'cfg-3', lifecycleStatusIds: null },
         { id: 'wf-4', name: '还没启用', code: 'DRAFT__c', status: 10, newVersionWorkflowConfigId: 'cfg-4', lifecycleStatusIds: null },
       ],
@@ -270,7 +251,6 @@ try {
   );
   check('A 对象名与 code 透传', a.data?.object?.name === '演示对象' && a.data?.object?.code === 'demo__c');
 
-  /* E. Alt+2 页面热键：页面侧监听 → 后台注入浮层 → Esc 关闭 */
   await p1.bringToFront();
   await p1.keyboard.press('Alt+2');
   await p1.waitForTimeout(1200);
@@ -295,9 +275,6 @@ try {
       overlay.hint,
     `${overlay.kinds.join(',')} / ${overlay.names.join(',')}`,
   );
-  /* F. 第二层：点「工作流」直接列该对象上启用的工作流（v4.2.50）
-     ★ 用 el.click() 而不是 dispatchEvent：click() 的事件带 composed=true，会真的
-       穿过 shadow 边界冒泡到 host —— 正是 v4.2.51 踩过的「点面板内任意处把浮层关掉」。 */
   const clickCell = (key) =>
     p1.evaluate((k) => {
       const sr = document.getElementById('ql-debug-overlay-host')?.shadowRoot;
@@ -323,14 +300,11 @@ try {
   check('F 页脚提示切到编辑器', /编辑器/.test(wfView.tip), wfView.tip);
   check('F 工作流接口只调一次', calls.workflows === 1, `workflows=${calls.workflows}`);
 
-  /* G. 点工作流 → 打开编辑器深链（必须用 config id，不是 workflowBasicId） */
   const newPage = ctx.waitForEvent('page', { timeout: 6000 }).catch(() => null);
   await clickCell('wf-1');
   const popup = await newPage;
   check('G 点击工作流打开新页签', !!popup, popup?.url() ?? '');
   check('G 编辑器地址用 config id', /\/admin\/config\/workflow\/edit\?__edit=2&id=cfg-1/.test(popup?.url() ?? ''), popup?.url() ?? '');
-  /* 真实点击时新页签会被激活，原页进入 hidden；测试里显式 bringToFront 复现这一步，
-     否则 Playwright 可能只创建了后台页签，原页仍是 visible。 */
   await popup?.bringToFront().catch(() => undefined);
   await p1.waitForTimeout(300);
   check(
@@ -345,7 +319,6 @@ try {
   const closed = await p1.evaluate(() => !document.getElementById('ql-debug-overlay-host'));
   check('E Esc 关闭浮层', closed);
 
-  /* B. 带 bid：直接解析；菜单表仍只取一次（业务菜单入口要用） */
   const menuBefore = calls.menu;
   const p2 = await ctx.newPage();
   await p2.goto(`${BASE}/web/view?bid=${OBJ}`);
@@ -368,7 +341,6 @@ try {
   const d = await resolveFor(p4);
   check('D 未登录时明确报错', !d.ok && /未登录/.test(d.error ?? ''), d.error ?? '');
 
-  /* H. 反向解析：对象配置页（?id= 就是 objectId，v4.2.51） */
   const p5 = await ctx.newPage();
   await p5.goto(`${BASE}/admin/config/basic-objects/edit/base?id=${OBJ}`);
   await p5.waitForTimeout(500);
@@ -384,13 +356,11 @@ try {
   );
   check('H 反查后仍有业务菜单', h.ok && h.data?.menus?.[0]?.name === '变更控制单', JSON.stringify(h.data?.menus ?? []));
 
-  /* H2. 反向解析：对象关系页（同属 basic-objects/edit，?id= 取参，v4.2.52） */
   await p5.goto(`${BASE}/admin/config/basic-objects/edit/relation?id=${OBJ}`);
   await p5.waitForTimeout(500);
   const h2 = await resolveFor(p5);
   check('H2 对象关系页能反查', h2.ok && h2.data?.object?.id === OBJ, JSON.stringify(h2).slice(0, 160));
 
-  /* K. 对象没有可读表单实例时：不整次失败，只少名称/生命周期，其余入口照常（v4.2.53） */
   await p5.goto(`${BASE}/admin/config/basic-objects/edit/base?id=${OBJ}&noform=1`);
   await p5.waitForTimeout(500);
   const k = await resolveFor(p5);
@@ -403,7 +373,6 @@ try {
     `${kTargets.length} 格 / ${kTargets.map((t) => t.kind).join(',')}`,
   );
 
-  // K2. 表单实例与启用对象表都拿不到时，才允许生命周期置灰（仍然整页可用）
   await p5.goto(`${BASE}/admin/config/basic-objects/edit/base?id=${OBJ}&noform=1&noobjects=1`);
   await p5.waitForTimeout(500);
   const k2 = await resolveFor(p5);
@@ -414,7 +383,6 @@ try {
     `${k2Targets.length} 格 / ${k2Targets.map((t) => t.kind).join(',')}`,
   );
 
-  /* I. 反向解析：生命周期页（只有 lifecycleId，扫 AllEnableObjects 反查对象） */
   const allBefore = calls.allObjects;
   const p6 = await ctx.newPage();
   await p6.goto(`${BASE}/admin/config/lifecycle/${LIFE}?__edit=2`);
@@ -423,7 +391,6 @@ try {
   check('I 生命周期页能反查对象', i.ok && i.data?.object?.id === OBJ, JSON.stringify(i).slice(0, 200));
   check('I 生命周期页确实扫了对象表', calls.allObjects > allBefore, `allObjects ${allBefore}→${calls.allObjects}`);
 
-  /* J. 反向解析：工作流编辑页（?id= 是 config id，必须换成 objectId） */
   const p7 = await ctx.newPage();
   await p7.goto(`${BASE}/admin/config/workflow/edit?__edit=2&id=cfg-1`);
   await p7.waitForTimeout(500);
@@ -438,8 +405,3 @@ try {
 
 console.log(`=== ${results.filter(Boolean).length}/${results.length} 通过 ===`);
 process.exit(results.every(Boolean) ? 0 : 1);
-
-
-
-
-

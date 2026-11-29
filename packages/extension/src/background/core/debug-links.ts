@@ -1,17 +1,4 @@
-/**
- * 调试跳转（v4.2.45，Alt+2）：业务页 ↔ 对象配置 / 布局 / 生命周期 / 工作流 / 对象接口。
- *
- * ★ 数据链路（全部只读）：
- *   1. 正向：`bid` 就是 objectId；只有 `mid` 时用 `Menu/GetUserMenuPermission` 反查；
- *   2. 反向（v4.2.51）：管理端页面也能解析——对象配置/列表布局/对象接口取 `?id=`，
- *      表单布局取 `?bid=`，工作流编辑页用 config id 调 `GetWorkflowBasic` 拿 objectId，
- *      生命周期页用 `lifecycleId` 扫 `AllEnableObjects` 反查对象；
- *   3. `Layout/GetFormInstance {objectId, instanceId}` 拿 basicObject（含 lifeCycleId）；
- *   4. 业务菜单按 `objectId` 过滤同一份菜单权限表，得到回业务页的入口。
- *
- * ★ 解析函数在页面主世界执行：这样 DNR 能按账号补 Bearer、`_qlck` 缓存分区也生效；
- *   同时读的是**页面自己的** `__auth_token__`，不在扩展侧另存一份令牌。
- */
+// 调试跳转地址解析
 
 import { buildDebugTargets } from '../../shared/deeplinks';
 import type { DebugLinks, DebugMenuRef, DebugWorkflowRef } from '../../shared/messages';
@@ -26,10 +13,6 @@ interface PageDebugContext {
   error?: string;
 }
 
-/**
- * ★ 本函数会被 `chrome.scripting.executeScript({ world: 'MAIN', func })`
- *   序列化后注入页面，**不能引用模块作用域的任何变量**（类型注解会被擦除，OK）。
- */
 async function pageResolveDebugContext(): Promise<PageDebugContext> {
   const read = (key: string): string => {
     const q = new URLSearchParams(location.search);
@@ -106,14 +89,12 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
     let lifecycleId = '';
     let instanceId = read('id') || read('instanceId') || '';
 
-    // 生命周期详情页：/admin/config/lifecycle/<lifecycleId>
     const lifeMatch = pathname.match(/\/admin\/config\/lifecycle\/([A-Za-z0-9_-]{8,64})/);
     if (lifeMatch) {
       lifecycleId = lifeMatch[1];
       instanceId = '';
     }
 
-    // 工作流编辑器：?id= 是 newVersionWorkflowConfigId，不是 objectId
     if (!objectId && /\/admin\/config\/workflow\/edit\b/.test(pathname)) {
       const cfgId = read('id');
       if (cfgId) {
@@ -125,18 +106,14 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
           lifecycleId = lifecycleId || str(wf.lifecycleId);
         }
       }
-      // 这里的 ?id= 是工作流 config id，不是实例 id；传给 GetFormInstance 会被当成实例而失败
       instanceId = '';
     }
 
-    // 管理端其它配置页：对象配置 / 列表布局 / 对象关系用 ?id=，表单布局用 ?bid=
     if (
       !objectId &&
       /\/admin\/config\/(basic-objects\/edit\/(base|list-layout|relation)|object-interface\/detail)\b/.test(pathname)
     ) {
       objectId = read('id');
-      // ★ 管理端 ?id= 是**对象** id，不是实例 id；必须清空，否则 GetFormInstance 会拿对象 id
-      //   当 instanceId 查实例，接口失败，整页 Alt+2 就报「读取对象信息失败」（v4.2.53 修）。
       instanceId = '';
     }
     if (!objectId && /\/admin\/config\/form-layout\/list\b/.test(pathname)) {
@@ -144,7 +121,6 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
       instanceId = '';
     }
 
-    // 拿一次菜单权限表：既用于 mid 反查，也用于「业务菜单」入口
     let allMenus: Array<Record<string, unknown>> = [];
     try {
       const raw = (await call('/api/platform/Menu/GetUserMenuPermission')) as unknown;
@@ -153,7 +129,6 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
       allMenus = [];
     }
 
-    // 生命周期页只有 lifecycleId：扫启用对象表反查（平台没有 lifecycle → object 的直连接口）
     if (!objectId && lifecycleId) {
       try {
         const raw = (await call('/api/platform/BasicObject/AllEnableObjects')) as unknown;
@@ -161,7 +136,6 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
         const hit = all.find((o) => str(o.lifeCycleId) === lifecycleId);
         if (hit) objectId = str(hit.id);
       } catch {
-        // 反查失败只影响「这一页能不能跳」，不影响别的入口；下面没有 objectId 会给出明确报错
       }
     }
 
@@ -185,8 +159,6 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
     }
 
     // 对象详情（名称 / code / 生命周期）。
-    // ★ 失败要容忍：配置页上有些对象没有可读的表单实例（或没配菜单/生命周期），
-    //   这个接口会失败；对象 id 已经从 URL 拿到，跳转照样成立，不能因此整次解析失败。
     let form: Record<string, unknown> | null = null;
     try {
       const raw = (await call('/api/platform/Layout/GetFormInstance', {
@@ -200,8 +172,6 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
     let basic = (form?.basicObject && typeof form.basicObject === 'object'
       ? form.basicObject
       : (form ?? { id: objectId })) as Record<string, unknown>;
-    // GetFormInstance 对「没有表单实例」的对象会回 code=500（实测「数据不存在」）。
-    // 退一层：从启用对象表按 id 找名称 / code / lifecycleId —— 跳转信息就够了。
     if (!form || !str(basic.name)) {
       try {
         const raw = (await call('/api/platform/BasicObject/AllEnableObjects')) as unknown;
@@ -220,7 +190,6 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
     const lifeId = str(basic.lifeCycleId) || str(lifeRaw?.id) || lifecycleId;
     const enabled = basic.enableLifeCycle !== false;
 
-    // 业务菜单：按 objectId 过滤；linkurl 不是站内路径时退回 /web/view?mid=
     const menus: DebugMenuRef[] = [];
     const seen = new Set<string>();
     for (const m of allMenus) {
@@ -253,15 +222,6 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
   }
 }
 
-/**
- * 在页面里列该对象上**启用**的工作流（v4.2.50）。
- *
- * ★ 平台列表页不解析任何 URL 筛选参数（bundle 里没有 searchParams → filters 的代码），
- *   所以「只显示该对象生命周期上的工作流」不能靠深链，只能在页面上下文里自己取数：
- *   由页面自己的 token 带 Bearer 调 `GetObjectWorkflowList`。
- * ★ `status`：10 未启用 / 20 启用 / 30 禁用 / 40 编辑中（平台枚举），只回 20 ——
- *   其余状态都没有可运行的当前版本，列出来只会点进空编辑器。
- */
 async function pageLoadObjectWorkflows(objectId: string): Promise<{ workflows?: DebugWorkflowRef[]; error?: string }> {
   const readToken = (): string => {
     const raw = window.sessionStorage.getItem('__auth_token__') ?? window.localStorage.getItem('__auth_token__');
@@ -301,12 +261,6 @@ async function pageLoadObjectWorkflows(objectId: string): Promise<{ workflows?: 
   }
 }
 
-/**
- * 列某个页签当前对象上启用的工作流。
- *
- * ★ tabId 由 background 从 `sender` 取（内容脚本不可自报），objectId 也要先过形状校验：
- *   它会进页面 fetch 的 body，不能让页面借扩展之手打任意 id。
- */
 export async function loadObjectWorkflows(
   tabId: number,
   objectId: string,
@@ -332,13 +286,6 @@ export async function loadObjectWorkflows(
   }
 }
 
-/**
- * 解析某个页签的调试目标。
- *
- * ★ origin 取自 `chrome.tabs.get(tabId).url`，不是页面回传值：
- *   三个按钮最终都由 background 打开，若用页面自报 origin，恶意页面就能把
- *   「对象配置」按钮指向任意站点。
- */
 export async function resolveDebugLinks(
   tabId: number,
 ): Promise<{ ok: true; data: DebugLinks } | { ok: false; error: string }> {

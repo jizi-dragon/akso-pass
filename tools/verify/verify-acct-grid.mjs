@@ -1,21 +1,4 @@
-/**
- * 定尺网格（三个轮盘共用）的回归判据 —— v4.1.2。
- *
- *     node tools/verify/verify-acct-grid.mjs        # 真起 Chromium，约 15 秒
- *
- * ## 它防的四类事（全部来自真实缺陷）
- *
- * | # | 症状 | 判据 |
- * |---|---|---|
- * | 1 | **静默丢项**：`WHEEL_MAX = 10` / `slice(0, 10)`，超出直接丢弃（Hub 只写一行"仅显示前 10 个"） | 18 项必须渲染 **18 格**；26 项必须**全部进 DOM** |
- * | 2 | **文字随位置倾斜**：径向标签沿切线 `rotate()`，左半侧再翻 180° | 断言网格里**零旋转** |
- * | 3 | ★★ **空页死角**：滚轮守卫写成"这一页有没有内容" ⇒ 切到**空盒子**后滚轮失效，**用户被困住** | `wheelIntent()` 的**纯函数**判据：空页、不足一屏、滚到边界 ⇒ 都必须返回 `'page'` |
- * | 4 | **样式两处维护**：网格要给 4 个表面用，小窗用 `<link>`、浮层只能内联 ⇒ 各写一份必漂 | ① 构建产物 `acct-grid.css` 与 `grid-style.ts` 的常量**逐字节一致** ② 三个浮层都引用**共用常量**（不是各抄一份） |
- *
- * ★ 第 1 条只能靠**计数**：截图里少 8 个账号，人眼不一定数得出来（它们本来被排成环形）。
- * ★ 第 3 条只能靠**纯函数**：它是个"边界判定"，真机里要制造空盒子 + 滚轮事件才能复现，
- *   而拿合成数据直接调它既快又准（真机那条另在 ③-运行期 里用事件验一次）。
- */
+// 网格轮盘回归判据
 import { readdirSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -36,8 +19,6 @@ if (!existsSync(path.join(DIST, 'manifest.json'))) {
 }
 ok('dist/manifest.json 存在（跑前必须 npm run build）');
 
-/* ══════════════ ① 源码：不得再有硬截断、环形原语 ══════════════ */
-// ★★ 必须**剥注释**：删除说明里会逐字写出被删掉的名字（规则 23/24、PITFALLS #35）。
 console.log('\n=== ① 源码：无硬截断、无环形残留 ===');
 const code = (rel) => stripComments(readFileSync(path.join(SRC, rel), 'utf8'));
 const gridSrc = code('ui/wheel/grid-core.ts');
@@ -59,7 +40,6 @@ for (const [name, re] of [
   ['radialText(', /\bradialText\s*\(/],
   ['sectorPath(', /\bsectorPath\s*\(/],
 ]) {
-  // 几何原语若还在，会让人以为"还有地方在画环"（PITFALLS #19 的形态）
   const hits = readdirSync(path.join(SRC, 'ui/wheel'))
     .filter((f) => f.endsWith('.ts'))
     .filter((f) => re.test(stripComments(readFileSync(path.join(SRC, 'ui/wheel', f), 'utf8'))));
@@ -70,7 +50,6 @@ for (const [name, re] of [
   }
 }
 
-/* ══════════════ ①-b 数字键快选已移除，Esc 优先于输入框守卫 ══════════════ */
 console.log('\n=== ①-b 数字键已移除；Esc 在任意焦点下关闭 ===');
 const keyOverlays = [
   ['content/wheel-overlay.ts', '账号浮层'],
@@ -97,13 +76,11 @@ if (/ag-key|数字键/.test(itemSrc + readFileSync(path.join(SRC, 'ui/wheel/grid
   ok('角标与「按数字键」文案已清除');
 }
 
-/* ══════════════ ② 样式：唯一源 + 构建产物一致 ══════════════ */
 console.log('\n=== ② 样式：唯一源，且构建产物与它逐字节一致 ===');
 const styleSrc = readFileSync(path.join(SRC, 'ui/wheel/grid-style.ts'), 'utf8');
 const generated = readFileSync(path.join(SRC, 'ui/wheel/acct-grid.css'), 'utf8');
 const inDist = readFileSync(path.join(DIST, 'ui/wheel/acct-grid.css'), 'utf8');
 
-// 从 grid-style.ts 里取出 ACCT_GRID_CSS 的模板串内容（不剥注释：CSS 注释是内容的一部分）
 const m = /export const ACCT_GRID_CSS = `([\s\S]*?)`;\n/.exec(styleSrc);
 if (!m) {
   fail('grid-style.ts 里找不到 ACCT_GRID_CSS 模板串');
@@ -131,7 +108,6 @@ for (const f of overlays) {
   }
 }
 
-/* ══════════════ ③ wheelIntent：空页/边界必须能切页（纯函数） ══════════════ */
 console.log('\n=== ③ 滚轮意图：空页与边界都必须能切页（纯函数）===');
 {
   const { build } = await import(pathToFileURL(path.join(ROOT, 'node_modules/esbuild/lib/main.js')).href);
@@ -142,7 +118,6 @@ console.log('\n=== ③ 滚轮意图：空页与边界都必须能切页（纯函
   });
   const mod = await import(pathToFileURL(outfile).href);
 
-  /** 造一个假 grid（只需要 scrollHeight/clientHeight/scrollTop 三个数） */
   const fake = (scrollHeight, clientHeight, scrollTop) => ({ scrollHeight, clientHeight, scrollTop });
 
   const cases = [
@@ -165,7 +140,6 @@ console.log('\n=== ③ 滚轮意图：空页与边界都必须能切页（纯函
   if (!mismatched) {
     ok(`${cases.length} 个边界用例全部正确（**空页能切、边界能切**）`);
   }
-  // ★ 这条是本次事故的**直接判据**：空页绝不能被判成 'scroll'（那就等于滚轮失效、用户被困）
   if (mod.wheelIntent(1, fake(0, 300, 0)) === 'page' && mod.wheelIntent(-1, fake(0, 300, 0)) === 'page') {
     ok('空页双向都能切页（事故场景：切到空盒子后滚轮失效 —— 已修）');
   } else {
@@ -173,7 +147,6 @@ console.log('\n=== ③ 滚轮意图：空页与边界都必须能切页（纯函
   }
 }
 
-/* ══════════════ ④ 运行期：渲染计数 + 定尺几何 ══════════════ */
 function findChromium() {
   const base = path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
   if (!existsSync(base)) return null;
@@ -194,7 +167,6 @@ if (!exe) {
   const browser = await chromium.launch({ executablePath: exe, headless: true });
   const page = await browser.newPage({ viewport: { width: 704, height: 720 } });
 
-  // ★ 注入**真实样式**：不注入的话网格是 display:block，永远不溢出
   //   ⇒ "可滚动"那条判据恒为假红（第一版就栽在这）。
   await page.setContent('<!doctype html><html><head></head><body></body></html>');
   await page.addStyleTag({ content: generated });
@@ -224,7 +196,6 @@ if (!exe) {
       });
       const grid = root.querySelector('.ag-grid');
       if (squeeze && grid) grid.style.maxHeight = '180px';
-      // ★ 位置用**相对容器**的偏移，不用视口坐标：本判据连续渲染多次，它们纵向堆叠
       //   ⇒ 视口坐标当然不同（第一版就是这么假红的）。
       const first = grid?.querySelector('.ag-cell');
       const r = first?.getBoundingClientRect();
@@ -285,7 +256,6 @@ if (!exe) {
   if (/^\d+\/20 个 · 在线 \d+/.test(result.meta)) ok(`标题栏容量口径正确（${result.meta}）`);
   else fail(`标题栏容量口径不对：「${result.meta}」`);
 
-  /* ── 真机再验一次"空页不死角"：8 个项 + 2 页，滚轮必须能换页 ── */
   const wheeled = await page.evaluate(async ({ bundleSrc }) => {
     const url = URL.createObjectURL(new Blob([bundleSrc], { type: 'text/javascript' }));
     const mod = await import(url);
@@ -307,7 +277,6 @@ if (!exe) {
     paint();
     const wrap = root.querySelector('.ag-wrap');
     const fire = (deltaY) => wrap.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
-    // 从"通桥"往下滚 ⇒ 应进入空盒子；**在空盒子里再滚 ⇒ 必须能继续走**（事故点）
     fire(120);
     const afterFirst = root.querySelector('.ag-box')?.textContent;
     fire(120);

@@ -1,40 +1,13 @@
+// 弹窗启动器逻辑
+
 import { EXT_VERSION } from '../../shared/constants';
 import type { ShotRunningState } from '../../shared/types';
 import { isNewerMinorVersion } from '../../shared/update-logic';
 import { getForwardingLogger } from '../../shared/log';
 import { installLogForwarding } from '../../shared/forward-log';
 
-/**
- * 弹窗的 logger。
- *
- * ★★ 2026-11-09：本文件此前**一个 logger 都没有**（4 处静默 catch）。
- *   而弹窗正是用户"第一眼看到系统状态"的地方 —— 统计显示 `—`、
- *   更新提醒不出现，都由这里决定，且都属于规则 29 的形态：
- *   **失败与"正常但没有数据"在界面上长得一样**。
- *   ⇒ 装上转发 logger，把这几处补上 `warn`（弹窗生命周期短，
- *     SW 已回收时转发失败是正常的，`shared/forward-log.ts` 已吞掉）。
- */
 const log = getForwardingLogger('popup');
 installLogForwarding();
-
-/**
- * 弹窗 = 品牌 + 实时统计 + 唯一主操作（v3.8 起；v4.2.1 第五轮进一步收窄）。
- *
- * # ★ 弹窗刻意**不承载账号库管理**（用户 2026-10-12 第五轮要求 ①②）
- *
- * 删掉的三块与理由：
- *
- * | 删掉的 | 为什么 |
- * |---|---|
- * | `#open-vault`（登录云端账号库） | 用户明确"不需要在此处显示登录" |
- * | `#identity`（身份区 + 同步/退出菜单） | 那是"管理"，且**与账号中心页头重复** —— 同一个动作两处入口，迟早不一致 |
- * | 文案里的"并行管理页" | 那一页现在是多页外壳（账号中心 + 翻译面板） |
- *
- * ⇒ 登录与身份操作**只有一处**：账号中心的**一级导航栏右侧**。
- *   弹窗只剩：这是什么（品牌）· 现在什么状况（统计）· 去哪儿（打开管理页）。
- *
- * ★ 轮盘统一走快捷键（`Alt+Q`）；站点授权在管理页完成。
- */
 
 document.getElementById('ext-version')!.textContent = `v${EXT_VERSION}`;
 
@@ -62,7 +35,6 @@ async function refreshStats(): Promise<void> {
     setStat('stat-accounts', accounts.length);
     setStat('stat-online', accounts.filter((a) => (a.tabIds?.length ?? 0) > 0).length);
   } catch (e) {
-    // ★ 账号/在线两个数字显示 `—`。用户看不出"后台没应答"与"确实一个账号都没有"
     //   的区别 ⇒ 必须留痕（规则 25/29）。
     log.warn('读账号统计失败 ⇒ 弹窗显示 —（与"没有账号"不可分）: %s', e instanceof Error ? e.message : String(e));
     setStat('stat-accounts', '—');
@@ -86,7 +58,6 @@ async function refreshStats(): Promise<void> {
 
 void refreshStats();
 
-/* ---- 更新提醒（v4.2.55）：只给"去下载"，不做任何自动更新 ---- */
 async function refreshUpdateHint(): Promise<void> {
   const el = document.getElementById('update-hint') as HTMLAnchorElement | null;
   if (el === null) return;
@@ -102,15 +73,12 @@ async function refreshUpdateHint(): Promise<void> {
     if (data.releaseUrl !== null) el.href = data.releaseUrl;
     el.classList.remove('hidden');
   } catch (e) {
-    // ★ 更新提醒不出现 = 用户以为"已是最新"。这正是规则 29 里
-    //   "只有'和成功一样'的才进白名单"的反例 —— 它连白名单都不该进，必须留痕。
     log.warn('更新提醒查询失败 ⇒ 弹窗不显示新版本（看着像"已是最新"）: %s', e instanceof Error ? e.message : String(e));
   }
 }
 
 void refreshUpdateHint();
 
-/* ---- 手动检查（v4.2.56）：点一下就去问 GitHub，不受 6 小时自动检查节流限制 ---- */
 const popupCheck = document.getElementById('popup-check') as HTMLButtonElement | null;
 const updateStatus = document.getElementById('update-status') as HTMLSpanElement | null;
 const updateHintEl = document.getElementById('update-hint') as HTMLAnchorElement | null;
@@ -159,28 +127,12 @@ popupCheck?.addEventListener('click', async () => {
     popupCheck.textContent = idleText;
   }
 });
-/* ---- 录制整个浏览器（v4.5.2 起入口在弹窗，v4.6.1 起范围是整个浏览器） ----
- *
- * ★ 为什么开录入口在弹窗，而不在「自动截图」页：
- *   `chrome.tabs.captureVisibleTab` 只接受 `<all_urls>` 或 `activeTab`。
- *   实测（2026-11-23，三份只差 host_permissions 的 manifest 对照）：
- *     · 只授权目标站点   → 抛 "Either the '<all_urls>' or 'activeTab' permission is required."
- *     · 全网通配         → **同样抛**（`permissions.contains` 为真也不管用）
- *     · `<all_urls>`     → 通过
- *   ⇒ v4.6.1 起在**开录这一下**顺带申请 `<all_urls>`（已进 `optional_host_permissions`），
- *     这样新页签、新窗口里的步骤也能截到图。
- *   `permissions.request` 必须在用户手势里**最先**发起（前面有一次 await 手势就失效，
- *   Chrome 不弹窗也不报错、直接返回 false）—— 所以入口仍然只能是这个点击，
- *   管理页里的按钮拿不到手势。停止不需要授权，留在「自动截图」页。
- */
 const shotBtn = document.getElementById('shot-btn') as HTMLButtonElement | null;
 const shotBtnText = document.getElementById('shot-btn-text');
 const shotStatus = document.getElementById('shot-status');
 const shotDot = shotBtn?.querySelector<HTMLElement>('.shot-dot') ?? null;
 
 let shotRunning: ShotRunningState | null = null;
-// 失败原因要留到用户看见：renderShot() 在 finally 里会重画状态，
-// 若直接把错误写进 #shot-status 会被随后的重画覆盖成"未录制"提示。
 let shotHint: string | null = null;
 
 function renderShot(): void {
@@ -189,8 +141,6 @@ function renderShot(): void {
   if (shotBtnText !== null) shotBtnText.textContent = rec ? '停止录制' : '录制整个浏览器';
   if (shotDot !== null) shotDot.textContent = rec ? '■' : '◉';
   if (shotStatus !== null) {
-    // 录制中优先显示 shotHint：它只在「开录了但没拿到截图授权」时出现，
-    // 而那条信息一旦被"正在录制 N 步"盖掉，用户就再也看不到（静默降级）。
     shotStatus.textContent = rec
       ? (shotHint ?? `正在录制 ${shotRunning?.host ?? ''} · 已记 ${shotRunning?.stepCount ?? 0} 步`)
       : (shotHint ?? '录制后照常操作：新页签、新窗口都会自动接上，点击与输入各记一步。');
@@ -205,7 +155,6 @@ async function refreshShotState(): Promise<void> {
       | undefined;
     shotRunning = res !== undefined && res.result.ok ? res.result.data : null;
   } catch (e) {
-    // 与统计一样：读不到就按"没在录制"显示，但必须留痕（规则 25/29）。
     log.warn('读录制状态失败 ⇒ 弹窗按「未在录制」显示: %s', e instanceof Error ? e.message : String(e));
     shotRunning = null;
   }
@@ -215,17 +164,7 @@ async function refreshShotState(): Promise<void> {
 void refreshShotState();
 
 shotBtn?.addEventListener('click', () => {
-  // ★★ 跨页签截图要的**不是** activeTab，也不是全网通配（`*://*/*`）。
-  //   实测（2026-11-23，三份只差 host_permissions 的 manifest 对照）：
-  //     · 只授权目标站点        → 抛 "Either the '<all_urls>' or 'activeTab' permission is required."
-  //     · 全网通配（`*://*/*`）  → **同样抛**（它在 `permissions.contains` 里为真，但截图不认）
   //     · `<all_urls>`          → 通过
-  //   ⇒ 想在**新页签/新窗口**里也截到图，就必须把 `<all_urls>` 要下来。
-  //   这一段必须在**用户手势里最先发起**（前面只要有一次 await，手势就失效、
-  //   Chrome 不弹窗也不报错、直接返回 false —— 见 AGENTS.md §2 与 parallel.ts 的同名注释）。
-  //   ★ 故意**不 await**：授权气泡会抢焦点，弹窗有可能被顶掉。所以先把开录发出去，
-  //     让"录制能不能起来"不依赖这个 promise 能否返回；授权晚一点生效也来得及
-  //     （截图时不再缓存权限判断，见 shot-capture.ts 的 captureAndAnnotate）。
   const granting: Promise<boolean> | null =
     shotRunning === null ? chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false) : null;
 
@@ -256,8 +195,6 @@ shotBtn?.addEventListener('click', () => {
         | { kind: 'shot.start'; result: { ok: false; error: string } }
         | undefined;
       if (res !== undefined && res.result.ok) {
-        // ★ 没拿到截图授权时**不要**顺手关窗：那会把「新页签的步骤只有文字没有图」
-        //   变成静默降级 —— 用户要等到导出文档时才发现。留在弹窗里把话说清楚。
         const granted = granting === null ? true : await granting;
         if (!granted) {
           shotHint =

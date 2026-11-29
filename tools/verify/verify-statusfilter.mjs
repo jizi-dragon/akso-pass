@@ -1,15 +1,4 @@
-/**
- * 生命周期状态过滤的**纯逻辑**判据（不碰 DOM / chrome / 云端）。
- *
- * 用户 2026-11-05 要求：状态轮盘只呈现「启用」的状态，停用/已删除的不再出现。
- *
- * 平台状态对象与 `Status/Create`、`Status/Update` 的入参同名：
- *   { isEnabled: boolean, isDeleted?: boolean, ... }
- * 但服务端响应形状并不稳定，所以这里同时钉住三条：
- *   1) isEnabled=false / isDeleted=true 必须被过滤；
- *   2) 没有这些字段时必须保留 —— 不能把「未知」当「停用」把整张表清空；
- *   3) 全被过滤时 hiddenCount 仍要如实返回，UI 才能说「停用了几个」而不是「没有状态」。
- */
+// 状态过滤纯逻辑判据
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,7 +42,6 @@ if (typeof parseInstanceContext !== 'function' || typeof isInstanceContext !== '
   process.exit(2);
 }
 
-// 页面主世界才有的三个全局：location / fetch / document —— 在 Node 里给最小替身
 globalThis.location = { origin: 'https://qllocal.test' };
 globalThis.document = { querySelector: () => null };
 
@@ -107,7 +95,6 @@ const codes = (r) => r.statuses.map((s) => s.code);
   }
 }
 
-// 2. 数值 / 字符串形式的 false 也要认（响应形状不稳定，不赌单一类型）
 {
   const r = await run([
     { id: 'a', code: 'a', name: 'A', isEnabled: 0 },
@@ -123,7 +110,6 @@ const codes = (r) => r.statuses.map((s) => s.code);
   }
 }
 
-// 3. 全停用：列表空、hiddenCount 如实、当前状态标记为「已停用」
 {
   const form = {
     code: 0,
@@ -154,7 +140,6 @@ const codes = (r) => r.statuses.map((s) => s.code);
   }
 }
 
-// 4. 响应里没有任何启停字段：一个都不能少（不能把「未知」当「停用」）
 {
   const r = await run([
     { id: 's1', code: 'draft', name: '草稿' },
@@ -167,7 +152,6 @@ const codes = (r) => r.statuses.map((s) => s.code);
   }
 }
 
-// 5. 实例页判定（v4.2.46）：列表页只有 bid/mid，没有具体数据 id，不该点亮 Alt+W
 {
   const listPage = parseInstanceContext('https://qllocal.test/web/view?mid=m1&bid=b1');
   if (listPage && !isInstanceContext(listPage)) {

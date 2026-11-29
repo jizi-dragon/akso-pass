@@ -1,15 +1,4 @@
-/**
- * 调试跳转深链的**纯逻辑**判据（v4.2.45，不起浏览器）。
- *
- * 三个按钮最终都落到平台管理端，路径一旦拼错，用户看到的是 404 或空白页，
- * 而扩展这边不会报任何错 —— 所以这里把 URL 的形状钉死：
- *   1) 对象配置：`/admin/config/basic-objects/edit/base?id=<objectId>&__edit=2`
- *   2) 对象生命周期：`/admin/config/lifecycle/<lifeCycleId>?__edit=2`
- *   3) 工作流：`/admin/config/workflow`（**不加** objectId —— 列表接口会忽略筛选）
- *
- * ★ 还要钉住「id 必须被编码」：objectId 来自页面 URL，若直接拼进 query，
- *   一个带 `&` 的伪造 id 就能往 URL 里塞参数。
- */
+// 深链拼装纯逻辑判据
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,9 +72,6 @@ if (wf.includes('?')) {
   ok('工作流列表没有 query（不伪造 objectId 筛选）');
 }
 
-/* ---- E. 候选矩阵是「数据驱动」的（v4.2.47） ----
-   用户要的是**可以继续加页面**的候选矩阵，不是写死的三格。这里直接钉住：
-   加一条 extra，数组就多一条，浮层按数组渲染 ⇒ 加页面只改一个函数。 */
 console.log('E. 候选矩阵可扩展（加一条就多一格）');
 const object = { id: OBJ, code: 'change_control__c', name: '变更控制' };
 const lifecycle = { id: LIFE, name: '变更控制生命周期' };
@@ -110,8 +96,6 @@ eq('没有生命周期时该格仍占位', noLife.length, 6);
 eq('没有生命周期时该格不可跳', noLife[4].href === null, true);
 eq('置灰格带原因', noLife[4].disabledReason === '该对象未启用生命周期', true);
 
-/* ---- F. 业务菜单（v4.2.51）：单个直接跳，多个先展开列表 ----
-   菜单路径来自平台权限表，背景只负责拼 origin；这里钉住「单/多」两种形态。 */
 console.log('F. 业务菜单候选');
 const oneMenu = [{ id: 'm-1', name: '变更控制单', path: '/web/view?mid=m-1' }];
 const withOne = buildDebugTargets(BASE, object, lifecycle, [], oneMenu);
@@ -127,8 +111,3 @@ eq('没有菜单时不占格', buildDebugTargets(BASE, object, lifecycle, [], []
 
 console.log(bad === 0 ? '\nRESULT: OK' : `\nRESULT: FAIL（${bad} 项）`);
 process.exit(bad === 0 ? 0 : 1);
-
-
-
-
-

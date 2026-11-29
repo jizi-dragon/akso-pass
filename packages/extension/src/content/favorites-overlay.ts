@@ -1,23 +1,10 @@
-/**
- * Favorites Overlay —— 常用页面书签轮盘的「页面内浮层」（v3.16，快捷键 Alt+1）。
- *
- * 需求来自同事「阿克索配置助手 v2.1.0」评审的 D1。与状态轮盘同一套外壳：
- * background 对当前活动标签页 `executeScript` 注入；再次注入 = 关闭（幂等开关）。
- *
- * 交互：悬停预演「将打开「名称」」→ 点击后**在新标签页打开**（2026-10-20 用户明确要求，
- *       不再覆盖当前页）。`window.open` 带上 opener，新页签由后台收编成同一账号。
- *       数字键已移除（v4.2.43）：只能点击，Esc / 点遮罩关闭。
- *
- * 数据：书签清单由 background 统一归一化（`favorites.list`），浮层不自己读 storage；
- *       只有"弹窗被拦"时才把打开动作交给 background 兜底。
- */
+// 常用页面轮盘浮层
 import type { FavoriteItem } from '../shared/messages';
 import { buildFavoritesWheel } from '../ui/wheel/favorites-core';
 import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
 
 const WIN = window as typeof window & {
   __QL_FAV_ACTIVE__?: boolean;
-  /** 旧实例的清理函数（不派发事件——那套在账号轮盘上造成了监听器泄漏） */
   __QL_FAV_CLEANUP__?: () => void;
 };
 const HOST_ID = 'ql-favorites-overlay-host';
@@ -69,7 +56,6 @@ async function mount(): Promise<void> {
   const shadow = host.attachShadow({ mode: 'open' });
 
   const style = document.createElement('style');
-  // 两份一起注入：网格本体（与小窗 <link> 的那份是**同源同字节**）+ 浮层外壳
   style.textContent = ACCT_GRID_CSS + OVERLAY_CHROME_CSS;
   shadow.append(style);
 
@@ -122,28 +108,12 @@ async function mount(): Promise<void> {
   }
   WIN.__QL_FAV_CLEANUP__ = close;
 
-  /**
-   * ★ 快捷键切走原页时关闭；常用页面浮层同样是瞬时的，
-   * 打开新页签的路径已有 close()，这里兜"没点书签就切页"。
-   */
   function onVisibilityChange(): void {
     if (document.visibilityState === 'hidden') {
       close();
     }
   }
 
-  /**
-   * ★★★ 2026-10-20（用户要求变更）：
-   * **常用页面一律在新页签打开，不覆盖原页面。**
-   *
-   * 新页签用 `window.open(...)` 而不是 `chrome.tabs.create`：
-   * 前者会带上 `openerTabId`，后台 `parallelSession.adoptFromOpener` 会把新页签
-   * 收编成来源页签的账号 —— 这是平台自己 `window.open` / `target=_blank`
-   * 已有的继承链路。
-   *
-   * ★ 必须在**用户手势的同步路径里**调用 `window.open`，晚一步就会被弹窗拦截。
-   *   需要异步解析地址时，先同步开 `about:blank`，解析完再 `location.replace`。
-   */
   function absoluteTarget(path: string, baseOrigin: string): string | null {
     const raw = path.trim();
     if (!raw) {
@@ -159,11 +129,6 @@ async function mount(): Promise<void> {
     return baseOrigin ? baseOrigin + (raw.startsWith('/') ? raw : `/${raw}`) : null;
   }
 
-  /**
-   * 平台自己的菜单链接里通常带着完整 query（`?bid=…`）。
-   * 只返回**带 query** 的同 pathname 链接 —— 没有 query 的直接用书签路径即可，
-   * 剩下的交给 `resolveFromBundle` / `favorites.resolve` 去平台配置里找完整地址。
-   */
   function findMenuHref(path: string): string {
     let want = '';
     try {
@@ -190,18 +155,6 @@ async function mount(): Promise<void> {
     return '';
   }
 
-  /**
-   * ★★★ 2026-10-20（用户实测"新标签地址仍然没有 ?bid"）：
-   * 从**平台自己的入口 bundle**里解析菜单地址。
-   *
-   * 平台的静态菜单配置把 `url:["/admin/user-mgmt/users/list?bid=…"]` 直接编译进了
-   * `assets/akso-script-entry-*.js`。这份文件是**同源静态资源**，不需要 token、
-   * 不需要请求签名，也不依赖菜单接口的字段名 —— 比调 `/api/platform/Menu/...`
-   * 更稳（后者在部分部署上会被签名/权限拦掉）。
-   *
-   * 只做一件事：在 bundle 文本里找 `<pathname>?bid=<GUID>`。
-   * 找不到就返回空，交给后续兜底。
-   */
   let bundleTextPromise: Promise<string> | null = null;
 
   function platformEntryUrl(): string {
@@ -280,7 +233,6 @@ async function mount(): Promise<void> {
       return;
     }
 
-    /** 弹窗被拦 / 页内无法打开：交给 background 开新页签（原函数已是"只开新页签"） */
     const fallback = async (): Promise<void> => {
       const r = await ask<{ url: string }>({ kind: 'favorites.open', path: item.path, baseOrigin });
       if (closed) {
@@ -297,7 +249,6 @@ async function mount(): Promise<void> {
 
     // ① 跨站书签：普通新页签（不把账号上下文套到别的站点）
     // ② 书签本身带 query：已经是完整地址，直接开
-    // ③ 当前页面已有带 query 的平台菜单链接：用它的完整地址
     const direct = targetUrl.origin !== location.origin
       ? target
       : targetUrl.search
@@ -312,10 +263,6 @@ async function mount(): Promise<void> {
       return;
     }
 
-    /* ④ 只有路径、页面上也没有完整菜单链接：
-     *    先同步开一个空白页签（保住用户手势），再让 background 去平台菜单接口
-     *    解析带 `?bid=…` 的完整地址，最后把空白页签导航过去。
-     *    ★ 空白页签的 opener 是当前账号页签 ⇒ 导航后由 `adoptFromOpener` 收编。 */
     const popup = window.open('about:blank', '_blank');
     if (!popup) {
       await fallback();
@@ -324,8 +271,6 @@ async function mount(): Promise<void> {
     showToast(`正在新标签页打开「${item.name}」…`, 'info');
     let resolved = target;
     try {
-      // ★ 先查平台入口 bundle 里的静态菜单配置（同源、无需 token），
-      //   拿不到再走 background 的菜单接口（动态/权限菜单）。
       const fromBundle = await resolveFromBundle(item.path);
       if (fromBundle) {
         resolved = fromBundle;
@@ -341,7 +286,6 @@ async function mount(): Promise<void> {
     try {
       popup.location.replace(resolved);
     } catch {
-      // 空白页签被用户关闭 / 跨进程限制：退回 background 的普通新页签
       await fallback();
       return;
     }
@@ -349,7 +293,6 @@ async function mount(): Promise<void> {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    // Esc 优先于输入框守卫：浮层是模态的，任何时候都要能一键退出
     if (e.key !== 'Escape') {
       return;
     }

@@ -1,14 +1,4 @@
-/**
- * 反证 `verify-radius.mjs`：把"修复前"的每一种写法注回去，判据必须变红。
- *
- * 跑法：`node tools/verify/verify-falsify-radius.mjs`
- *
- * ★ 从本轮前面几个反证器学到的三条（都踩过，都写在这里）：
- *   ① 注入落在**副本**上，真实源码不动；
- *   ② 锚点必须**唯一**（数不对就报"锚点没命中"，而不是静默改错地方）；
- *   ③ 定位用**断言名**而不是小节号（小节号在判据里是合并标题，且会重复）；
- *   ④ 清理**容错**，且失败不能掩盖结论（它在汇总之前）。
- */
+// 圆角判据的反证
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

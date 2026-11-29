@@ -1,7 +1,4 @@
-/**
- * 状态轮盘缓存的纯逻辑判据：TTL / 页签失效 / 容量上限。
- * 运行：node tools/verify/verify-status-cache.mjs
- */
+// 状态缓存纯逻辑判据
 import { build } from 'esbuild';
 import { join } from 'node:path';
 

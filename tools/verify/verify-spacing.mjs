@@ -1,32 +1,4 @@
-/**
- * 判据：**间距刻度**（v4.2.12，与 akso-cloud 的同一套 14 档）。
- *
- * 跑法：`node tools/verify/verify-spacing.mjs` —— 纯静态、秒级、不需要浏览器。
- *
- * ## 它治的是什么
- *
- * 改前本仓**一个间距令牌都没有**，实测 **173 处裸 px 间距声明、61 种数值组合**：
- * `2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/18/20/22/26/30/34/44/56…`。
- * 相邻两档只差 1px —— 人眼分不出来，却让"这里该留多少空"每次都要重新决定。
- * 而 `akso-cloud` 那边**早就有 14 档刻度**，并且有一条判据钉着它
- * （`test_pages.py::test_spacing_scale_covers_most_spacing_declarations`，要求 ≥75%）。
- *
- * ## 判据的形状（每一条都回答"拆掉什么它才会红"）
- *
- * | # | 断言 | 反证 |
- * |---|---|---|
- * | 1 | 14 档的名字与值**逐字等于 akso-cloud 的那 14 档** | 把 `--sp-3` 改成 10px |
- * | 2 | **绝大多数**间距声明在刻度上（阈值与 akso-cloud 同为 **75%**） | 把 40 处换成裸 px |
- * | 3 | `1px` 只允许以 `--sp-hair` 出现（它是**描边**不是留白） | 写 `padding: 1px 6px` |
- * | 4 | **注入宿主页 Shadow DOM 的那份必须带兜底值** | 把 `var(--sp-2, 8px)` 改成 `var(--sp-2)` |
- * | 5 | 兜底值必须等于令牌值（否则两种渲染不同） | 写 `var(--sp-2, 10px)` |
- *
- * ## ★★ 为什么是"绝大多数"而不是"零裸 px"
- *
- * 簇里那几处 `margin-left: auto` / `padding: 0` 是**合法的裸值**（它们不是留白），
- * 而"零裸 px"会逼出"把某个值凑到刻度上只为达标"的假改动 —— akso-cloud 的
- * 注释里写着同一条判断，两端的判据口径因此**刻意一致**（同样是 75%）。
- */
+// 间距刻度判据
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -44,10 +16,8 @@ const EXPECTED = {
   '--sp-8': '40px', '--sp-9': '48px', '--sp-10': '56px', '--sp-11': '64px',
   '--sp-12': '80px', '--sp-13': '88px',
 };
-/** ★ 唯一一档**不属于刻度**的值：它是描边，不是留白（理由见 tokens.css） */
 const HAIR = '--sp-hair';
 const HAIR_PX = '1px';
-/** ★ 与 akso-cloud 的 `test_pages.py` 同一个阈值 —— 口径不一致会让两端各自漂 */
 const MIN_ON_SCALE_RATIO = 0.75;
 
 const results = [];
@@ -72,7 +42,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-/* ────────────────────────── 前提 + ① 与 akso-cloud 同一套 ────────────────────────── */
 console.log('=== 前提 / ① 两端是同一套间距刻度 ===');
 const tokensRaw = readFileSync(join(SRC, 'ui', 'tokens.css'), 'utf8');
 const rootBlock = /:root\s*\{([\s\S]*?)\n\}/.exec(stripCssComments(tokensRaw));
@@ -91,7 +60,6 @@ check('`--sp-hair` 存在且为 1px', declared.get(HAIR) === HAIR_PX,
 const extra = [...declared.keys()].filter((k) => !(k in EXPECTED) && k !== HAIR);
 check('没有约定之外的 `--sp-*`', extra.length === 0, extra.join(' '));
 
-// ★ 跨仓那一半（读不到就 SKIP —— 那一半另有 akso-cloud 的脚本在守）
 try {
   const cloudRoot = /:root\s*\{([\s\S]*?)\n\}/.exec(readFileSync(CLOUD_CSS, 'utf8'))?.[1] ?? '';
   const cloudSp = new Map(
@@ -105,7 +73,6 @@ try {
   console.log('  SKIP akso-cloud 不在同级目录 —— 跨仓那一半由它的 verify_two_ends_tokens.py 守');
 }
 
-/* ────────────────────────── ② ③ 刻度覆盖率与 1px ────────────────────────── */
 console.log('\n=== ② 绝大多数间距声明在刻度上 / ③ 1px 只许是 --sp-hair ===');
 const files = walk(SRC);
 check('src 下有可扫的源文件', files.length > 0, `${files.length} 个`);
@@ -120,12 +87,10 @@ for (const p of files) {
   const text = stripCssComments(readFileSync(p, 'utf8'));
   for (const m of text.matchAll(RX)) {
     const body = m[2];
-    // ★ 与 akso-cloud 同一口径：一条声明"在刻度上" ⟺ 它引用的令牌个数
-    //   ≥ 它里面的裸 px 个数。⇒ `padding: var(--sp-2) var(--sp-3)` 算在刻度上，
     //   而 `padding: 8px 12px` 不算。
     const decl = m[0];
     if (!/\d+(?:\.\d+)?px/.test(decl) && !/var\(--sp-/.test(decl)) {
-      continue; // `auto` / `0` / `%` / `calc()` 不算间距声明
+      continue;
     }
     total += 1;
     const tokCount = (decl.match(/var\(--sp-/g) ?? []).length;
@@ -149,7 +114,6 @@ check('`1px` 只以 `--sp-hair` 出现（它是描边不是留白）', nakedHair
 console.log(`      （不在刻度上的剩余 ${nakedPx.length} 处：`
   + `${nakedPx.slice(0, 3).map((s) => s.split('  ')[1].trim()).join(' | ') || '无'}）`);
 
-/* ────────────────────────── ④ ⑤ Shadow DOM 那份的兜底 ────────────────────────── */
 console.log('\n=== ④⑤ 注入宿主页 Shadow DOM 的样式必须带兜底、且兜底值等于令牌值 ===');
 const gridStyle = readFileSync(join(SRC, 'ui', 'wheel', 'grid-style.ts'), 'utf8');
 const strings = [...gridStyle.matchAll(/export const (\w+_CSS) = `([\s\S]*?)`;/g)];
@@ -179,7 +143,6 @@ const spInShadow = strings.reduce(
 check('自证：Shadow DOM 那份里确实有间距令牌引用（否则上两条恒真）', spInShadow > 0,
   `${spInShadow} 处`);
 
-/* ────────────────────────── 汇总 ────────────────────────── */
 const bad = results.filter((r) => !r).length;
 console.log(`\n=== 汇总：${results.length - bad}/${results.length} 通过 ===`);
 console.log(bad === 0 ? 'RESULT: OK' : `RESULT: ${bad} 处不符`);

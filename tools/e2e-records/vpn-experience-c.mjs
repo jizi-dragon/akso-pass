@@ -1,4 +1,4 @@
-/** C: 修复验证——patch 后重新 create+open，观察自动登录全流程 */
+// 修复后复现记录
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';

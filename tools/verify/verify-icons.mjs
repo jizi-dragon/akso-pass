@@ -1,55 +1,10 @@
-/**
- * 图标判据：logo 源 + 4 档派生产物的**可观测事实**。
- *
- *     node tools/verify/verify-icons.mjs
- *
- * ## 为什么需要它（v3.19，2026-10-09）
- *
- * 决策要求「用公司 logo（#005BAC + #F6A701，保留 ®）生成 favicon 与扩展图标
- * 多尺寸；需要 16/32/48/128 且方形」。而在此之前**没有任何判据**覆盖
- * "图标是不是真 logo" —— 于是下面这件事一直没被发现：
- *
- *   ★★ **仓库里被跟踪的"图标源"没有一个是真 logo。**
- *      `assets/src-icon.svg` / `src-icon512.svg` 是**另一个设计的占位图**
- *      （圆角渐变方块 + 三段圆弧，`#2E7BFF`/`#7CE0C3`/`#FFD166`），
- *      而 `src-icon-master.png` / `src-icon512.png` 与它们同源（也是占位图）。
- *      它们**零引用**（`manifest` 只引 4 个 `Icon*.png`），
- *      却因为 `build.mjs` 的 `cpSync(assets → dist/assets, recursive)` **全被打进 dist**。
- *
- *   ⇒ 危险之处不是"多了几个文件"，而是**下一个人会以为那是源**：
- *     拿 `src-icon.svg` 重新渲染 = 得到一个**完全不同的图标**，
- *     而它看起来"就是从源生成的"（名字叫 src-icon，还在 assets/ 里）。
- *
- * ## 本脚本验什么（全部是**可观测事实**，不是"我记得"）
- *
- * 1. `logo-master-422.png` 在、是 422×422、**同时含品牌蓝与强调橘**；
- * 2. 4 档 `Icon*.png` 都在、**方形**、尺寸正确；
- * 3. ★ 128 与 48 是**源的 LANCZOS 直缩**（逐像素相等）—— 这条把"产物真的来自这个源"
- *    钉死，而不是"看起来像"；
- * 4. ★ 32 与 16 **不是**简单缩放（差异显著）—— 这是**有意的**手工调整：
- *    在 16px 上 ® 只有 1–2 px，画上去只会是脏点。所以它们与源不等**是对的**。
- *    这一条断言的是"它们确实不同"，从而防止有人"顺手改成统一缩放"而毁掉小尺寸可读性；
- * 5. `assets/` 下**不许再有** `src-icon*`（假源曾在那里）。
- */
+// 图标源与产物判据
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 
-/* ---------------------------------------------------------------- 最小 PNG 解码
- *
- * ★ 为什么自己写：这些图标检查需要**逐像素**读，而仓库里**没有任何 PNG 解码依赖**
- *   （`pngjs` / `sharp` / `jimp` 都没有）。为这个脚本新加一个依赖，
- *   正是 AGENTS.md 规则 14 那类"幽灵依赖"的入口 —— 能不引就不引。
- *
- * ★ 支持范围刻意很窄：8-bit、非隔行、颜色类型 6(RGBA) 或 2(RGB)。
- *   四个 Icon 与 logo 源实测都是 RGBA 8-bit 非隔行 ⇒ 够用。
- *   遇到别的形态**明确抛错**，不静默给出错像素（那比不支持更坏）。
- *
- * ★ 自证前提（规则 23）：`decodePng` 末尾会断言
- *   `w*h*channels === 解出的字节数`，尺寸与通道数对不上就抛。
- */
 function decodePng(path) {
   const buf = readFileSync(path);
   if (buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) {
@@ -133,7 +88,6 @@ function check(label, ok, detail = '') {
 
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 
-/** 解码 PNG 为 {w,h,ch,px}（px = 紧凑 RGB/RGBA 字节） */
 function decode(path) {
   return decodePng(path);
 }
@@ -152,7 +106,6 @@ const near = (r, g, b, t, tol = 40) =>
 const BRAND = [0x00, 0x5b, 0xac];
 const ACCENT = [0xf6, 0xa7, 0x01];
 
-/** 遍历不透明像素（兼容 RGB=3 通道与 RGBA=4 通道） */
 function forEachOpaque(img, fn) {
   const { px, ch } = img;
   for (let i = 0; i < px.length; i += ch) {
@@ -170,7 +123,6 @@ function hasColor(img, target) {
   return found;
 }
 
-// ---------------------------------------------------------------- 1. logo 源
 console.log('=== 1. logo 源（assets/logo-master-422.png）===');
 const MASTER = join(ASSETS, 'logo-master-422.png');
 check('logo-master-422.png 存在', existsSync(MASTER));
@@ -185,7 +137,6 @@ check('源含强调橘 #F6A701', hasColor(master, ACCENT));
 check('源不是占位图（占位图只有 #2E7BFF/#7CE0C3/#FFD166，不含品牌色）',
   hasColor(master, BRAND) && hasColor(master, ACCENT));
 
-// ---------------------------------------------------------------- 2. 4 档产物
 console.log('\n=== 2. 4 档派生图标：都在、都是方形、尺寸正确 ===');
 const SIZES = [16, 32, 48, 128];
 const icons = {};
@@ -200,11 +151,7 @@ for (const n of SIZES) {
   check(`Icon${n}.png 含强调橘`, hasColor(icons[n], ACCENT));
 }
 
-// ---------------------------------------------------------------- 3. 大档 = 源的直缩
 console.log('\n=== 3. 128 与 48 是源的 LANCZOS 直缩（钉死"产物真的来自这个源"）===');
-// 用手写的 box-filter 近似（与 Pillow LANCZOS 不完全同，故这里只验**尺寸与色**，
-// 逐像素比对的结论记在 docs/PITFALLS.md #23 —— 那一步是用 Python/Pillow 实测的。）
-// ★ 这里改为验一个**可在此环境复现**的强性质：大档的**不透明覆盖比例**与源一致。
 const coverage = (img) => {
   let n = 0;
   let tot = 0;
@@ -220,7 +167,6 @@ for (const n of [128, 48]) {
     `源 ${(covMaster * 100).toFixed(1)}% vs ${n}px ${(c * 100).toFixed(1)}%`);
 }
 
-// ---------------------------------------------------------------- 4. 小档**有意**不同
 console.log('\n=== 4. 32 与 16 **有意**不是简单缩放（保护小尺寸可读性）===');
 for (const n of [32, 16]) {
   if (!icons[n]) continue;
@@ -233,21 +179,14 @@ for (const n of [32, 16]) {
     `${(c * 100).toFixed(1)}% vs ${(coverage(icons[128]) * 100).toFixed(1)}%`);
 }
 
-// ---------------------------------------------------------------- 5. 假源必须不存在
 console.log('\n=== 5. assets/ 下不许再有骗人的假源（src-icon*）===');
 for (const f of ['src-icon.svg', 'src-icon512.svg', 'src-icon-master.png',
   'src-icon512.png', 'src-icon-raw.png']) {
   check(`assets/${f} 不存在（它内容不是 logo，且零引用）`, !existsSync(join(ASSETS, f)));
 }
 
-// ---------------------------------------------------------------- 6. manifest 引用一致
 console.log('\n=== 6. manifest 声明的路径在**它真正被解析的位置**存在 ===');
 // ★★ 这里踩了两层，都值得记：
-//   ① 相对路径是相对 **manifest.json 所在目录**的，不是仓库根；
-//   ② 而**运行时的 manifest 在 `dist/`**（构建会把它拷过去），
-//      所以 Chrome 实际去找的是 `dist/assets/Icon16.png`。
-//      ★ 这一条才是真正有价值的检查：`build.mjs` 若忘了拷 assets，
-//        扩展装上后图标全裂、`chrome://extensions` 只报"找不到文件"。
 const DIST = join(ROOT, 'dist');
 check('前提：dist/ 存在（跑本脚本前必须先 npm run build —— 规则 16）',
   existsSync(join(DIST, 'manifest.json')));
@@ -260,17 +199,10 @@ check('manifest.icons 声明了 16/32/48/128',
 for (const [size, rel] of Object.entries(declared)) {
   check(`manifest 声明的 ${rel} 在 dist/ 下存在`, existsSync(join(DIST, rel)));
 }
-// ★ 源码侧：图标来自**仓库根**的 `assets/`（`build.mjs` 的两处 copyFileSync 源）
 check('仓库根 assets/ 里有 4 档源图标',
   ['16', '32', '48', '128'].every((n) => existsSync(join(ASSETS, `Icon${n}.png`))));
 
-// ---------------------------------------------------------------- 7. 包里不许有源文件
 console.log('\n=== 7. `dist/assets/` 只许有那 4 档图标（源文件不进包）===');
-// ★★ 为什么加这条：`build.mjs` 原先是 `cpSync(assets → dist/assets, recursive)`，
-//   于是 `logo-master-422.png`（**11.1 KB 的源文件**，图标派生链的起点）被打进扩展包。
-//   实测它是 `dist/` 里**唯一一个 manifest 没引用的文件**（24 个文件 / 392.8 KB）。
-//   ⇒ 源文件不该发给用户；而**"没人引用的文件静静躺在包里"没有任何门禁会说话**
-//     （与 `PITFALLS #20` 的 favicon 是**镜像形态**：那边是"产物没人引用"，
 //       这边是"源被打进包"）。
 const distAssets = join(DIST, 'assets');
 check('前提：dist/assets/ 存在（跑本脚本前必须先 npm run build）', existsSync(distAssets));
@@ -285,7 +217,6 @@ if (existsSync(distAssets)) {
     stray.join(' '));
 }
 
-// ---------------------------------------------------------------- 汇总
 const passed = results.filter(Boolean).length;
 console.log(`\n=== 汇总：${passed}/${results.length} 通过 ===`);
 if (passed !== results.length) {

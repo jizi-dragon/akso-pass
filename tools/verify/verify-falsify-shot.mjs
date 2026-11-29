@@ -1,27 +1,4 @@
-/**
- * `verify-shot.mjs` 的反证：把每条判据对应的**真实缺陷**注进去，看它红不红。
- *
- *     node tools/verify/verify-falsify-shot.mjs
- *
- * 纯静态、秒级。改的是**真实源码**，每条之后立刻还原，末尾做逐字节核对。
- *
- * ## 为什么反证要"指名道姓"
- *
- * 只断言"退出码是 1"是不够的：**脚本自己崩了也是 1**（本仓已经因此假绿过一次）。
- * 所以每条反证都要断言"红的是**哪一条**"—— 期望的判据标签必须出现在某条 FAIL 行里。
- *
- * ## 每条缺陷都是"用户真会遇到的形态"
- *
- * | 注入的缺陷 | 用户那边的表现 |
- * |---|---|
- * | 去掉「所有网站」权限 | 每一步都只有文字、没有截图 |
- * | 把手势请求挪到 await 之后 | 授权气泡不弹，`permissions.request` 直接失败 |
- * | 按 windowId 过滤页签 | 新窗口里的操作一条都不记 |
- * | 授权 pattern 带端口 | 报"缺少站点授权"，按提示重授权也没用 |
- * | 标注里加一块压暗 | 框外黑糊糊（用户原话） |
- * | md 默认不内嵌图片 | 用户只拿到 .md ⇒ 图片全裂 |
- * | docx 去掉页脚 | 打印出来的手册没有页码 |
- */
+// 截图判据的反证
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,10 +10,8 @@ const SRC = join(ROOT, 'packages', 'extension', 'src');
 const EXT = join(ROOT, 'packages', 'extension');
 const CHECK = join(HERE, 'verify-shot.mjs');
 
-/** @type {{file:string,find:string,replace:string,expect:string,why:string}[]} */
 const CASES = [
   {
-    // ★ 本仓的源码是 CRLF：注入片段里的换行必须写 `\r\n`，否则"找不到注入点"⇒ 反证是空的
     file: join(EXT, 'manifest.json'),
     find: ',\r\n    "<all_urls>"',
     replace: '',
@@ -52,7 +27,6 @@ const CASES = [
   },
   {
     file: join(SRC, 'background/core/shot-capture.ts'),
-    // 不带换行的锚点：CRLF/LF 两边都能命中（上一版本带 `\n` 导致注入落空）
     find: 'if (running && running.sessionId === sessionId) {',
     replace: 'if (running && running.windowId !== 0) return false;\r\n  if (running && running.sessionId === sessionId) {',
     expect: '没有按 windowId 过滤页签',
@@ -67,7 +41,6 @@ const CASES = [
   },
   {
     file: join(SRC, 'shared/shot-annotate.ts'),
-    // 单行锚点：CRLF/LF 两边都能命中（带 `\n` 的锚点在本仓 CRLF 工作区会落空）
     find: '  ctx.save();',
     replace: '  ctx.save();\r\n  ctx.fillStyle = "rgba(15, 23, 42, 0.55)";\r\n  ctx.fillRect(0, 0, 10, 10);',
     expect: '标注里没有任何填充',
@@ -82,7 +55,6 @@ const CASES = [
   },
   {
     file: join(SRC, 'shared/docx.ts'),
-    // 整段删掉（不要只改 id：`footerReference` 这几个字还在 ⇒ 判据不红 ⇒ 反证是假的）
     find: '<w:footerReference w:type="default" r:id="rIdFooter"/>',
     replace: '',
     expect: 'docx 有页脚页码',

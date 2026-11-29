@@ -1,24 +1,4 @@
-/**
- * 调试跳转浮层（v4.2.45，Alt+2；v4.2.46 统一视觉；v4.2.48 改用共用网格内核）。
- *
- * background 对当前标签页 `executeScript` 注入本脚本；再次注入 = 关闭（幂等开关）。
- *
- * 目标地址**全部由 background 拼**（origin 取目标页签 URL），本脚本只负责展示、
- * 以及把点击转回 background —— 页面即使被 XSS，也改不了按钮指向哪里。
- *
- * ## 与另外三个浮层同一条渲染口径（v4.2.48，用户质疑「没有统一弹出窗口径」）
- *
- * 不再自己拼 head / grid / foot：直接调 `buildItemGrid`（`ui/wheel/item-grid.ts`），
- * 与账号（Alt+Q）、生命周期（Alt+W）、常用页面（Alt+1）**同一套 5 列 × 4 行定尺网格**：
- * 页码点、左右箭头、滚轮翻页、不足 20 格补虚线占位、空态、页脚提示都来自同一个内核。
- *
- * 本文件只做两件事：
- * 1. 把 `DebugLinks.targets` 映射成 `GridItem[]`（数组有几条就渲染几格）；
- * 2. 给页脚左侧塞「复制 objectId / lifecycleId」——通过内核的 `footStart` 槽位。
- *
- * **要加新的可跳转页面，只改 `shared/deeplinks.ts` 的 `buildDebugTargets`**，
- * 本文件不需要认识任何具体页面。
- */
+// 调试跳转页内浮层
 import type { DebugLinks, DebugWorkflowRef, Result } from '../shared/messages';
 import { workflowEditUrl } from '../shared/deeplinks';
 import { buildItemGrid, GRID_SLOTS, type GridItem } from '../ui/wheel/item-grid';
@@ -30,7 +10,6 @@ const WIN = window as typeof window & {
 };
 const HOST_ID = 'ql-debug-overlay-host';
 
-/** 一页容量直接复用内核常量（5 × 4 = 20），避免两处数字各写一遍后漂移 */
 const PER_PAGE = GRID_SLOTS;
 
 const DEBUG_CSS = `
@@ -94,7 +73,6 @@ async function mount(): Promise<void> {
 
   const hintText = hint.querySelector('[data-el="hint-text"]') as HTMLElement | null;
 
-  /* 页脚左侧：复制按钮 + 消息。节点跨页复用，每次 draw 由内核重新挂到 ag-foot。 */
   const foot = document.createElement('div');
   foot.className = 'dbg-copies';
   const back = makeCopyButton('← 返回');
@@ -110,7 +88,6 @@ async function mount(): Promise<void> {
   let page = 0;
   let failText = '';
   let closing = false;
-  /** v4.2.50：第二层 —— 工作流 / 业务菜单（点对应格进入，不跳平台列表页） */
   let view: 'targets' | 'workflows' | 'menus' = 'targets';
   let workflows: DebugWorkflowRef[] | null = null;
   let wfFail = '';
@@ -138,10 +115,6 @@ async function mount(): Promise<void> {
   };
   WIN.__QL_DEBUG_CLEANUP__ = close;
 
-  /**
-   * ★ 快捷键切走（Alt+Q 打开别的账号页、或 debug.open 开新页签）时，
-   * 本页会进入 hidden；调试浮层是瞬时面板，不能留在原页等用户切回来。
-   */
   function onVisibilityChange(): void {
     if (document.visibilityState === 'hidden') {
       close();
@@ -176,8 +149,6 @@ async function mount(): Promise<void> {
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   // 与三个轮盘一致：点遮罩空白处关闭，点面板内部不关。
-  // ★ 不能写 `e.target === host`：面板在 shadow root 里，真实点击冒泡到 host 时
-  //   会被**重定向**成 host，等于「点哪里都关」。用 composedPath 看原始路径（不受重定向影响）。
   host.addEventListener('click', (e) => {
     if (!e.composedPath().includes(root)) {
       close();
@@ -197,8 +168,6 @@ async function mount(): Promise<void> {
       if (!r?.ok) {
         setMsg(r?.error ?? '打开失败', 'bad');
       } else {
-        // 跳转成功后立刻收起：新页签可能没被激活（浏览器后台打开），不能只指望
-        // visibilitychange；原页切回来时也不该还停在调试浮层上。
         close();
       }
     } catch (e) {
@@ -219,7 +188,6 @@ async function mount(): Promise<void> {
     }
   };
 
-  /** v4.2.50：从候选矩阵进入「工作流」第二层（不跳平台列表页） */
   const openWorkflows = async (): Promise<void> => {
     const objectId = links?.object.id;
     if (!objectId) {
@@ -261,7 +229,6 @@ async function mount(): Promise<void> {
     }
   };
 
-  /** v4.2.51：进入「业务菜单」第二层（数据已随 debug.resolve 带回，不需要再请求） */
   const openMenus = (): void => {
     if (!links || links.menus.length === 0) {
       setMsg('该对象没有匹配的业务菜单', 'bad');
@@ -273,7 +240,6 @@ async function mount(): Promise<void> {
     draw();
   };
 
-  /** 唯一绘制入口：候选 → GridItem，几何/分页/滚轮全部交给 buildItemGrid */
   function draw(): void {
     const data = links;
     const wfMode = view === 'workflows';
@@ -418,7 +384,6 @@ async function mount(): Promise<void> {
       footStart: foot,
     });
 
-    // 判据与排错都按 kind 定位；内核给的是 data-item-key，这里补一个同名 data-kind
     grid.querySelectorAll<HTMLElement>('.ag-cell').forEach((cell) => {
       cell.classList.add('dbg-cell');
       if (cell.dataset.itemKey) {
@@ -428,7 +393,6 @@ async function mount(): Promise<void> {
 
     root.textContent = '';
     root.append(grid);
-    // ★ 共用样式里有 `.wheel-root:not(.in){opacity:.35}` —— 不加 `in` 整层半透明
     requestAnimationFrame(() => {
       host.classList.add('show');
       root.classList.add('in');

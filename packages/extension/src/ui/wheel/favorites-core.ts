@@ -1,18 +1,8 @@
+// 常用页面网格内核
+
 import { buildItemGrid } from './item-grid';
 import type { GridItem } from './item-grid';
 
-/**
- * **常用页面书签**网格（Alt+1；v4.1.2 由环形改为定尺网格）。
- *
- * 语义（沿用 v3.16 的交互约定，只换布局）：
- * - 一格 = 一个书签；**没有"当前项"**概念，全格同色；
- * - 相对路径会在格子里标出"将打开哪个域名"（换布局后这行更有用：
- *   环形时它只在 Hub 里、且要悬停才出现；现在直接写在格上）。
- *
- * ★ 顺带修掉一处旧行为：v3.16 的环形版对超过 10 个书签会在 Hub 写
- *   "共 N 个 · 仅显示前 10" —— 也就是**同样会丢**。网格一页 20 格且超出滚动，
- *   ⇒ 书签不再被丢弃。
- */
 export interface FavoriteWheelItem {
   name: string;
   path: string;

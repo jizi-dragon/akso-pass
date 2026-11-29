@@ -1,10 +1,4 @@
-/**
- * 最小 ZIP 写入器（store 模式，不压缩）。
- *
- * ★ 为什么自己写：导出 Word（.docx）本质就是一个 ZIP，而本仓依赖里**没有** jszip，
- *   AGENTS 又要求"新增依赖必先进 package.json 评审"。一段 120 行的 store-only 实现
- *   足够用（截图是 PNG，本身已压缩，再 deflate 收益 < 1%），也不必把打包体积抬高。
- */
+// 最小 ZIP 写入器
 
 export interface ZipEntry {
   name: string;
@@ -100,9 +94,6 @@ export function createZip(entries: ZipEntry[]): Blob {
   ev.setUint32(16, offset, true);
   ev.setUint16(20, 0, true);
 
-  // ★ TS 5.7 起 `Uint8Array` 带 ArrayBufferLike 泛型，而 `BlobPart` 只收
-  //   ArrayBuffer 背书的视图；这里每一个 chunk 都来自 `new Uint8Array(...)` 或
-  //   调用方新分配的字节，运行时不可能落在 SharedArrayBuffer 上 —— 只差类型声明。
   const parts = [...locals, ...centrals, end] as unknown as BlobPart[];
   return new Blob(parts, { type: 'application/zip' });
 }

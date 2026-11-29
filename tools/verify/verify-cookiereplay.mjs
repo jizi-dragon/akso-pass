@@ -1,26 +1,4 @@
-/**
- * v4.2.36 回归：**回放 Cookie 只给本账号站点自己发起的请求**。
- *
- * 背景（审计 V5 的 Cookie 分支）：旧的单条 COOKIE 规则是「全类型 + set + 无
- * initiatorDomains」，于是绑定页签里的跨域第三方 iframe 向账号站点发的请求也会被
- * 塞进账号 Cookie —— 它读不到响应，但能触发以账号本人身份执行的写请求（CSRF）。
- *
- * 修复是三层优先级（Chrome 对同一请求取优先级最高的 modifyHeaders 规则）：
- *   - priority 1：全类型 remove（无 initiator）—— 真实 jar 隐身，也是跨域 iframe 的兜底；
- *   - priority 2：main_frame/other 的 set（无 initiator）—— 地址栏/reload/SSO 不掉登录；
- *   - priority 2：其余子资源 set + initiatorDomains=本账号站点。
- *
- * 本脚本按产品规则的**同一形状**装会话规则，断言：
- *   A 基线（无规则）：真实 jar 的 real=1 会随请求出去（这就是要堵的泄漏面）；
- *   B 装三层后：顶层子资源拿到回放值 SID=ACC，且 real=1 被剥掉；
- *   C 跨域 iframe 向账号站点发的请求**没有 Cookie**（既不回放也不漏真实 jar）；
- *   D main_frame 导航仍拿到回放值（initiatorDomains 没误伤导航）；
- *   E 反证：把子资源规则的 initiatorDomains 去掉，同一个 iframe 请求立刻拿到 SID=ACC。
- *
- * 同源构造：本地 HTTP 服务，顶层用 `localhost`（= 账号站点），iframe 用
- * `127.0.0.1`（= 第三方 origin）。扩展 host_permissions 在临时副本里放宽到
- * `*://localhost/*` + `*://127.0.0.1/*`（modifyHeaders 需要宿主权限）。
- */
+// Cookie 回放范围判据
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -56,7 +34,6 @@ function extensionIdFromKey(keyB64) {
   return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 
-/* ---------- 测试副本：只给本地两个 host 授权（够 DNR modifyHeaders 用） ---------- */
 const TESTDIST = path.join(TMP, 'verify-cookiereplay-dist');
 fs.rmSync(TESTDIST, { recursive: true, force: true });
 fs.cpSync(DIST, TESTDIST, { recursive: true });
@@ -109,8 +86,6 @@ setTimeout(() => { document.getElementById('p').click(); }, 800);
   res.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
-    // SameSite=None 才能让 127.0.0.1 的 iframe 把这份"真实 jar"带过站；
-    // localhost 被视为 secure context，http 上也允许 Secure cookie。
     'set-cookie': 'real=1; Path=/; SameSite=None; Secure',
   });
   res.end(`<!doctype html><meta charset="utf-8"><title>top</title>
@@ -144,7 +119,6 @@ const ctx = await chromium.launchPersistentContext(profile, {
     `--disable-extensions-except=${TESTDIST}`,
     `--load-extension=${TESTDIST}`,
     '--no-first-run',
-    // ★ 本机系统代理会绕过 localhost 直连判定，DNR 测试会全 miss（verify-dnrscheme 的教训）。
     '--no-proxy-server',
   ],
 });
@@ -194,7 +168,6 @@ try {
 
   const cookiesOf = (probe, phase) => hits.filter((h) => h.probe === probe && h.phase === phase).map((h) => h.cookie);
 
-  // A. 基线：真实 jar 的 real=1 出得去（顶层与第三方 iframe 都是）
   const baseTop = cookiesOf('top', 'baseline');
   const baseFrame = cookiesOf('frame', 'baseline');
   check('A0 基线：顶层子资源带真实 jar 的 real=1', baseTop.some((c) => /(?:^|;\s*)real=1(?:;|$)/.test(c)), JSON.stringify(baseTop));
@@ -227,7 +200,6 @@ try {
   check('D main_frame 导航仍拿到回放值（initiatorDomains 没误伤无发起方的导航）',
     nav.some((c) => /(?:^|;\s*)SID=ACC(?:;|$)/.test(c)), JSON.stringify(nav));
 
-  // E. 反证：去掉子资源规则的 initiatorDomains，同一个 iframe 立刻能借到 Cookie
   await setRules(ext, [ruleFor(9301, 'strip', tabId), ruleFor(9302, 'nav', tabId), ruleFor(9304, 'sub-noreinit', tabId)]);
   await site.goto(TOP_URL + 'control', { waitUntil: 'load' });
   await site.waitForTimeout(1600);

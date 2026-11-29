@@ -1,19 +1,4 @@
-/**
- * v4.2.39 回归：**SW 冷启动不能把 DNR 规则越叠越多**（旧规则必须被摘掉再重建）。
- *
- * 背景（round 10 自查发现）：`tabRules.restore()` 只清理「孤儿」规则（`tabIds` 全不在
- * 期望集），对**期望集里的 tab** 一条都不动；而 `installed` 是模块级 Map，SW 一被回收
- * 就空了 ⇒ `applyBinding` 认为"这个 tab 什么都没装"，于是**再装一套**。session 规则
- * 活到浏览器关闭（不随 SW 回收），于是：
- *   · 每个 SW 冷启 × 每个绑定页签，多 4 条规则（strip/nav/sub/auth）；
- *   · 旧规则不在 `installed` 里 ⇒ `clearTab` 永远摘不掉它们 ——
- *     **解绑后，旧 token / 旧 Cookie 会继续被改写进该页签的请求**，直到关闭浏览器；
- *   · 规则数逼近 5000 上限后 `updateSessionRules` 整批被拒（`addOne` 失败），网络平面全灭。
- *
- * 本脚本不依赖云端：直接往 `chrome.storage.session` 写 `ql:parTabBindings` /
- * `ql:parTokens`（`readState()` 的输入），再用 CDP 关掉 SW，让下一条消息把它拉起并跑
- * `restore()`。重复两轮，断言规则数**不增长**。
- */
+// DNR 规则不重复叠加
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -143,7 +128,6 @@ try {
   await ext.evaluate(([id, url]) => chrome.tabs.update(id, { url }), [tab.id, `http://${HOST}/page`]);
   await sleep(1200);
 
-  // readState() 的输入：绑定表 + token/Cookie 快照
   await ext.evaluate(
     async ([id, host, token, cookie]) => {
       await chrome.storage.session.set({

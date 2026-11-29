@@ -1,4 +1,4 @@
-/** v3.10.4 验证：继承页签进登录页自动转原始 + 稳定载荷异账号护栏 + 互不干扰 */
+// v3.10.4 缺陷验证
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -68,7 +68,6 @@ for (let i = 0; i < 15; i++) {
 await tab1.evaluate(([t, u]) => { localStorage.setItem('__auth_token__', t); localStorage.setItem('__auth_user__', u); }, [JWT_A, USER_A]);
 await sleep(1200);
 
-/* 2. 平台从 A 的页面新开子页签（window.open 非登录 URL —— 配置弹窗场景，应保持继承） */
 const [tab2] = await Promise.all([
   ctx.waitForEvent('page'),
   tab1.evaluate(() => window.open('https://example.com/', '_blank')),
@@ -77,7 +76,6 @@ await tab2.waitForLoadState('domcontentloaded').catch(() => undefined);
 await sleep(1800);
 check('S1 平台弹窗子页签保持继承（配置弹窗场景不受影响）', (await diag()).bindings.length === 2);
 
-/* 3. 用户在继承页签里手输网址进入登录页（复刻步骤2-3）→ 应自动转原始页签 */
 await tab2.goto('https://example.com/login', { waitUntil: 'domcontentloaded' }).catch(() => undefined);
 await sleep(2200); // onNavigation → unbind + reload
 const d3 = await diag();
@@ -98,13 +96,11 @@ const ns4 = await tab1.evaluate(() => ({ t: localStorage.getItem('__auth_token__
 check('D1 B 的原生登录不触碰 A 的命名空间（user 无 bob）', !(ns4.u ?? '').includes('bob'));
 check('D2 A 的快照 token 未被 B 污染', tok4?.hasToken === true);
 
-/* 5. 轮换回归：同账号 token 轮换（仅时效字段变化）不触发叛逃 */
 await tab1.evaluate((t) => localStorage.setItem('__auth_token__', t), JWT_A_ROT);
 await sleep(1200);
 const d5 = await diag();
 check('D3 同账号 token 轮换正常更新（不误判叛逃）', d5.bindings.length === 1 && d5.bindings[0].t === d3.bindings[0].t);
 
-/* 6. 兜底叛逃：原始绑定页签内直接登录异账号（无 /login 前兆）→ 处置 */
 await tab1.evaluate((t) => localStorage.setItem('__auth_token__', t), JWT_C);
 await sleep(2500);
 const d6 = await diag();

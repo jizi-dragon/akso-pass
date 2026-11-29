@@ -1,14 +1,4 @@
-/**
- * 反证：`verify-forensics-redaction.mjs` 的断言真的会红吗？
- *
- * 做法：临时把 `forensics()` 的打码摘掉，跑验收脚本，**断言它必须失败**，
- * 然后无论成败都逐字节还原（放 finally）。
- *
- * ★ 依据 AGENTS.md 规则 17/21：写完判据先问"拆掉什么它才会红"。
- *   一个永远绿的检查比没有检查更坏 —— 它占着"这里验过了"的位置。
- *
- * 跑法：node tools/verify/verify-falsify-forensics.mjs
- */
+// 取证打码判据的反证
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -34,14 +24,9 @@ function checkPasses() {
 
 const CASES = [
   {
-    // ★ 2026-11-09：锚点随实现改写过一次。`forensics()` 现在把条目交给 `appendRing()`
-    //   （合并写），打码在**入队前**做 ⇒ 反证要摘的是 `appendRing(...)` 里那两个打码调用，
-    //   而不是原来那条 `chrome.storage.local.set({...})`。
     name: '① forensics 不打码（回到修复前）',
     file: TARGET,
     apply: (s) => s.replace(
-      // ★ 用正则而不是多行字面量：本仓源码是 **CRLF**，多行 `\n` 锚点永远匹配不上
-      //   （第一次改这里就踩了：只有 ① 报"锚点没匹配上"，② 单行锚点却是好的）。
       /appendRing\(LOCAL_KEYS\.forensics, 120, \{[\s\S]*?\}\);/,
       'appendRing(LOCAL_KEYS.forensics, 120, { t: Date.now(), ev, ...detail });',
     ),

@@ -1,4 +1,4 @@
-# Akso Pass · 多账号并行
+# akso-pass · 多账号并行
 
 纯浏览器 Chrome MV3 扩展：在**同一个浏览器窗口**内，对内部低代码平台（`tonbridge-config.aksoegmp.com`，无状态 JWT Bearer 鉴权）**并行在线多个账号**。每个账号一个独立标签页，账号间呈现层与网络层全链路隔离；账号轮盘（Alt+Q / Ctrl+Shift+Q）一键切换，账号与口令由**服务端**加密存放（必须登录云端账号库）。
 
@@ -20,21 +20,54 @@
 
 > 历史教训：v3.3 的 CACHE 平面曾用 DNR `redirect.urlTransform` 实现——该字段 Chrome 从未支持（Firefox 专属），且 `updateSessionRules` 是原子批量，导致同批 COOKIE/AUTH 规则全部被拒、网络平面全死。v3.5 起改为页面层实现 + **逐条安装降级**。
 
-## 快速开始
+## 安装
+
+**用发布包（推荐，对方不需要 Node.js）**：解压 `akso-pass-<版本>.zip` →
+`chrome://extensions`（Edge 为 `edge://extensions`）→ 打开「开发者模式」→
+「加载已解压的扩展程序」→ 选**含 `manifest.json` 的那一层**。
+逐步说明见 [`docs/INSTALL.md`](docs/INSTALL.md)。
+
+**从源码装**：`npm install && npm run build`，然后加载 `dist/`。
+
+## 打包与发布
+
+```bash
+npm run pack                 # = node scripts/pack-release.mjs：先 npm run build，再打 release/ 下的包
+npm run pack -- --no-build   # 跳过构建，直接打现有 dist/
+node scripts/pack-release.mjs --check release/akso-pass-4.6.7.zip   # 只验包
+```
+
+产物固定三件，命名与 tag 与 akso-workbench 一致：
+
+| 项 | 规则 |
+|---|---|
+| 包名 | `akso-pass-<version>.zip`（解压后根层**直接**是 `manifest.json`、`background.js`、`content/`、`ui/`、`assets/`、`INSTALL.md`） |
+| 校验 | `akso-pass-<version>.zip.sha256`（`<sha256>  <文件名>`） |
+| 清单 | `release/latest.json`（`format: akso-pass-latest`），发布时拷进 akso-cloud 的 `web/downloads/akso-pass/latest.json` |
+| tag | `v<version>`，Release 资产传 zip + `.sha256` + `latest.json` |
+
+脚本会校验四处版本一致（根 `package.json`、`dist/manifest.json`、`src/shared/constants.ts` 的 `EXT_VERSION`），
+并拒收 `*.ts`、`*.map`、`package.json`、`node_modules/`、`src/`；还会逐条核对 `manifest.json` 引用的文件都在包里。
+
+> **发布需要用户明确指令**：没被要求「打包 release」时不建 tag、不发 Release、不改 akso-cloud 下载清单，只 patch +1 并构建 `dist/`。
+
+## 开发
 
 ```bash
 npm install        # 安装依赖
 npm run build      # esbuild → dist/（三处版本号保持一致）
-npm run typecheck  # tsc --noEmit
+npm run check      # 幽灵依赖门禁 + tsc --noEmit
+npm run verify:list            # 列出回归脚本
+node tools/verify/run-all.mjs --static   # 静态回归（秒级，不需要浏览器）
 ```
 
-装载测试：`chrome://extensions` → 开发者模式 → 「加载已解压的扩展程序」→ 选 `dist/`。
 **更新代码后务必在扩展卡片点「重新加载」**（Chrome 会缓存扩展 Service Worker 脚本，直接重启浏览器也可能复用旧脚本）。
 
 ## 文档索引
 
 | 文档 | 内容 |
 |---|---|
+| [`docs/INSTALL.md`](docs/INSTALL.md) | **安装说明**：解压包怎么装、怎么升级、常见问题 |
 | [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md) | **用户手册**：安装、功能入口与操作说明（含截图） |
 | [`docs/PROJECT-STATUS.md`](docs/PROJECT-STATUS.md) | **现状快照**：隔离平面总表（历史对照）、版本里程碑、安全边界 |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | **安全模型**：资产、信任边界、控制矩阵、残余风险与验证入口（v4.2.32） |

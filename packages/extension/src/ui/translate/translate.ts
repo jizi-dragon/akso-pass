@@ -1,28 +1,4 @@
-/**
- * 翻译面板（原扩展的 popup 设置面板迁移到这里）。
- *
- * # 为什么不再用 popup 承载设置
- *
- * 原设置面板是工具栏小窗（`action.default_popup`，约 360px 宽）。设置项涨到
- * "3 个开关 + 15 语言 + 4 个引擎 + 统计 + 合规告知"之后那个小窗放不下，
- * 而且 popup **一失焦就关** —— 用户没法"改了设置再对着页面看效果"。
- * `ui/popup/popup.*` 保留，但只做"打开管理页"的入口。
- *
- * # 与 background 的职责边界
- *
- * | 谁 | 做什么 |
- * |---|---|
- * | 本页面 | 只**读写设置**（`storage.sync`）+ 读统计（`storage.local`） |
- * | background | 真正调引擎；**命名规范转换也在那边**（两个入口共用一份结果） |
- *
- * ⇒ 本页**不再** import `shared/snake-case.ts`：4.6.5 起命名规范恒定开启、预览卡已移除，
- *   转换只在 background 做一次（本页只负责显示"已按命名规范转换"的说明）。
- *
- * # 信息层级（2026-11-26 调整：命名规范卡移除后重排）
- *
- * ① 总开关 → ② 怎么用（含"试一次"） → ③ 高级（语言/引擎，默认折叠但 summary 回显当前值）
- * → ④ 统计 → ⑤ 吸底保存
- */
+// 翻译面板页面逻辑
 import {
   EXT_VERSION,
   TRANSLATE_COMMAND,
@@ -32,18 +8,6 @@ import {
 import { getForwardingLogger } from '../../shared/log';
 import { installLogForwarding } from '../../shared/forward-log';
 
-/* ★ 用 `getForwardingLogger` 而不是 `getLogger`：**与 `ui/parallel/parallel.ts` 同一形状**。
- *
- * 为什么（`parallel.ts:17` 那条注释讲得很清楚）：UI 页面跑在**自己的进程**里，
- * `getLogger()` 记的日志进的是**这个页面的**内存环 ⇒ **永远到不了诊断包**。
- * 而转发 logger 会把行送回 background ⇒ 排障时在诊断包的 `appLogs` 里看得到。
- *
- * ★ 这一条对"读设置失败"尤其要紧：它是**用户报告"我的设置没了"**时
- *   唯一能证明"其实是读失败"的证据，而诊断包正是用户会导出的东西。
- *
- * ★★ 2026-11-09：**光用 `getForwardingLogger` 不够** —— 转发器不装的话它
- *   `if (forwarder && …)` 恒假，与 `getLogger` 一模一样（本文件原先就是这种状态）。
- *   现在紧跟着一行 `installLogForwarding()`。 */
 const log = getForwardingLogger('translate');
 installLogForwarding();
 import {
@@ -53,7 +17,6 @@ import {
   type TranslationSettings,
 } from '../../shared/translate-settings';
 import { readStats, dateKeys } from '../../shared/translate-stats';
-// ★ 改键页的地址与文案按家族给（Edge = `edge://`，理由见该模块头注释）。
 import { shortcutsPageText, shortcutsPageUrl } from '../../shared/browser-env';
 import { ENGINE_LABEL, type EngineId } from '../../shared/engines';
 import {
@@ -75,7 +38,6 @@ import {
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
   if (!el) {
-    // ★ 不静默：id 写错时 `null.textContent` 会抛，而抛在 init 里会让**整页什么都不响应**。
     //   直接报出是哪个 id，比"页面点了没反应"好定位。
     throw new Error(`翻译面板缺少 DOM 元素 #${id}（HTML 与 TS 的 id 约定漂了？）`);
   }
@@ -173,7 +135,6 @@ function renderEngines(current: EngineId): void {
     const label = document.createElement('label');
     label.className = `t-engine${meta.id === current ? ' is-active' : ''}`;
     label.dataset.engine = meta.id;
-    // 用 <label> 包住 radio：整卡可点 + 键盘可达，不需要 JS 手动改 checked
     label.innerHTML =
       `<input type="radio" name="engine" value="${meta.id}"${meta.id === current ? ' checked' : ''} />`
       + '<span class="t-engine-body">'
@@ -227,12 +188,6 @@ async function loadLlmOrDefault(): Promise<LlmSettings> {
   }
 }
 
-/**
- * 把表单里的 Key/模型写回 local。
- *
- * ★ Key 输入框留空 = **保留**已存 Key，而不是清空：用户改模型时不该被迫重输 Key。
- *   删除走「清除 Key」按钮，避免“保存一下 Key 没了”的意外。
- */
 async function persistLlm(): Promise<void> {
   const typed = el.llmKey.value.trim();
   const model = (el.llmModel.value as DeepSeekModel) || 'deepseek-flash';
@@ -246,7 +201,6 @@ async function onDeepseekTest(): Promise<void> {
   el.llmTest.disabled = true;
   el.llmFeedback.textContent = '正在测试…';
   try {
-    // 先把刚输入的 Key/模型落盘，否则用户“输入后直接点测试”会测到旧 Key。
     if (el.llmKey.value.trim() || el.llmModel.value !== llmSettings.model) {
       await persistLlm();
     }
@@ -281,22 +235,10 @@ async function onClearDeepseek(): Promise<void> {
   }
 }
 
-/** 折叠状态下 summary 上回显"现在配的是什么"（否则用户得展开才知道） */
 function renderAdvCurrent(): void {
   el.advCurrent.textContent = `${langName(el.targetLang.value)} · ${engineName(selectedEngine())}`;
 }
 
-/* ─────────────────────── 键位文案的唯一来源 ───────────────────────
- * ★ 2026-10-26：面板里原来有 **4 处**写死 `Ctrl+X`（标题、总开关副标题、关闭提示条、
- *   "怎么用"的键帽），而界面上又明确请用户去 `chrome://extensions/shortcuts` 改键 ——
- *   改完键位后那 4 处就变成**对用户说谎的描述**（用户实测报的就是这个）。
- *   ⇒ 现在全部走 `applyHotkeyText()`：一个 `hotkeyLabel` 变量 + `[data-hotkey]` 标记。
- *   HTML 里那几处字只是**无 JS 时的兜底**，运行时一律被覆盖。
- * ★ 唯一事实源是 `chrome.commands.getAll()`（用户改键后的**实际**值）；
- *   `getManifest()` 只给**默认值**，用来在异步结果回来之前先显示一个不会错的值。
- */
-
-/** manifest 里登记的默认键位（同步可读；拿不到就是空串）。 */
 function manifestDefaultHotkey(): string {
   try {
     const cmd = chrome.runtime.getManifest().commands?.[TRANSLATE_COMMAND];
@@ -306,18 +248,15 @@ function manifestDefaultHotkey(): string {
   }
 }
 
-/** 原始键位（`''` = 没有生效键位）。要传给内容脚本，故与展示文案分开存。 */
 let hotkeyShortcut = manifestDefaultHotkey();
 
 /** 展示文案：没有键位时说清原因，而不是显示空白。 */
 let hotkeyLabel = hotkeyShortcut || '未设置（可能被别的扩展占用）';
 
-/** 把页面里所有提到键位的地方刷成当前键位（`[data-hotkey]` + 两处 JS 拼的文案）。 */
 function applyHotkeyText(): void {
   for (const node of Array.from(document.querySelectorAll<HTMLElement>('[data-hotkey]'))) {
     node.textContent = hotkeyLabel;
   }
-  // 总开关副标题按 enabled 状态拼，键位变了要按**当前**开关状态重拼一次
   renderEnabledState(el.enabled.checked);
 }
 
@@ -329,12 +268,6 @@ function renderEnabledState(enabled: boolean): void {
   el.disabledBanner.classList.toggle('hidden', enabled);
 }
 
-/**
- * 点图标落地方式的文案必须跟着开关变。
- *
- * ★ 只改 checkbox 不改文案，用户会看到「点图标回填原文」而实际行为是复制 ——
- *   那是界面在说谎，且**没有任何报错**。
- */
 function renderIconFillState(fill: boolean): void {
   el.iconPathTitle.textContent = fill ? '点图标回填原文' : '点图标复制译文';
   el.iconActionDesc.textContent = fill
@@ -363,7 +296,6 @@ function historyTime(at: number): string {
 function historyText(text: string, className: string): HTMLDivElement {
   const div = document.createElement('div');
   div.className = className;
-  // ★ 不用 innerHTML：原文/译文来自用户输入，必须按纯文本渲染。
   div.textContent = text;
   return div;
 }
@@ -497,7 +429,6 @@ async function onSave(): Promise<void> {
   try {
     const settings = await collect();
     await saveTranslationSettings(settings);
-    // Key 与模型也在 local；留空 Key 只保存模型，不会误删已配置的 Key。
     await persistLlm();
     renderEnabledState(settings.translate_enabled);
     showFeedback('✓ 设置已保存');
@@ -506,38 +437,19 @@ async function onSave(): Promise<void> {
   }
 }
 
-/* ── 快捷键真实键位（不要写死 "Ctrl+X"：用户可能已在快捷键页改过） ── */
 async function renderHotkey(): Promise<void> {
   try {
     const commands = await chrome.commands.getAll();
     const hit = commands.find((c) => c.name === TRANSLATE_COMMAND);
     const key = hit?.shortcut ?? '';
     hotkeyShortcut = key;
-    // ★ 空键位这条分支很重要：`shortcut` 为空 = 键位被清掉 or 被别的扩展占用，
     //   而**用户只会看到"按了没反应"**。必须在这里说清楚。
     hotkeyLabel = key || '未设置（可能被别的扩展占用）';
   } catch {
-    // `chrome.commands` 极少数环境不可用 —— 保留 manifest 里的默认键位
   }
   applyHotkeyText();
 }
 
-/**
- * "试一次"：**不开新页面、不碰用户输入**地在当前标签页触发一次翻译。
- *
- * ★ 为什么要有它：用户报"翻译功能没有生效"时，无法区分
- *   ① 快捷键没注册 / 被占用、② 内容脚本没注入该页、③ 引擎不通、④ 光标不在输入框。
- *   这个按钮把 ①②④ 一次性排掉（它走的是**和快捷键完全相同的那条消息链路**），
- *   剩下的如果还失败，页面上的 Toast 会直接报出引擎层的具体错误。
- *
- * ★★ 2026-10-12：`chrome://` / 应用商店这类**浏览器内部页**必须给出**可理解**的说明。
- *   它们是**浏览器安全边界**（Chrome 不往这些页面注入任何扩展脚本），不是本扩展的缺陷 ——
- *   但用户看到的只是"按了没反应"，于是会以为功能坏了。
- *   实测边界：以 `chrome:` 与 `chrome-extension:` 开头的内部页、应用商店域名、
- *   以及 PDF 查看器（后者反而**可以**注入）。
- *   ★ 这里刻意不写出带通配的 URL 字面量 —— 它们含注释开始/结束标记，
- *     会让"块注释配平"判据误判（我已在这上面栽过六次，见 PITFALLS #43）。
- */
 async function onTest(): Promise<void> {
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -557,7 +469,6 @@ async function onTest(): Promise<void> {
       return;
     }
     try {
-      // 把**真实键位**一起带过去：内容脚本拿不到 `chrome.commands`，而它的 Toast
       // 要告诉用户"再按 <键位>"——写死就会在用户改键之后说谎。
       await chrome.tabs.sendMessage(tab.id, {
         type: TRANSLATE_MESSAGE.hotkey,
@@ -565,7 +476,6 @@ async function onTest(): Promise<void> {
       });
       showFeedback('已发出（若失败，请看页面底部的提示）');
     } catch {
-      // 走到这里通常是：页面在扩展加载/更新**之前**就打开了（内容脚本不在），或 file:// 未授权
       showFeedback('当前页面没有翻译脚本 —— 刷新该页面后重试；若是本地文件请在扩展详情里开启「允许访问文件网址」', false);
     }
   } catch (e) {
@@ -577,8 +487,6 @@ async function onTest(): Promise<void> {
 async function init(): Promise<void> {
   el.verChip.textContent = `v${EXT_VERSION}`;
 
-  // 改键页按**家族**给地址：Edge 上 `chrome://…` 会被自动改写成 `edge://…`，
-  // 但反过来不行（Chrome 打开 `edge://` 只得到空地址死页签，2026-11-09 实测）。
   el.shortcutLink.textContent = shortcutsPageText();
   el.shortcutLink.addEventListener('click', (e) => {
     e.preventDefault();
@@ -596,14 +504,6 @@ async function init(): Promise<void> {
   try {
     settings = await loadTranslationSettings();
   } catch (e) {
-    /* ★★ 2026-10-16：原来是裸吞（只留一句"页面也要可用"的注释）。
-     *
-     * 「回落保证页面可用（否则整页空白，用户以为扩展坏了）」**是对的**，
-     * 但"不留痕"是错的 —— 用户看到的是**"我的设置被重置了"**，
-     * 而不是"读失败了"。这与**已被判据点名的** `favorites.listFavorites`
-     * （"读失败 ⇒ 回落内置默认 ⇒ 界面对用户说谎"）**逐字同形**，
-     * 而这一条当时没被点名。⇒ 现在补上，并进 `verify-log-redaction.mjs` §13 的 CASES。
-     */
     log.warn('读翻译设置失败 ⇒ 本次渲染用默认值（用户之前改的设置这一次看不到）：%s',
       e instanceof Error ? e.message : String(e));
     settings = {
@@ -624,11 +524,8 @@ async function init(): Promise<void> {
   renderEnabledState(settings.translate_enabled);
   renderIconFillState(settings.icon_fill_enabled);
 
-  // 高级区默认展开：**宁可多露一点，也不要"藏在折叠里等于没做"**
-  // （本仓规则 40 的同族：读不到 = 不存在）。用户嫌长可以自己折起来。
   el.adv.open = true;
 
-  // 总开关与图标开关**改动即存**（这两个是高频动作，用户不会愿意再点一次"保存"）
   el.enabled.addEventListener('change', () => {
     renderEnabledState(el.enabled.checked);
     void onSave();
@@ -658,7 +555,6 @@ async function init(): Promise<void> {
 
   await Promise.all([renderStats(), renderHotkey(), renderHistory()]);
 
-  // 别处改了设置（另一个页面 / 别的设备同步过来）→ 本页跟着刷新，不留旧值
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync') {
       void loadTranslationSettings().then((next) => {
@@ -676,7 +572,6 @@ async function init(): Promise<void> {
       if (changes[TRANSLATION_HISTORY_KEY]) {
         void renderHistory();
       }
-      // Key/模型可能被另一个设置页改了；只在这一个键变化时重读，避免统计刷新也读凭据
       if (changes[LLM_SETTINGS_KEY]) {
         void loadLlmOrDefault().then((next) => {
           llmSettings = next;

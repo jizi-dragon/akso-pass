@@ -1,16 +1,4 @@
-/* 侧边导航外壳（**多页 UI 的唯一布局源**）
- *
- * ★ 为什么单独一个文件：`parallel.html`（账号中心）与 `translate.html`（翻译面板）
- *   是两个独立页面，但**导航栏必须是同一套**。各写一份 = 同一段布局两份维护，
- *   而"漏改一边"不会报错，只会让两个页面的侧栏**看起来不一样**（本仓规则 12 的同类风险）。
- *
- * ★ 色值一律取 `tokens.css` 的 `--sb-*` 令牌，**这里不出现任何硬编码色**：
- *   `tools/verify/verify-brand.mjs` 会把 TS/JS 里的品牌色硬编码**只减不增**（冻结基线 15），
- *   而 CSS 侧靠"令牌唯一来源"这条纪律。要改品牌色**只改 tokens.css**。
- *
- * ★ 命名前缀 `sb-`：本文件与 `theme.css` 的全局选择器（`*` / `body` / `button` / `.card`）
- *   同页加载，所以布局类名必须带前缀，避免与 theme.css 打架。
- */
+/* 侧边导航共享外壳 */
 
 body {
   display: flex;
@@ -42,19 +30,6 @@ body {
   border-bottom: 1px solid var(--sb-border);
 }
 
-/* ★★ 2026-10-12：品牌标识改用**真实的 Akso logo 图**（`assets/Icon48.png`）。
- *
- * 此前这里是一个 CSS 画的锥形渐变环 —— 那是**我自己造的形状**，不是品牌标识。
- * 用户两次指出"logo 不对"：第一次我把渐变环降级成了纯色圆点，第二次才问清楚 ——
- * 他们要的是 **Akso 的 logo**（深蓝 "A" + 金色弧），仓库里 `assets/logo-master-422.png`
- * 就是它，而它的派生产物 `Icon*.png` 已经是同一个图形。
- *
- * ★ 为什么用 `Icon48.png` 而不是把 `logo-master-422.png` 拷进 `dist/`：
- *   ① `logo-master-422.png` 是**图标派生链的源文件**，`build.mjs` 刻意不把它发进包里
- *      （"源文件不该发给用户"）；
- *   ② `Icon48.png` 是同图形的产物、已经在 `dist/assets/`、且已声明为
- *      `web_accessible_resources` ⇒ 扩展页可以直接引，**不需要动构建与图标派生链**。
- */
 .sb-side .sb-brand-logo {
   width: 26px;
   height: 26px;
@@ -100,7 +75,6 @@ body {
   text-align: left;
   width: 100%;
   box-sizing: border-box;
-  /* 只过渡颜色/背景：避免与"减少动效"偏好打架（prefers-reduced-motion 见下） */
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 
@@ -159,7 +133,6 @@ body {
   flex: 0 0 auto;
 }
 
-/* 手动「检查更新」（v4.2.56）：常驻的显式按钮，不只有版本 chip 可点。 */
 .sb-check {
   font: inherit;
   font-size: var(--fs-11);
@@ -191,7 +164,6 @@ body {
   min-width: 0; /* 防长内容把 flex 撑破（含长账号名/长 URL） */
 }
 
-/* ── 无侧栏的窄屏（扩展 popup / 轮盘小窗不受影响：它们不引本文件） ── */
 @media (max-width: 720px) {
   body {
     flex-direction: column;

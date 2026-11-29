@@ -1,4 +1,4 @@
-/* 弹窗 = 品牌 + 实时统计 + 唯一主操作（v3.8 浅色重构；v4.2.1 第五轮收窄为纯启动器） */
+/* 弹窗启动器样式 */
 
 body {
   width: 328px;
@@ -19,10 +19,6 @@ body {
   padding: var(--sp-1) var(--sp-0) 0;
 }
 
-/* ★ v4.2.1：品牌标识改成**真实 Akso logo**。原先的 `.brand-ring` 是我用 CSS 画的
-   锥形渐变环 —— 那是我自己造的形状，不是品牌标识（用户指出过一次，我上一轮只改了
-   侧栏、漏了这里）。三个页面（popup / 账号中心 / 翻译面板）现在共用同一个
-   `assets/Icon48.png`。判据：这三个页面里 `.brand-ring` 的命中数应为 0。 */
 .brand-logo {
   width: 38px;
   height: 38px;
@@ -167,13 +163,6 @@ body {
   background: var(--sb-border-strong);
 }
 
-/* ★★ v4.2.1：`popup.html` 用的是 `theme.css` + `popup.css`，**不引 `panel.css`**
-   ⇒ `.hidden` 必须在这里自己定义一次。
-   ★ 这正是 PITFALLS #41 的同族形态：样式缺失不报错，只让界面"看起来不对"。
-   ★ 第五轮把弹窗里所有 `class="… hidden"` 的元素都删掉了（身份区 / 登录按钮），
-     所以它现在**没有调用点** —— 但这条**保留**：它是"本页缺 `.hidden`"这个已知陷阱的
-     唯一防线，将来谁在这里加一个可显隐的元素就会用到它。
-     （"当前无调用点"是事实，不是删除理由。） */
 .hidden {
   display: none !important;
 }
@@ -187,7 +176,6 @@ body {
 .popup-check:disabled { opacity: 0.55; cursor: default; }
 .update-status { font-size: var(--fs-11); color: var(--sb-text-secondary); }
 
-/* 录制本页（v4.5.2）：唯一需要 activeTab 的入口，见 popup.html 的注释 */
 .shot-row { display: flex; margin-top: var(--sp-2); }
 .shot-btn {
   flex: 1;

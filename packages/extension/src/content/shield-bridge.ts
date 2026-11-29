@@ -1,9 +1,4 @@
-/**
- * Shield Bridge —— ISOLATED world，document_start 注入。
- * 在 MAIN 壳（shield-main.ts）与 background service worker 之间转发消息：
- * - 上行：window.postMessage({src:'QL_PAGE_TO_BRIDGE'}) → chrome.runtime.sendMessage
- * - 下行：chrome.runtime.onMessage(ql:bridgeDown) → window.postMessage
- */
+// MAIN 与后台的消息桥
 import { CONTENT_MESSAGE, WINDOW_CHANNEL } from '../shared/constants';
 import type { BridgeDownPayload, BridgeUpPayload } from '../shared/types';
 

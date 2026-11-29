@@ -1,26 +1,4 @@
-/**
- * verify-translate-focus（v4.2.30）：**输入框在"我们到之前"就聚焦了 / 输入框在 shadow root 里，
- * 翻译也不能失效**
- *
- * 为什么需要这个探针（PITFALLS #54）：
- *  · 内容脚本跑在 `document_idle`，而登录页、弹窗首个字段、聊天框都会在**更早**就 `focus()`
- *    自己的输入框 ⇒ 那一次 `focusin` 我们根本没听见，`targetEl` 会一直是 `null`：
- *    图标不出现、按 Ctrl+X **完全无声**（连"请先把光标放进输入框"都不弹）。
- *  · `FocusEvent.target` 在 Web Component 里会被**重定向**到 shadow host，真正承载输入的
- *    `host.shadowRoot.activeElement` 拿不到 ⇒ 同一类无声失效。
- *  · 两种情况下浏览器都会继续执行**自己的剪切**，用户看到的是"文字没了 + 翻译没反应"。
- *
- * 断言（改前 1/2/3/4 全挂，改后 6 项全过）：
- *   1. 自动聚焦页：图标出现（`display:flex`）
- *   2. 自动聚焦页：Ctrl+X 把译文写进剪贴板，且原输入框内容没被动过
- *   3. shadow DOM 页：图标出现
- *   4. shadow DOM 页：Ctrl+X 把译文写进剪贴板，原输入框内容没被剪走
- *   5. 焦点不在可翻译元素上时，Ctrl+X **不接管**（剪贴板保持哨兵值）
- *   6. 普通输入框回归：图标照旧出现
- *
- * 用法：node tools/verify/verify-translate-focus.mjs
- * 改前对照：`PROBE_DIST=tmp/verify-focus-dist-before node tools/verify/verify-translate-focus.mjs`
- */
+// 翻译焦点判据
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import http from 'node:http';
@@ -92,7 +70,6 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
 
-// 被测构建：默认 dist；PROBE_DIST 可指向"改前"的另一份产物（同样要打 host_permissions 补丁）
 const SRC = process.env.PROBE_DIST ? path.resolve(ROOT, process.env.PROBE_DIST) : DIST;
 const PATCHED = path.join(TMP, 'verify-focus-dist');
 fs.rmSync(PATCHED, { recursive: true, force: true });
@@ -130,7 +107,6 @@ const primeClip = (page, text) => page.evaluate(async (t) => {
 try {
   console.log(`dist = ${SRC}`);
 
-  // ① 自动聚焦（页面在我们的 content script 注入之前就 focus 了输入框）
   {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/auto`);

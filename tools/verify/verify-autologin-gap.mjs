@@ -1,20 +1,4 @@
-/** 回归用例：自动填表「值进了 DOM，但平台表单状态没收到」⇒ 点登录后报「请输入密码」（PITFALLS #55）。
- *
- * 复现的机制（真机证据 `tmp/vpn-recon-after-login.png`：用户名已填、密码框空且红框、下方红字「请输入密码」）：
- *   1. 密码框在**同源 srcdoc iframe** 里，那个 iframe 自己的应用要等 hydration 完才挂 `input` 监听；
- *   2. 我们在 iframe 一出现就填（此时监听器还不存在）⇒ 这一次写入对平台**永久丢失**：
- *      DOM 有值、平台状态是空；
- *   3. 此后 `fillPasswordInIframes()` 见 `field.value === credentials.password` 就跳过写入 ⇒
- *      平台永远收不到事件，而我们的"回读"读的是 DOM（正确）⇒ 守卫看不见问题 ⇒ 点下去校验失败。
- *
- * 本用例的假平台把这三件事都做出来：顶层监听器立刻挂、iframe 内监听器 `PWD_DELAY`(默认 1200ms) 后才挂、
- * 按钮点击时**只看平台状态**（不看 DOM），空就渲染 `.ant-form-item-explain-error`「请输入密码」。
- * 断言用「平台状态里有没有密码」这种外部可观测结果，不看实现内部。
- *
- * 基线（改之前 / `PROBE_DIST` 指向旧构建）：C/D/E 三项失败 —— 正是线上报的那条。
- * 修复（v4.2.31）：填值一律派发事件（不再因"值已相同"静默跳过）；点击落地前强制重派发一次；
- *   首击给 1500ms 下限；平台报校验错而 DOM 里仍有密码 ⇒ 判为"事件没送到"，强制重填并重试（不计服务端拒绝配额）。
- */
+// 填表值进 DOM 但状态空
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -25,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC_DIST = process.env.PROBE_DIST ? path.resolve(ROOT, process.env.PROBE_DIST) : path.join(ROOT, 'dist');
-/** 密码监听器晚挂多少毫秒（模拟 iframe 内框架 hydration 慢于我们的首次填充） */
 const PWD_DELAY = Number(process.env.PWD_DELAY || 1200);
 const DIST = path.join(ROOT, 'tmp', 'autologin-gap-dist');
 const USD = path.join(ROOT, 'tmp', 'autologin-gap-profile');
@@ -53,7 +36,6 @@ fs.writeFileSync(path.join(DIST, 'manifest.json'), JSON.stringify(mf, null, 2));
 const extId = extensionIdFromKey(mf.key);
 console.log(`dist=${path.basename(SRC_DIST)} extId=${extId}`);
 
-/* ---------------- 假登录页 ---------------- */
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>登录</title>
 <style>
  body{font-family:system-ui;margin:40px}
@@ -81,13 +63,11 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>登录</ti
   const errBox = document.getElementById('err');
   const f = document.getElementById('pwf');
 
-  // 顶层：监听器已经挂好（模拟顶层表单先完成 hydration）
   u.addEventListener('input', () => {
     window.__events.push('u-input:' + u.value);
     if (u.value !== window.__model.username) window.__model.username = u.value;
   });
 
-  // 密码在 iframe 里 —— 框架 hydration 比顶层晚，监听器 1200ms 后才挂上
   const attachPwd = () => {
     const doc = f.contentDocument;
     const p = doc && doc.getElementById('p');
@@ -114,10 +94,6 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>登录</ti
     if (!window.__model.password) miss.push('请输入密码');
     if (miss.length) {
       errBox.innerHTML = miss.map((m) => '<div class="ant-form-item-explain-error">' + m + '</div>').join('');
-      // ★ 刻意**不清空** DOM 里的值：这正是本用例的判别点 —— 老实现见"值已相同"就跳过写入，
-      //   于是 DOM 有值、平台状态空；若我们在这里替真机把 DOM 也清空，老实现下一轮就会因为
-      //   "值不同"而重填，反而自愈，用例就抓不到旧行为了（实测：清空后改前也能通过）。
-      //   真机那种"报错后密码框也被清空"的形态由源码里的 looksLikeMissingInput 分支覆盖。
       if (!window.__model.password && p) p.classList.add('err');
       window.__errors = (window.__errors || 0) + 1;
     } else {
@@ -125,7 +101,6 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>登录</ti
       window.__loginOk = true;
     }
 
-    // 登录成功会跳转，统计要跨文档留存 ⇒ 每次点击都写进 sessionStorage（同源，/home 也读得到）
     try {
       sessionStorage.setItem('probe_state', JSON.stringify({
         clicks: window.__clicks || 0,
@@ -139,8 +114,6 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>登录</ti
         domPwd: domP,
       }));
     } catch {}
-    // ★ 刻意**不跳转**：断言要读同一份文档里的模型状态（跳转后统计只能靠 sessionStorage，
-    //   实测在本台架里读不回来）。真机是登录成功后平台自己跳 /home，与这里无关。
   });
 </script></body></html>`;
 
@@ -189,7 +162,6 @@ for (let i = 0; i < 4; i++) {
 }
 await ext.waitForTimeout(600);
 
-// 造一个页签：先 about:blank，拿到 tabId 后写绑定 + 待登录凭证，再重启扩展让 restore() 读到
 const opened = await ext.evaluate(() => chrome.tabs.create({ url: 'about:blank', active: true }));
 const host = `127.0.0.1:${port}`;
 await ext.evaluate(async ([tabId, host]) => {
@@ -198,8 +170,6 @@ await ext.evaluate(async ([tabId, host]) => {
     ['sb:pendingAutoLogins:' + tabId]: { username: 'probe-user', password: 'probe-pass', at: Date.now() },
   });
 }, [opened.id, host]);
-// 让 SW 重新读一次 storage.session：不 reload 扩展（headless 里 reload 后扩展页永久 BLOCKED），
-// 而是通过 browser 级 CDP 关掉 SW 的 target，下一条消息会把它重新拉起并跑 registerParallelHandlers → restore()。
 const cdp = await ctx.browser().newBrowserCDPSession();
 const { targetInfos } = await cdp.send('Target.getTargets');
 const swInfos = targetInfos.filter((t) => t.type === 'service_worker' || /background\.js/.test(t.url));

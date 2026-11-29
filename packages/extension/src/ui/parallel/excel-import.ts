@@ -1,40 +1,10 @@
-/**
- * Excel / CSV 账号批量导入：**解析 + 校验**（不碰 DOM、不碰 chrome）。
- *
- * 用户 2026-10-21 的要求：
- *   新建环境时先建站点、再慢慢建账号太麻烦；用一张表填好，扩展直接创建。
- *   有问题的数据行必须标红并写明原因。
- *
- * ## 表头只有五项，而且全部必填
- *
- * | 表头 | 说明 |
- * |---|---|
- * | 站点名称 | 站点不存在时用这个名字创建；**同时作为盒子名** |
- * | 站点地址 | 可带 `http://` / `https://`；新站点按它创建 |
- * | 用户名 | 同站点下唯一 |
- * | 密码 | 必填；留空会被标红 |
- * | 页签名 | 必填 |
- *
- * ## 盒子口径（用户 2026-10-21 第二轮修正）
- *
- * **不提供「盒子」列。** 每个站点自动使用**站点名称**作为盒子名：
- *   1. 站点不存在 ⇒ 建站点；2. 盒子不存在 ⇒ 建同名盒子；
- *   3. 把盒子关联到该站点；4. 该站点下所有账号都放进这个盒子。
- * 盒子名受服务端 60 字符上限约束，所以站点名称也限制 60。
- *
- * ## 为什么解析放在 UI 侧、创建仍走消息层
- *
- * `xlsx` 是纯前端库，放进 UI bundle 即可；而**创建**必须经过 background 的
- * `par.upsertSite` / `par.createBox` / `par.bindBoxSite` / `par.create`
- * （云端会话、缓存失效、盒子对账都在那一层）。
- */
+// Excel/CSV 账号导入解析
 import * as XLSX from 'xlsx';
 import type { CloudSiteSummary, ParallelAccount } from '../../shared/types';
 
 export const EXCEL_TEMPLATE_FILENAME = 'Akso-Pass-账号导入模板.xlsx';
 export const MAX_EXCEL_BYTES = 8 * 1024 * 1024;
 export const MAX_EXCEL_ROWS = 1000;
-/** 服务端 `box.name` 与 `site.name` 的实际上限；盒子名 = 站点名，所以两者都卡 60 */
 export const MAX_SITE_NAME = 60;
 
 type CanonicalHeader = 'siteName' | 'siteAddress' | 'username' | 'password' | 'tabName';
@@ -60,7 +30,6 @@ const HEADER_LABEL: Record<CanonicalHeader, string> = {
 const HOST_RE = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i;
 
 export interface RawExcelRow {
-  /** Excel 里的 1-based 行号（含表头），用于错误定位 */
   rowNumber: number;
   siteName: string;
   siteAddress: string;
@@ -148,7 +117,6 @@ function findHeaderMatrix(matrix: unknown[][]): { headerRow: number; headers: Ma
   );
 }
 
-/** 解析首个工作表（.xlsx / .xls / .csv 都由 SheetJS 处理） */
 export async function parseExcelFile(file: File): Promise<ParsedExcel> {
   if (file.size > MAX_EXCEL_BYTES) {
     throw new ExcelImportError(`文件太大（${(file.size / 1024 / 1024).toFixed(1)} MB），上限 8 MB。`);
@@ -225,12 +193,6 @@ function parseAddress(raw: string): { host: string; scheme?: 'http' | 'https' } 
   return host ? { host } : null;
 }
 
-/**
- * 逐行校验；**不修改输入**。
- *
- * 错误 = 这一行不导入。五项全部必填：站点名称 / 站点地址 / 用户名 / 密码 / 页签名。
- * 盒子名由站点名称自动派生（不读 Excel 列）。
- */
 export function validateExcelRows(rows: RawExcelRow[], ctx: ValidationContext): ValidatedExcelRow[] {
   const byHost = new Map(ctx.sites.map((s) => [s.host.toLowerCase(), s] as const));
   const existing = new Set(ctx.accounts.map((a) => `${a.siteHost.toLowerCase()}\u0000${a.username.toLowerCase()}`));
@@ -259,7 +221,6 @@ export function validateExcelRows(rows: RawExcelRow[], ctx: ValidationContext): 
     } else if (siteNameRaw.length > MAX_SITE_NAME) {
       errors.push(`站点名称超过 ${MAX_SITE_NAME} 个字符（盒子名也用它，盒子名上限 60）`);
     }
-    // 已存在的站点以云端名称为准：Excel 里写错名字不应该把云端站点改名。
     const siteName = (site?.name.trim() || siteNameRaw);
     if (siteName.length > MAX_SITE_NAME) {
       errors.push(`云端站点名称超过 ${MAX_SITE_NAME} 个字符，无法作为盒子名`);
@@ -317,8 +278,6 @@ export function validateExcelRows(rows: RawExcelRow[], ctx: ValidationContext): 
     } satisfies ValidatedExcelRow;
   });
 
-  /* 两个不同站点用同一个名称 ⇒ 盒子名相同、无法同时关联两个站点。
-   * 这是**行间冲突**，逐行校验时看不到，必须做第二遍。 */
   const boxOwners = new Map<string, Set<string>>();
   for (const row of out) {
     if (!row.boxName || !row.host) continue;

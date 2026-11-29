@@ -1,3 +1,5 @@
+// 三处版本号同步
+
 import fs from 'node:fs';
 const from = process.argv[2];
 const to = process.argv[3];

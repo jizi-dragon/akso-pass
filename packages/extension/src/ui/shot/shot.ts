@@ -1,13 +1,4 @@
-/**
- * 自动截图 · 控制台。
- *
- * 职责边界（★ 很重要）：
- *   · 后台负责「发生即截」——事件监听在内容脚本、截图与标注在 SW；
- *   · 这一页只负责「人看的部分」：停录制、审时间线、导出（**开录在弹窗里** ——
- *     截图要 `activeTab`，只有点扩展图标那一刻才拿得到，详见 `ui/popup/popup.ts` 的注释）。
- *   · 图片字节**不经过消息**：后台写进 `akso-pass-shots` IDB，这一页直接读同源库。
- *     否则每步几十 KB 的 base64 会把 runtime 通道与 UI 一起拖慢。
- */
+// 截图控制台页面
 import { EXT_VERSION, SHOT_MESSAGE } from '../../shared/constants';
 import { buildDocx, type DocxImage, type DocxStep } from '../../shared/docx';
 import { buildImageZip, buildMarkdown, stepFileName, type MarkdownStep } from '../../shared/markdown';
@@ -57,27 +48,16 @@ function hideNotice(node: HTMLElement): void {
   node.classList.add('hidden');
 }
 
-/* --------------------------------------------------------------- 截图权限 */
-
-/**
- * 「在所有网站上读取数据」是 `captureVisibleTab` **唯一**认的授权
- * （站点级 host 授权、全网通配都不行 —— 实测见 `ui/popup/popup.ts` 的注释）。
- * 没有它时录制照常进行，但每一步只有文字。这里把这件事显式说出来，
- * 并给一个当场补授权的入口 —— 否则"导出文档里一张图都没有"就是静默降级。
- */
 const PERM_TEXT_DEFAULT =
   '还没有「在所有网站上读取数据」权限：每一个步骤都只会记文字、没有截图。';
 
 async function refreshPermission(): Promise<void> {
   const has = await chrome.permissions.contains({ origins: ['<all_urls>'] }).catch(() => false);
   permBarEl.classList.toggle('hidden', has);
-  // 重新拿回横幅时文案要回到"默认那条"：否则上一轮"已授予"会留在上面，与横幅自相矛盾
   if (!has) permTextEl.textContent = PERM_TEXT_DEFAULT;
 }
 
 function askPermission(): void {
-  // ★ 必须在这一下手势里**最先**发起：前面只要有一次 await，Chrome 就不弹窗、
-  //   也不报错，直接返回 false（AGENTS.md §2 的同名纪律）。
   const asked = chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
   void (async () => {
     const ok = await asked;
@@ -118,8 +98,6 @@ function clearImages(): void {
   imageUrls.clear();
 }
 
-/* ------------------------------------------------------------------ 录制状态 */
-
 function renderRecording(): void {
   const active = running !== null;
   recChipEl.classList.toggle('hidden', !active);
@@ -147,8 +125,6 @@ async function stopRecording(): Promise<void> {
   const finished = sessions.find((s) => s.id === sessionId);
   if (finished) await selectSession(finished);
 }
-
-/* ------------------------------------------------------------------ 录制记录 */
 
 function renderSessions(): void {
   sessionsEl.replaceChildren();
@@ -287,7 +263,6 @@ async function renderSteps(): Promise<void> {
     stepsEl.appendChild(stepRow(meta, index));
   });
 
-  // 图片后置加载：先把时间线画出来，再逐张把 blob URL 填进去
   for (const meta of currentSteps) {
     if (!meta.hasImage || imageUrls.has(meta.id)) continue;
     const record = await shotDb.getStep(meta.id);
@@ -330,8 +305,6 @@ async function deleteStep(id: string): Promise<void> {
   renderSessions();
   await renderSteps();
 }
-
-/* ------------------------------------------------------------------ 导出 */
 
 async function exportedSteps(): Promise<ShotStepMeta[]> {
   return currentSteps.filter((s) => s.include);
@@ -433,8 +406,6 @@ async function exportImages(): Promise<void> {
   download(zip, `${safeName(current.name)}-images.zip`);
 }
 
-/* ------------------------------------------------------------------ 事件绑定 */
-
 el('sessions-refresh').addEventListener('click', () => {
   void refreshSessions(false);
 });
@@ -484,7 +455,6 @@ sessionNameEl.addEventListener('change', () => {
   })();
 });
 
-// 后台单方面收尾：步数上限 / 页签被关。没有这一条，按钮会一直停在「停止录制」。
 chrome.runtime.onMessage.addListener((message: unknown) => {
   if (!message || typeof message !== 'object') return;
   if ((message as { type?: string }).type !== SHOT_MESSAGE.stopped) return;
@@ -496,7 +466,6 @@ chrome.runtime.onMessage.addListener((message: unknown) => {
   void refreshSessions(false);
 });
 
-// 录制中的实时推送：只更新计数与当前时间线，不打断正在编辑的说明
 chrome.runtime.onMessage.addListener((message: unknown) => {
   if (!message || typeof message !== 'object') return;
   if ((message as { type?: string }).type !== SHOT_MESSAGE.progress) return;
@@ -511,8 +480,6 @@ chrome.runtime.onMessage.addListener((message: unknown) => {
     void renderSteps();
   }
 });
-
-/* ------------------------------------------------------------------ 启动 */
 
 el('ver-chip').textContent = `v${EXT_VERSION}`;
 void (async () => {

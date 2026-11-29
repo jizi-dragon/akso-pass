@@ -1,15 +1,4 @@
-/**
- * 自动截图 · 页面侧录制器（v4.5.1）
- *
- * 职责只有两件：
- *   ① 把「点了谁 / 填了哪个框」连同**视口坐标**报给后台；
- *   ② 后台在事件瞬间截图（`captureVisibleTab`），这里不碰像素。
- *
- * ★ 按需注入（`chrome.scripting.executeScript`），不是常驻 content_scripts：
- *   录制是低频动作，常驻监听会让每个页面都多背一个脚本。
- * ★ 坐标必须是**视口**坐标：截图就是视口截图，两者同一坐标系；
- *   用文档坐标就得减 `scrollY`，而且长页面里会直接落到截图外面。
- */
+// 截图事件录制器
 import { SHOT_MESSAGE } from '../shared/constants';
 import type { ShotEventPayload, ShotKind } from '../shared/types';
 
@@ -24,7 +13,6 @@ function short(text: string, max = 40): string {
   return t.length > max ? `${t.slice(0, max)}…` : t;
 }
 
-/** 密码/令牌类输入框：值一律打码（截图会进手册，凭据绝不能跟着走） */
 function looksSecret(el: Element): boolean {
   const hint = `${el.getAttribute('type') ?? ''} ${el.getAttribute('name') ?? ''} ${el.id} ${el.getAttribute('autocomplete') ?? ''}`;
   return /password|passwd|pwd|secret|token|otp/i.test(hint);
@@ -119,7 +107,6 @@ function init(): void {
     try {
       void chrome.runtime.sendMessage({ type: SHOT_MESSAGE.event, payload }).catch(() => undefined);
     } catch {
-      // 扩展被重载后旧内容脚本会报 "Extension context invalidated"：静默退出
       detach?.();
     }
   };
@@ -130,7 +117,6 @@ function init(): void {
     const el = e.target instanceof Element ? e.target : null;
     if (!el || el === document.documentElement || el === document.body) return;
     const rect = el.getBoundingClientRect();
-    // 大容器（整页/整表）用元素矩形没意义，改成「点击点周围一小圈」
     const big = rect.width > window.innerWidth * 0.7 && rect.height > window.innerHeight * 0.7;
     const box = big
       ? { x: e.clientX - 14, y: e.clientY - 14, w: 28, h: 28 }

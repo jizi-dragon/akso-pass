@@ -1,37 +1,4 @@
-/**
- * **Edge 兼容性**回归（真起 Edge，不是"读 manifest 猜"）。
- *
- *     npm run build && node tools/verify/verify-edge.mjs
- *
- * ## 为什么单独一条
- *
- * 本仓的浏览器门禁（`verify-load.mjs` 及其它 `BROWSER_SCRIPTS`）**只起 playwright 自带的
- * Chromium**。而 2026-10-12 用户报的是「**Edge 上打开账号卡死/闪退**」
- * （CHANGELOG §4.1.3），那件事至今**没有复现**。在没有任何一条 Edge 判据之前，
- * "Edge 兼容"这句话只能靠人在 Edge 上手工点一遍 —— 而人不会每次都点。
- *
- * ⇒ 这条脚本把**能自动化验证的那一层**钉住：扩展在 Edge 里装得上、SW 活着、
- *   四个自有页面能开、MAIN world 注入、命令键位、DNR 会话规则往返、
- *   兜底小窗能开、以及**提示文案按家族给地址**（`edge://extensions`）。
- *
- * ## 它**不**验什么（诚实边界）
- *
- * 不验：登录平台 / 列表 / 开页签 / 盒子 / 设备流 / 离线降级 / **那次卡死本身**。
- * 前六项要真实云端账号 + 真实内网平台（`AGENTS.md` §3 已注明必须人工）。
- * 最后一项需要 `edge://crashes` 的 EXCEPTION_ 码或事件查看器里的 WER 记录 ——
- * 没有用户现场数据就复现不了，**本脚本不宣称它能验到**。
- *
- * ## 反证（规则 17：门禁必须先弄红一次）
- *
- * 2026-11-09 实测过的三次"故意弄红"，都按预期失败并 exit 1：
- *  ① 把 `browser-env.ts` 的 `extensionsPageText()` 改回固定返回 `chrome://extensions`
- *    ⇒ 「界面文案按家族给」那条红（translate 页链接文案变成 chrome://）。
- *  ② 在 `ui/popup/popup.ts` 里加一行渲染字符串 `'chrome://extensions'`
- *    ⇒ 静态那条红。
- *  ③ 把 `EDGE_PATH` 指到一个不存在的路径 ⇒ 走 SKIP 分支，exit 0（不是红）——
- *    这**故意**是 SKIP 而不是 FAIL：没装 Edge 的机器不该因此判失败，
- *    否则所有人都会开始忽略这条门禁（规则 13 的同类风险）。
- */
+// Edge 兼容性判据
 import { createHash } from 'node:crypto';
 import fs, { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
@@ -52,11 +19,9 @@ function check(label, ok, detail = '') {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${label}${detail ? `  ${detail}` : ''}`);
 }
 
-/** 家族 → 协议：Edge 用 `edge://`，其余 `chrome://`（理由见 src/shared/browser-env.ts 头注释） */
 const EDGE_SHORTCUTS_PAGE = 'edge://extensions/shortcuts';
 
 function findEdge() {
-  // ★ 显式给了 `EDGE_PATH` 就**只认它**（指错了要看得见，而不是静默回落到默认路径）。
   if (process.env.EDGE_PATH) {
     return existsSync(process.env.EDGE_PATH) ? process.env.EDGE_PATH : null;
   }
@@ -68,21 +33,12 @@ function findEdge() {
   return candidates.find((p) => existsSync(p)) ?? null;
 }
 
-/** `sha256(Base64(key))` 前 32 hex 位 → a–p（与 check-dist / verify-load 同一算法） */
 function extensionIdFromKey(keyB64) {
   const der = Buffer.from(keyB64, 'base64');
   const hash = createHash('sha256').update(der).digest('hex');
   return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 
-/**
- * 静态判据：**渲染字符串**里不许硬编码扩展管理页地址。
- *
- * ★ 为什么按"行首像注释就跳过"这么粗的判据：本仓的注释风格是每行以 `*` 或 `//` 开头
- *   （块注释续行也带 `*`），所以这条规则**只会漏判"行尾注释"**，不会把真代码当注释放过 ——
- *   方向是"宁红不绿"。用完整的 `strip-comments.mjs` 反而更危险：它会**跨字符串字面量**
- *   匹配块注释（PITFALLS #35），而 `chrome://…` 正好长在字符串里。
- */
 function staticHardcodedHits() {
   const hits = [];
   const walk = (dir) => {
@@ -120,13 +76,10 @@ if (!edgePath) {
     hitsS.length ? hitsS.join(' ') : '0 处');
   const passedS = results.filter(Boolean).length;
   console.log(`\n=== 汇总：${passedS}/${results.length} 通过（跳过动态部分）===`);
-  // ★ 静态部分红了仍然 exit 1 —— "没有 Edge"放过的是**动态**判据，不是全部判据。
-  //   这条边界很要紧：否则在没装 Edge 的机器上，静态那条退化成一个永远绿的点缀。
   process.exit(passedS === results.length ? 0 : 1);
 }
 check('找到 Edge 可执行文件', true, edgePath);
 
-// ---------------- 静态判据（不需要浏览器，先跑：它红了就不必起 Edge）
 console.log('\n=== ① 提示文案的来源是 browser-env（静态）===');
 const hits = staticHardcodedHits();
 check('UI 渲染字符串里没有硬编码 chrome://extensions（Edge 无此协议）', hits.length === 0,
@@ -146,7 +99,6 @@ check('translate.ts 的改键链接走 shortcutsPageUrl()/shortcutsPageText()',
 rmSync(PROFILE, { recursive: true, force: true });
 mkdirSync(PROFILE, { recursive: true });
 
-/** 本地页：验 MAIN world 注入用（`<all_urls>` 覆盖 127.0.0.1，实测两边都会注入） */
 const server = http.createServer((_req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end('<!doctype html><html><body>edge-probe</body></html>');
@@ -156,8 +108,6 @@ const localUrl = `http://127.0.0.1:${server.address().port}/edge-probe`;
 
 const ctx = await chromium.launchPersistentContext(PROFILE, {
   executablePath: edgePath,
-  // ★ 2026-11-09 实测：Edge 的 **headless** 也装载 `--load-extension`
-  //   （新版 headless 支持扩展；旧结论"headless 不加载扩展"只对老实 Chrome 成立）。
   headless: true,
   args: [
     `--disable-extensions-except=${DIST}`,
@@ -186,7 +136,6 @@ try {
   if (resp?.error) throw new Error('扩展没装上 ⇒ 后面都验不了');
   await page.waitForTimeout(400);
 
-  // ---------------- ③ SW 活着，且诊断里带浏览器家族
   console.log('\n=== ③ SW 活着 + 诊断带上浏览器家族 ===');
   const diag = await page.evaluate(async () => {
     try {
@@ -207,7 +156,6 @@ try {
     typeof diag.data?.ua === 'string' && diag.data.ua.includes('Edg/'),
     String(diag.data?.ua ?? '').slice(0, 60));
 
-  // ---------------- ④ 四个自有页面（清单必须与源码一一对应）
   console.log('\n=== ④ 自有页面能开且无未捕获错误 ===');
   const OWN_PAGES = [
     'ui/popup/popup.html',
@@ -232,7 +180,6 @@ try {
     await pg.close();
   }
 
-  // ---------------- ⑤ 文案按家族给：translate 页的改键链接必须落在 edge://
   console.log('\n=== ⑤ 界面文案按家族给（端到端：不看源码，看渲染结果）===');
   const tp = await ctx.newPage();
   await tp.goto(`chrome-extension://${extId}/ui/translate/translate.html`, { waitUntil: 'domcontentloaded' });
@@ -244,8 +191,6 @@ try {
   // ---------------- ⑥ 命令键位
   console.log('\n=== ⑥ 五个命令都在且带键位 ===');
   const cmds = await page.evaluate(async () => (await chrome.commands.getAll()).map((c) => `${c.name}=${c.shortcut ?? ''}`));
-  // ★ `chrome.commands.getAll()` 会把 **action 命令**（`_execute_action`）也算一条 ——
-  //   它不在 manifest 的 `commands` 里，所以判据要用 manifest 的 key 集合，不能数总条数。
   const declared = Object.keys(manifest.commands ?? {});
   check('manifest 声明了 5 个命令', declared.length === 5, declared.join(' '));
   const unlisted = declared.filter((n) => !cmds.some((s) => s.startsWith(`${n}=`)));
@@ -256,7 +201,6 @@ try {
   check('4 个带默认键位的命令都拿到了快捷键（Edge 没吞掉默认值）', missing.length === 0,
     missing.length ? `缺 ${missing.join(',')}` : cmds.filter((s) => !s.endsWith('=')).join(' '));
 
-  // ---------------- ⑦ MAIN world 注入（七平面的入口）
   console.log('\n=== ⑦ MAIN world 的隔离层真的注入了（在普通网页上）===');
   const site = await ctx.newPage();
   await site.goto(localUrl, { waitUntil: 'domcontentloaded' });
@@ -268,7 +212,6 @@ try {
   check('`window.__QL_SHIELD_INSTALLED__ === true`（shield-main 落在 MAIN world）', shield.installed === true);
   await site.close();
 
-  // ---------------- ⑧ DNR 会话规则往返（七平面里最核心的按页签隔离原语）
   console.log('\n=== ⑧ DNR 会话规则能装能撤（按 tabIds 隔离的原语）===');
   const dnr = await page.evaluate(async () => {
     const id = 777123;
@@ -291,7 +234,6 @@ try {
   check('addSessionRules 生效（getSessionRules 能看到）', dnr.added === true, dnr.err ?? '');
   check('removeSessionRules 生效（撤得干净）', dnr.removed === true, dnr.err ?? '');
 
-  // ---------------- ⑨ 兜底小窗（内容脚本注入不了时的备用唤起路径）
   console.log('\n=== ⑨ windows.create({type:"popup"}) —— 轮盘兜底路径 ===');
   const popup = await page.evaluate(async () => {
     try {
@@ -299,9 +241,6 @@ try {
         url: chrome.runtime.getURL('ui/wheel/wheel.html'),
         type: 'popup', width: 1180, height: 760, focused: false,
       });
-      // ★ 尺寸判据**不写"宽度 === 1180"**：实测 headless Edge 把它压到 800
-      //   （headed 时是 1180）—— 那是窗口管理器的钳制，不是兼容缺陷。
-      //   真正要验的是"这条兜底路径给出的窗口里**是我们的轮盘页**"。
       await new Promise((r) => setTimeout(r, 800));
       const tabs = w?.id != null ? await chrome.tabs.query({ windowId: w.id }) : [];
       const out = { type: w?.type ?? null, urls: tabs.map((t) => t.url ?? ''), id: w?.id ?? null };
@@ -320,7 +259,6 @@ try {
   console.log('\n=== ⑩ 全程没有未捕获错误 ===');
   const unexpected = hardErrors
     .filter((e) => !/Could not establish connection|Receiving end does not exist|net::ERR_|ERR_BLOCKED/i.test(e))
-    // 小窗被我们自己 close 掉时 Edge 会记一条，不算缺陷
     .filter((e) => !/ui\/wheel\/wheel\.html/i.test(e));
   check('没有未捕获错误', unexpected.length === 0, unexpected.slice(0, 2).join(' | ').slice(0, 160));
   for (const e of unexpected.slice(0, 5)) console.log(`      ${e.slice(0, 130)}`);

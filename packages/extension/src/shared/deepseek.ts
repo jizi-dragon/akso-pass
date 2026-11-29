@@ -1,43 +1,14 @@
-/**
- * DeepSeek 大模型翻译（BYOK，可选）。
- *
- * # 为什么不是“第 5 个免费引擎”
- *
- * 它需要用户自己的 API Key，会产生费用，也可能因为额度/网络失败。因此：
- * - 用户**显式选 DeepSeek** 时，失败就报错，不偷偷换成免费引擎（用户会以为
- *   自己用的是大模型，实际拿到的是词典结果）；
- * - `auto` 只在**已配置 Key** 时先试 DeepSeek，失败才回落现有免费链路；
- * - 没有 Key 时 `auto` 的行为与旧版完全一致。
- *
- * # 模型名（2026-11-26 官方文档）
- *
- * `deepseek-chat` / `deepseek-reasoner` 已于 2026-07-24 停止使用；
- * 当前模型是 `deepseek-flash`（V4.1-Flash-1017）与 `deepseek-v4-pro`。
- * 接口仍是 OpenAI 兼容的 `/chat/completions`。
- *
- * # 翻译必须关闭思考
- *
- * 思考模式默认打开、effort 默认 high；翻译只要最终译文，开启思考会显著增加
- * 延迟与输出 token。`thinking: { type: 'disabled' }` 是官方 OpenAI 格式的开关。
- * 思考模式也不支持 `temperature`，所以这里不传该参数。
- *
- * # Key 永不进日志/错误
- *
- * 本文件不 import logger；错误消息只包含 HTTP 状态与平台返回的错误摘要。
- */
+// DeepSeek 翻译适配器
 
 import { withTimeout } from './net';
 import type { LlmSettings } from './llm-settings';
 
 export const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/chat/completions';
 
-/** 比免费引擎宽松：大模型首包偶尔 2–5s，15s 仍能在用户失去耐心前失败。 */
 export const DEEPSEEK_TIMEOUT_MS = 15_000;
 
-/** 单次翻译的输入上限：再长应该分段，而不是一次烧掉大量 token。 */
 export const DEEPSEEK_MAX_INPUT_CHARS = 8000;
 
-/** 给模型的输出上限；8K 已能覆盖 8K 字符输入的大多数翻译。 */
 const DEEPSEEK_MAX_OUTPUT_TOKENS = 8192;
 
 const LANGUAGE_NAME: Record<string, string> = {
@@ -67,14 +38,6 @@ export interface DeepSeekMessage {
   content: string;
 }
 
-/**
- * 构造请求消息（纯函数，便于判据直接检查 prompt 约束）。
- *
- * 关键约束：
- * - **只输出译文**：防止模型加“以下是翻译”；
- * - **保留占位/变量**：用户可能翻译含 `<<[code]>>`、`__ak`、字段名的文本；
- * - **保留换行**：多行文本是段落，不是一句话。
- */
 export function buildDeepSeekMessages(
   text: string,
   target: string,
@@ -126,7 +89,6 @@ function errorSummary(body: string): string {
       return message.trim().slice(0, 160);
     }
   } catch {
-    // 非 JSON 错误页：只保留一行，避免把整页 HTML 塞进 toast
   }
   return body.replace(/\s+/g, ' ').trim().slice(0, 160);
 }
@@ -149,12 +111,6 @@ export function deepSeekHttpError(status: number, body: string): Error {
   return new Error(`DeepSeek 请求失败（HTTP ${status}）${details ? `：${details}` : ''}`);
 }
 
-/**
- * 调 DeepSeek 翻译。`fetchImpl` 可注入，便于判据不联网。
- *
- * 注意：这里**不重试**。翻译是用户主动触发的短操作，重试只会让等待翻倍；
- * 失败后由 `auto` 回落免费引擎，或由用户自己重按快捷键。
- */
 export async function translateWithDeepSeek(
   text: string,
   target: string,
@@ -176,7 +132,6 @@ export async function translateWithDeepSeek(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${settings.api_key}`,
       },
-      // 凭据只由 Authorization 头携带，不带任何 cookie
       credentials: 'omit',
       body: JSON.stringify({
         model: settings.model,
@@ -203,9 +158,6 @@ export async function translateWithDeepSeek(
   }
   const out = extractDeepSeekContent(json);
   // 短词最容易被模型当成“指令”：输入“翻译”时它可能回
-  // “please provide the text…”。这种结果是元回复，不是译文；
-  // auto 会因抛错回落免费引擎，显式 DeepSeek 会明确报错。
-  // 只对 <=4 字符且以 please 开头的文本触发，避免误伤正常长句翻译。
   if (text.trim().length <= 4 && /^please\b/i.test(out) && /\btext\b/i.test(out)) {
     throw new Error('DeepSeek 把原文当成了指令（返回“请提供文本”），已丢弃该结果；请重试或改用自动模式');
   }

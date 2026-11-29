@@ -1,3 +1,5 @@
+// iframe 填表修正记录
+
 /** A2: 修正 iframe 密码框填充后的真实登录体验 */
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';

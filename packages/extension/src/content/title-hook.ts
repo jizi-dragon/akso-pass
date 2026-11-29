@@ -1,3 +1,5 @@
+// 维持页签标题（SPA）
+
 import { CONTENT_MESSAGE } from '../shared/constants';
 
 let alias = '';

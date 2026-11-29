@@ -1,28 +1,5 @@
-/**
- * **定尺网格的唯一样式来源**（v4.1.2）。
- *
- * ## 为什么把 CSS 放进 TypeScript 里
- *
- * 网格要被**四处**渲染，而它们的样式注入方式**天然不同**：
- *
- * | 表面 | 注入方式 | 为什么 |
- * |---|---|---|
- * | 小窗（`wheel.html`） | `<link>` 一份 `.css` | 扩展自有页面，直接引文件最省 |
- * | 三个页内浮层（`*-overlay.ts`） | **必须内联进 Shadow DOM** | 浮层在**宿主页**里，拿不到扩展的 `<link>` |
- *
- * ⇒ 如果各写一份，就是"同一段 CSS 两份维护"，而**漏一条就少一块样式**、
- * 且**不报错**（v4.1.1 的判据里那条"两份类名集合必须一致"就是为此而设，
- * 但那只是**事后对账**，不是解决）。
- *
- * ⇒ 现在改成：**本文件是唯一源**，`scripts/build.mjs` 在构建时把它写成
- * `src/ui/wheel/acct-grid.css`（供 `<link>` 引用），浮层直接 `import` 这个字符串。
- * **同一个文件、同一份字节**，不可能漂移；判据 `verify-acct-grid` 再对账一次。
- *
- * ★ 与规则 12（文档只有一个权威源）同一个道理：**同一事实不要写两遍**，
- *   能生成就生成。
- */
-export const ACCT_GRID_CSS = `/* ⚠️ 本文件由 scripts/build.mjs 从 ui/wheel/grid-style.ts 生成 —— 不要手改。
-   改样式请改 grid-style.ts（那是唯一源），然后 npm run build。 */
+// 定尺网格唯一样式源
+export const ACCT_GRID_CSS = `/* ⚠️ 自动生成，勿手改；源 grid-style.ts */
 
 .acct-grid { width: 100%; }
 
@@ -50,9 +27,6 @@ export const ACCT_GRID_CSS = `/* ⚠️ 本文件由 scripts/build.mjs 从 ui/wh
 }
 .ag-meta { flex: none; font-size: var(--fs-12, 12px); color: #66759b; font-variant-numeric: tabular-nums; }
 
-/* ---- 定尺网格：5 列 × 4 行 = 20 格 ----
-   列宽随容器均分、**行高固定** ⇒ 名字长短不影响格高。
-   overflow-y:auto 是**安全网**（>20 项时滚动，绝不裁掉），不是设计。 */
 .ag-grid {
   display: grid;
   grid-template-columns: repeat(var(--ag-cols, 5), minmax(0, 1fr));
@@ -78,7 +52,6 @@ export const ACCT_GRID_CSS = `/* ⚠️ 本文件由 scripts/build.mjs 从 ui/wh
 .ag-cell:hover { border-color: var(--acct, #1e6fff); transform: translateY(-1px); box-shadow: 0 4px 14px rgba(23, 42, 84, 0.1); }
 .ag-cell:focus-visible { outline: 2px solid var(--acc, #1e6fff); outline-offset: 1px; }
 
-/* 当前项（状态轮盘用）：品牌色描边 + 轻底色，一眼看出"现在是哪个" */
 .ag-cell-current { border-color: var(--acc, #1e6fff); background: #f5f9ff; }
 .ag-cell-current::after {
   content: ''; position: absolute; right: 8px; top: 8px;
@@ -88,7 +61,6 @@ export const ACCT_GRID_CSS = `/* ⚠️ 本文件由 scripts/build.mjs 从 ui/wh
 .ag-cell-disabled { opacity: 0.6; cursor: not-allowed; }
 .ag-cell-disabled:hover { border-color: #e8eef8; transform: none; box-shadow: none; }
 
-/* ---- 占位格：项数不足 20 时补齐，让几何恒定 ---- */
 .ag-slot { border: 1px dashed #e6ecf6; border-radius: var(--sb-radius, 12px); background: #fbfdff; }
 
 .ag-name {
@@ -125,14 +97,12 @@ export const ACCT_GRID_CSS = `/* ⚠️ 本文件由 scripts/build.mjs 从 ui/wh
 .ag-tip { margin-left: auto; font-size: var(--fs-11, 11px); color: #8494b4; letter-spacing: 0.02em; }
 `;
 
-/**
- * 页内浮层的**外壳**样式（`:host` 遮罩 + 提示条 + toast）。
- * ★ 网格样式由 `ACCT_GRID_CSS` 提供，两者一起注入 Shadow DOM。
- */
 export const OVERLAY_CHROME_CSS = `
     :host { all: initial; }
-    * { margin:0; padding:0; box-sizing:border-box;
-        font-family: system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+    * {
+      margin:0; padding:0; box-sizing:border-box;
+      font-family: system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    }
     :host {
       position:fixed; inset:0; z-index:2147483646;
       display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--sp-4, 16px);

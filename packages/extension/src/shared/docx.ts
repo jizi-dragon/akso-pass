@@ -1,20 +1,4 @@
-/**
- * 导出 Word（.docx）—— 不依赖任何 docx 库，直接拼最小 WordprocessingML。
- *
- * ★ 目标是「一份能读懂的操作手册」，不是「把截图堆进文档」：
- *   · 标题下先给一张**信息表**（站点 / 时间 / 步数 / 截图数 / 录制范围）；
- *   · 「操作概览」给出编号清单，让人先知道要做几步；
- *   · 每一步有**蓝色步号 + 粗体动作**、可读的说明、图片、图注，页面变了有分隔提示；
- *   · 选择器、元素、时间这些"查验用"的信息不进正文，全部收进**附录**表格；
- *   · 页脚有页码 —— 手册会被打印、被转发，没有页码就没法指着说"第 3 页那步"。
- *
- * ★ 图片**宽高都封顶**（宽 6.2in / 高 7.5in）：只封宽时，一张细长的全页截图
- *   会被放大到比纸还高，Word 只能裁掉一半 —— 而它不会报错（PITFALLS 的同类静默故障）。
- *
- * ★ 中文字体走 `docDefaults` 的 `eastAsia="Microsoft YaHei"`：
- *   Word 的默认西文字体渲不出中文的等宽感，整篇会"歪"。这段只写一次，段落/文字
- *   都不再各自指定字体（少一处漂移）。
- */
+// 导出 Word 文档
 import type { ShotStepMeta } from './types';
 import { createZip, type ZipEntry } from './zip';
 
@@ -40,15 +24,12 @@ export interface DocxMeta {
 }
 
 const EMU_PER_PX = 9525;
-/** 6.2in ≈ 5,669,280 EMU：A4 内容宽 8.27in − 左右各 1in 页边距，再留一点余量 */
 const MAX_IMAGE_W_EMU = 5_670_000;
-/** 7.5in ≈ 6,858,000 EMU：A4 内容高 11.69in − 上下页边距 ≈ 9.6in，留出图注与呼吸空间 */
 const MAX_IMAGE_H_EMU = 6_850_000;
 /** A4（twips）与页边距 */
 const PAGE_W = 11906;
 const PAGE_H = 16838;
 const MARGIN = 1134;
-/** A4 内容宽度（twips）：11906 − 1134 × 2 = 9638 */
 const CONTENT_W = PAGE_W - MARGIN * 2;
 
 const BRAND = '1E6FFF';
@@ -126,8 +107,6 @@ function imagePara(rId: string, id: number, cx: number, cy: number, name: string
   );
 }
 
-/* ------------------------------------------------------------------ 表格 */
-
 interface CellOpts {
   width: number;
   fill?: string;
@@ -171,8 +150,6 @@ function table(widths: number[], rows: string[][]): string {
   );
 }
 
-/* ------------------------------------------------------------------ 文本工具 */
-
 function timeText(at: number): string {
   const d = new Date(at);
   const p = (n: number): string => String(n).padStart(2, '0');
@@ -208,7 +185,6 @@ function pageLabel(meta: ShotStepMeta): string {
   }
 }
 
-/** 去掉 query/hash 的页面键：用它判断"是不是换页了"（JS 路由改 query 不算换页） */
 function pageKey(url: string): string {
   try {
     const u = new URL(url);
@@ -227,8 +203,6 @@ function shortUrl(url: string): string {
     return url;
   }
 }
-
-/* ------------------------------------------------------------------ 样式表 */
 
 function stylesXml(): string {
   return (
@@ -262,8 +236,6 @@ function footerXml(): string {
     '</w:p></w:ftr>'
   );
 }
-
-/* ------------------------------------------------------------------ 主体 */
 
 export function buildDocx(opts: { title: string; subtitle?: string; meta?: DocxMeta; steps: DocxStep[] }): Blob {
   const body: string[] = [];
@@ -322,7 +294,6 @@ export function buildDocx(opts: { title: string; subtitle?: string; meta?: DocxM
       const { meta: m, image } = step;
       const number = index + 1;
 
-      // 换页提示：录制范围是整个浏览器，读者需要知道"现在跳到哪个页面了"
       const key = pageKey(m.url);
       if (key !== lastPage) {
         lastPage = key;

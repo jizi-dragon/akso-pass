@@ -1,17 +1,4 @@
-/**
- * 配置页结构探针（交互式调研用）—— node tools/e2e/probe-page.mjs
- *
- * 启动带 dist 扩展的隔离浏览器（档案 tmp/probe-profile，跨次保留登录态），
- * 持续采集所有页面/iframe 的：URL、document.title、面包屑/标题候选、iframe 列表，
- * 并经 CDP 抓取名称型 API 响应（guid→name 候选）。
- *
- * 落盘：
- *   tmp/probe/current.md     —— 最新页面快照（每次变化重写，主持方读取并复述）
- *   tmp/probe/api-log.jsonl  —— 名称型 API 响应候选（append-only）
- *   tmp/probe/history.jsonl  —— 页面切换历史（append-only）
- *
- * 主持方交互：读 current.md + api-log 尾部 → 向用户复述 → 用户切页 → 重复。
- */
+// 配置页结构探针
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,7 +73,6 @@ async function snapFrame(frame) {
 
 let lastSig = '';
 
-/** 全局登记簿：tabIdx → 最新快照；单一写入器合成全部页签（防互相覆盖） */
 const latest = new Map();
 
 function composeSnapshot() {

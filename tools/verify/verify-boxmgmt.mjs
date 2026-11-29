@@ -1,39 +1,4 @@
-/**
- * 盒子管理：**账号页只筛选 + 「盒子管理」台账**（2026-10-13 重写）。
- *
- * ## 一、为什么重写：判据指向的功能已经被取消了
- *
- * 旧版（v3.9.2）断言的是"芯片上悬停出现 ✎ 改名 / ✕ 删除 两个行内操作"。
- * 用户 2026-10-13 的要求是：「在账号处，就可以不需要编辑，更名和删除的功能了」
- * ⇒ 那三个行内操作（改名 / 禁用启用 / 删除）与「＋ 新建盒子」**一起搬进了
- *   「盒子管理」面板**。旧断言从此在验一个**不存在的东西**。
- *
- * ★ 本仓纪律：**功能被取消时，判据必须换向**（先例：侧边栏折叠那 8 条）。
- *   不换向的后果不是"红"，而是**继续为绿** —— 它占着"这里验过了"的位置。
- *
- * ## 二、顺带修掉一处更安静的缺陷：这个脚本**从 v3.18 起就跑不动了**
- *
- * 它靠 `par.create` 造账号，而 v3.18（2026-10-09）整体废除了本地数据源
- * ⇒ 没有云端会话时那几条 create 全部失败（`云端未授权：请先在管理页点「重新登录」`），
- *   脚本在 R1 处**抛异常崩掉**。
- * ★ 崩溃的形状看起来像"这次改动弄坏了它"，而它与改动无关 ——
- *   这正是本仓反复记的"归因错误比失败更贵"。
- *
- * ## 三、现在的结构：两段
- *
- * | 段 | 何时跑 | 验什么 |
- * |---|---|---|
- * | **结构段** | **永远**（不需要会话） | 这次改动的形状：芯片无行内操作 / 台账面板在 / 表单控件在 / 离线时不给操作按钮 |
- * | **流程段** | 仅当 `AKSO_BOX_LIVE=1` **且**有云端会话 | 建盒 → 禁用 → 改名 → 删除，真的走一遍云端 |
- *
- * ★★ 流程段为什么要**显式开启**：它会**碰用户真实的云端账号库**（建盒/删盒）。
- *   本脚本以前这么干是因为当时数据在本机；现在账号库在云上、是生产数据
- *   ⇒ 默认只跑结构段，流程段要人主动按开关。
- *
- * 用法：
- *     node tools/verify/verify-boxmgmt.mjs                            # 结构段
- *     $env:AKSO_BOX_LIVE='1'; node tools/verify/verify-boxmgmt.mjs    # 结构 + 流程
- */
+// 盒子管理判据
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -81,7 +46,6 @@ const page = await ctx.newPage();
 await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
 await page.waitForTimeout(900);
 
-/* ==================== 结构段（永远跑） ==================== */
 console.log('=== 结构段 ① 芯片上不再有任何行内操作 ===');
 const chips = await page.evaluate(() => ({
   acts: document.querySelectorAll('#box-chips .chip-act').length,
@@ -111,12 +75,6 @@ for (const k of ['tab', 'pane', 'form', 'name', 'site', 'list']) {
   if (panel[k]) ok(`存在：${k}`);
   else fail(`缺：${k}`);
 }
-/*
- * ★ 用**合成点击**（`el.click()`）而不是 Playwright 的真实点击：
- *   未登录时整块被 `#login-mask` 盖住（那是**指针**层面的锁），
- *   而这里要验的是"页签的接线通不通" —— 合成点击照样走真的监听器。
- *   真实点击留给流程段（那里有会话，遮罩不在）。
- */
 await page.evaluate(() => document.querySelector('.tabs .tab[data-tab="boxes"]')?.click());
 await page.waitForTimeout(300);
 const shown = await page.evaluate(() => {
@@ -164,7 +122,6 @@ if (built.includes('site-card-danger') && built.includes('deleteBoxAccounts')) {
   fail('构建产物缺底部删除行 / 级联删除勾选');
 }
 
-/* ==================== 结构段 ⑤ 切页关闭瞬时弹层 ==================== */
 console.log('\n=== 结构段 ⑤ 切页（hidden）关闭瞬时弹层 ===');
 const dismissed = await page.evaluate(() => {
   const box = document.getElementById('box-modal');
@@ -194,11 +151,6 @@ if (dismissed.box && dismissed.site) {
   fail(`切页后弹层未关闭：${JSON.stringify(dismissed)}`);
 }
 
-/*
- * 账号编辑弹窗是动态 DOM，离线时没有账号可点 ⇒ 这里做**形状判据**：
- * 平行管理页必须保留「登记 closer + hidden 时统一关」的接线；
- * 四个内容浮层必须各自挂 visibilitychange。行为判据在上面 box/site 那一条。
- */
 const parallelBuilt = fs.readFileSync(path.join(DIST, 'ui', 'parallel', 'parallel.js'), 'utf8');
 if (parallelBuilt.includes('accountEditorClosers') && parallelBuilt.includes('dismissTransientSurfaces')) {
   ok('平行管理页保留了账号编辑弹窗的切页 closer 接线');
@@ -216,7 +168,6 @@ if (missingOverlayHooks.length === 0) {
   fail(`缺少 visibilitychange 关闭：${missingOverlayHooks.join(', ')}`);
 }
 
-/* ==================== 流程段（要显式开启 + 有会话） ==================== */
 console.log('\n=== 流程段：建盒 / 禁用 / 改名 / 删除（走真实云端） ===');
 const state = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'cloud.state' }).catch(() => null));
 const authorized = Boolean(state?.result?.ok && state.result.data?.authorized);
@@ -238,9 +189,6 @@ if (!LIVE) {
     [...(row?.querySelectorAll('button') ?? [])].find((b) => b.textContent === l)?.click();
   }, { n: name, l: label });
 
-  // ① 建盒（表单提交 → par.createBox → POST /api/boxes）
-  //    ★ 走 `requestSubmit()` 而不是 Playwright 的 `fill` + 真实点击：
-  //      前者触发的是**真的 submit 事件**（与用户按按钮同一条路），
   //      而且不受遮罩/可见性影响。
   await page.evaluate((n) => {
     const input = document.getElementById('b-name');
@@ -254,7 +202,6 @@ if (!LIVE) {
   else fail(`新建的盒子没出现在台账里：${JSON.stringify(rows)}`);
 
   // ② 默认盒那一行必须**只有**「固定」、没有任何按钮
-  //    （服务端的 renameable / deletable / bindable 三个都是 false）
   const def = rows.find((r) => r.fixed === '固定');
   if (def && def.actions.length === 0) ok('默认盒那一行没有任何操作按钮（只有「固定」标记）');
   else fail(`默认盒那一行的操作=${JSON.stringify(def?.actions)} —— 它不该有可点的按钮`);

@@ -1,18 +1,4 @@
-/**
- * 判据：**更新提醒在真实扩展里真的"只提醒、不自动更新"**（真起 Chromium，约 10 秒）。
- *
- * 跑法：`node tools/verify/verify-update-ui.mjs`
- *
- * 为什么要真机：`verify-update-logic.mjs` 只证明纯函数对，证明不了
- *   ① 后台的 `update.state` 消息真的被接上；
- *   ② 横幅真的会出现在管理页、文案里真的有"不会自动更新"；
- *   ③ 角标真的亮；点「忽略此版本」后真的收起且落盘。
- * 这四步任何一步断了，纯逻辑判据**照样全绿** —— 所以单独一条。
- *
- * 做法：装载 `dist/`，往 `chrome.storage.local` 写一份"最新版 9.9.9"的状态，
- * 重开管理页，断言横幅/角标；再点「忽略此版本」，断言横幅消失、状态落盘。
- * ★ 不触网：状态是直接写入的，latest.json 不参与本判据。
- */
+// 更新提醒真机判据
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -37,16 +23,6 @@ function extensionIdFromKey(keyB64) {
   return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 
-/**
- * 读 `ql:updateState`，**轮询到断言的条件成立或超时**。
- *
- * ★★ 2026-11-09：这两处原来是"点完立刻读一次"。单独跑 3/3 全绿，但在 `--browser-only`
- *   的全量批次里偶发读到 `null`（一次批次里两条同时红）—— 因为**写这个键的是后台**，
- *   而页面先拿到了应答（弹窗已经显示 9.9.10），落盘是随后的事。
- *   ⇒ 判据要盯的是"最终写成什么"，不是"点完那一瞬间是几"。加**有界轮询**，
- *   断言本身一个字没放宽（仍然严格要求等于 9.9.10），只是不再和调度赛跑。
- *   这和 PITFALLS #57 的推广第 2 条是同一件事：**判据与写入之间有一层异步**。
- */
 async function waitUpdateState(page, pred, timeout = 8_000) {
   const started = Date.now();
   let last;
@@ -129,7 +105,6 @@ try {
   const checkBtn = page.locator('#update-check');
   check('侧栏有常驻「检查更新」按钮', await checkBtn.isVisible());
   check('按钮文案为「检查更新」', (await checkBtn.innerText()).trim() === '检查更新', (await checkBtn.innerText()).trim());
-  // 把后台这一次的 latest.json 响应换成 9.9.10：只桩 fetch，不改存储，模拟"服务器上出了更新版"
   await worker.evaluate((ver) => {
     globalThis.fetch = async () => new Response(JSON.stringify({
       format: 'akso-pass-latest',

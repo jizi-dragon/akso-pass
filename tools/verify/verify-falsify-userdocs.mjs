@@ -1,17 +1,4 @@
-/**
- * `verify-user-docs.mjs` 的反证：把**那五处真缺陷的原文**注回去，看判据红不红。
- *
- *     node tools/verify/verify-falsify-userdocs.mjs
- *
- * ★★ 为什么反证必须用**真缺陷的原文**（而不是我编一个差不多的）：
- *   本仓 `PITFALLS #23` 记过一次"我构造了一个假的缺陷版 ⇒ 反证 GREEN ⇒
- *   我一度以为判据失效，实际是缺陷没注进去"。
- *   ⇒ 下面的 `broken` 全是**从 git 历史里取出的原始句子**。
- *
- * ★★ 还原用**文件副本**，不用 `git checkout`：
- *   本仓本轮实测踩过 —— `git checkout -- site.css` 把**同一轮里其他未提交的成功改动**
- *   一起还原了，而没有任何提示。⇒ 只备份/恢复**我改的那一个文件**。
- */
+// 用户文档判据的反证
 import { readFileSync, writeFileSync, copyFileSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

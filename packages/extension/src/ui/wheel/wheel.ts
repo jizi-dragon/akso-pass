@@ -1,10 +1,4 @@
-/**
- * 账号选择器（扩展弹窗页版本，v4.1 **网格平铺**；此前是 v3.9 的环形扇区）。
- * 由 background 在收到 quick-wheel 命令时以独立 popup 窗口打开——
- * 在浏览器任何位置（含 chrome:// 页、新标签页）都能唤起。
- * 页面内无窗口控制元素；Esc 关闭（数字键快选已于 v4.2.43 移除）；失焦自动关闭（带启动宽限）。
- * 切盒：滚轮 / 左右箭头 / 点击页码点；**一盒一页，账号不再被截断**（超出滚动）。
- */
+// 账号轮盘页逻辑
 import { LOCAL_KEYS } from '../../shared/constants';
 import { getForwardingLogger } from '../../shared/log';
 import { installLogForwarding } from '../../shared/forward-log';
@@ -17,18 +11,11 @@ import {
 } from './wheel-core';
 import { buildAccountGrid } from './grid-core';
 
-/* ★ 与 `ui/parallel/parallel.ts` / `ui/translate/translate.ts` 同一形状（转发 logger）：
- * 本页跑在自己的进程里，`getLogger()` 的行**到不了诊断包**。
- * ★ 2026-11-09：转发器原先没装 ⇒ `getForwardingLogger` 在这里一直是空转的。 */
 const log = getForwardingLogger('wheel');
 installLogForwarding();
 
 const wheelEl = document.getElementById('wheel') as HTMLDivElement;
 const PARALLEL_PAGE = chrome.runtime.getURL('ui/parallel/parallel.html');
-/**
- * ★ 2026-10-19：background 打开小窗时带过来的**当前页 host**。
- * 小窗自己是活动页，后台再查 `active` 只会查到它自己 ⇒ host 必须在打开前取好。
- */
 const bootHost = new URLSearchParams(location.search).get('host') ?? '';
 
 /* 启动宽限后再武装失焦关闭（创建瞬间可能误触发 blur） */
@@ -54,27 +41,6 @@ async function fetchAccounts(): Promise<WheelAccount[]> {
   return res.result.data;
 }
 
-/**
- * 轮盘分页 = 账号归属的盒子（有账号）+ 管理页记忆的空盒子（`ql:boxes`，补到页尾）。
- * 修复：新建的空盒子此前不会出现在轮盘里，导致「切换不到」。
- */
-/* ★★ 2026-10-16：这三个读原来是**裸吞**（`() => []` / `() => ''`），
- * 而它们的后果是"**轮盘按不是存储里那份的盒子集合渲染**"：
- *   · `boxList` 读失败 ⇒ 少几个盒子（用户看到"我的盒子不见了"）；
- *   · `defaultBox` 读失败 ⇒ 默认盒判断错 ⇒ 首页可能是空的；
- *   · `disabledBoxes` 读失败 ⇒ **已停用的盒子重新出现**（用户看到"我停用的盒子又回来了"）。
- *   ⇒ 三种都是"界面与存储不一致"，而**用户看到的是界面在说谎**，不是"读失败了"。
- *
- * ★★ 读放在**函数里**、不用顶层 await：构建目标是 `iife`（AGENTS 规则 8），
- *   而 esbuild 对 iife **不支持顶层 await**（实测报错：
- *   `Top-level await is currently not supported with the "iife" output format`）。
- *   我第一版写在模块顶层 ⇒ `npm run build` 直接失败 —— 而**typecheck 是绿的**
- *   （`tsc` 认为它合法），所以这道门禁只有 build 才拦得住。
- *
- * ★ 合并成**一条** warn（而不是三条）：它们来自同一个 `Promise.allSettled`，
- *   失败原因几乎总是同一个（storage 不可用）⇒ 三条会把环刷满而信息量不增
- *   （PITFALLS 里"噪声挤掉证据"那条）。
- */
 async function readBoxConfig(): Promise<{
   boxList: string[]; defaultBox: string; disabledBoxes: string[];
 }> {
@@ -108,7 +74,6 @@ async function fetchPages(): Promise<{
   const defaultBoxStore = cfg.defaultBox || DEFAULT_BOX;
   const disabledStore = cfg.disabledBoxes;
   const disabled = new Set(disabledStore);
-  // 禁用盒不进轮盘（即使盒内有账号）；空默认盒自动禁用（groupPagesByBox 只为有未归盒账号的默认盒出页）
   const pages = groupPagesByBox(accounts, defaultBoxStore).filter((p) => !disabled.has(p.label));
   const seen = new Set(pages.map((p) => p.label));
   for (const name of remembered) {
@@ -162,9 +127,7 @@ function onKey(e: KeyboardEvent): void {
   window.close();
 }
 
-/* 盒子/账号/禁用名单变化联动：3s 轮询，指纹未变不重绘（避免打断节点滑移动画） */
 let lastFingerprint = '';
-/** ★ 2026-10-19：起始盒子只应用一次（之后用户自己翻页，不能被轮询拽回去） */
 let preferredApplied = false;
 function fingerprint(grouped: { label: string; accounts: WheelAccount[] }[]): string {
   return JSON.stringify(grouped.map((p) => [p.label, p.accounts.map((a) => a.id)]));
@@ -172,7 +135,6 @@ function fingerprint(grouped: { label: string; accounts: WheelAccount[] }[]): st
 async function refresh(): Promise<void> {
   const { pages: grouped, defaultBox: def } = await fetchPages();
   const fp = fingerprint(grouped);
-  // ★ 还没应用起始盒时，即使指纹没变也要继续（首轮可能账号/盒子还没加载出来）
   if (fp === lastFingerprint && (preferredApplied || !grouped.length)) {
     return;
   }
@@ -184,8 +146,6 @@ async function refresh(): Promise<void> {
   render();
   requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
 
-  /* ★ 2026-10-19：起始盒子的解析**不阻塞首帧**（后台要打两次云端）。
-   *   先按默认页显示，偏好回来后再翻页；只应用一次，之后用户自己翻。 */
   if (!preferredApplied && pages.length) {
     preferredApplied = true;
     void (async () => {

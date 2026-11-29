@@ -323,6 +323,17 @@ npm run verify -- --only jarhygiene
   3. `manifest.json` 里引用的每个文件（`background.js`、6 个 content 脚本与 CSS、`ui/**/*.html`）都在包里；
   4. `node tools/verify/verify-load.mjs` 能真起 Chromium 把它装上、开出各页面且 SW 能应答。
 
+### 出包只用 `npm run pack`（2026-11-29 与 akso-workbench 统一）
+
+- 命令：`npm run pack`（= `node scripts/pack-release.mjs`，默认先 `npm run build`；`--no-build` 跳过；
+  `--check <zip>` 只验包）。脚本自己核对三处版本、把 `dist/**` + `docs/INSTALL.md` 打进根层、
+  逐条查 `manifest.json` 引用的文件、拒收 `*.ts/*.map/package.json/src/`。
+- 命名与 tag 两仓一致：包名 `akso-pass-<version>.zip`、tag `v<version>`、Release 资产传
+  `zip` + `.sha256` + `latest.json`；云端清单就是 `release/latest.json` 拷成
+  `akso-cloud/web/downloads/akso-pass/latest.json`。
+- **不要手工改 zip 或换命名**：`akso-cloud` 的 `DOWNLOAD_FILES` 白名单与客户端更新判据都按这套名字读。
+- 发布仍需用户明确指令（见上一节）；没发布就别动云端清单。
+
 ---
 
 ## 4. 本机环境速查

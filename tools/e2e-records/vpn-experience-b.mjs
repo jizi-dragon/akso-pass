@@ -1,4 +1,4 @@
-/** B: Akso Pass 扩展全流程复现——预期 https 硬编码导致打开失败 */
+// 扩展全流程复现记录
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +6,6 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIST = path.join(ROOT, 'dist');
-// manifest 临时授权 10.100.0.105（真实用户走「添加并授权」，等效）
 const mfPath = path.join(DIST, 'manifest.json');
 const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
 if (!mf.host_permissions.some((h) => h.includes('10.100.0.105'))) {

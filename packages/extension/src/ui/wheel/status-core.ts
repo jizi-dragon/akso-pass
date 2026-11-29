@@ -1,17 +1,8 @@
+// 生命周期状态网格内核
+
 import { buildItemGrid } from './item-grid';
 import type { GridItem } from './item-grid';
 
-/**
- * **生命周期状态**网格（Alt+W；v4.1.2 由环形改为定尺网格）。
- *
- * 语义（沿用 v3.15 的交互约定，只换布局）：
- * - 一格 = 一个状态；**当前状态**加高亮环（`.ag-cell-current`）；
- * - 点即执行 —— 但格子里直接把"当前"标出来，不必再靠 Hub 预演；
- * - 状态数常有十几个（实测 13 个），而**网格一页 20 格** ⇒ 一屏全见。
- *
- * ★ 为什么状态轮盘比账号轮盘更该用网格：状态是**固定枚举**，用户不需要空间记忆，
- *   而"一眼看全 + 当前项高亮"正好是网格的强项。
- */
 export interface StatusWheelItem {
   id: string;
   code: string;
@@ -29,7 +20,6 @@ export interface StatusWheelOpts {
   hiddenCount?: number;
   /** 当前状态本身已停用（已从列表里过滤掉） */
   currentDisabled?: boolean;
-  /** 有值 = 只展示原因，不响应点击（例如缺 instanceId） */
   disabledReason?: string;
   onPick: (item: StatusWheelItem) => void;
 }
@@ -46,7 +36,6 @@ export function buildStatusWheel(root: HTMLElement, opts: StatusWheelOpts): void
   const items: GridItem[] = opts.statuses.map((s) => ({
     key: s.code,
     label: s.name,
-    // 副行只给当前项写"当前"，其余留空 —— 避免 13 行都在喊同一句话
     sub: s.isCurrent ? '当前' : undefined,
     subKind: s.isCurrent ? 'on' : undefined,
     accent: s.isCurrent ? undefined : '#94A3B8',
@@ -64,7 +53,6 @@ export function buildStatusWheel(root: HTMLElement, opts: StatusWheelOpts): void
 
   const wrap = buildItemGrid({
     items: opts.disabledReason ? [] : items,
-    // 状态是固定枚举、一页装得下 ⇒ 不做分页（pageCount=1 时内核自动隐藏翻页控件）
     pageCount: 1,
     pagePos: 0,
     title: opts.lifecycleName || opts.instanceLabel || '当前实例',

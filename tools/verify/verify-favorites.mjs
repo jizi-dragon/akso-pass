@@ -1,18 +1,4 @@
-/**
- * 常用页面书签的**纯逻辑**判据（v4.2.44，不碰 DOM / chrome 网络）。
- *
- * 用户 2026-11-05 要求：常用页面改成可视化编辑。前端换成行编辑器后，
- * 「存的到底是什么」这件事必须仍然只有一个出口 —— `background/core/favorites.ts`。
- * 这里钉住那个出口的契约：
- *   1) 相对路径补前导 `/`；完整 http(s) 网址原样保留；
- *   2) 非 http(s) 协议（`javascript:` / `data:`）、协议相对地址（`//host`）、反斜杠一律拒绝；
- *   3) 同一条路径只留第一次出现的（`/a` 与 `a` 归一化后算同一条）；
- *   4) **空数组就是空**（用户删光了不能复活默认）；只有 storage 里没有这个键才回落默认；
- *   5) 超过上限按顺序截断，并把「少了几条」如实回报给界面。
- *
- * ★ 为什么要连 `isEnabled` 那一类问题一起看：保存链路一旦「静默丢条目」，
- *   界面上是「我明明加过这条，怎么没了」，而不是报错 —— 所以这里每条都断言计数。
- */
+// 常用页面纯逻辑判据
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +22,6 @@ if (!fs.existsSync(SRC)) {
   process.exit(2);
 }
 
-// chrome.storage.local 的最小替身：`get` 只回「存在的键」，与真实 API 一致
 const store = new Map();
 globalThis.chrome = {
   storage: {
@@ -100,7 +85,6 @@ const pathsOf = (items) => items.map((x) => x.path);
   }
 }
 
-// 2. 非法协议 / 协议相对地址 / 反斜杠 / 空名称 —— 全部计入 skipped
 {
   store.clear();
   const r = await saveFavorites([
@@ -118,7 +102,6 @@ const pathsOf = (items) => items.map((x) => x.path);
   }
 }
 
-// 3. 路径去重：`/a` 与 `a` 归一化后是同一条，保留第一次出现的名称
 {
   store.clear();
   const r = await saveFavorites([
@@ -174,7 +157,6 @@ const pathsOf = (items) => items.map((x) => x.path);
   }
 }
 
-// 7. resetFavorites：删键并回默认；之后的 listFavorites 也回默认
 {
   store.clear();
   await saveFavorites([{ name: '临时', path: '/tmp' }]);
@@ -187,7 +169,6 @@ const pathsOf = (items) => items.map((x) => x.path);
   }
 }
 
-// 8. resolveFavoriteUrl：非 http(s) 的绝对地址点不开；相对路径拼到 base
 {
   store.clear();
   const evil = await resolveFavoriteUrl('javascript:alert(1)', 'https://a.test');

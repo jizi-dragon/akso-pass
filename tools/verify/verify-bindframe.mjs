@@ -1,20 +1,4 @@
-/**
- * v4.2.32 回归：**跨域 iframe 收不到 bind 载荷**（凭据不外溢到第三方 origin）。
- *
- * 背景（审计 V1）：`pushDown` 曾经不带 frameId，`chrome.tabs.sendMessage` 会把
- * `{op:'bind', seed:{__auth_token__}, bag}` 广播到页签内**所有 frame**；跨域 iframe
- * 的 MAIN 壳 `applySeed` 会把 Bearer 与整袋 Cookie 写进**第三方 origin** 的
- * localStorage / `document.cookie`，页面自己的 JS 直接读走。
- *
- * 修复有两层：
- *   1. 后台只投 `{frameId: 0}`（本脚本不依赖后台，故直接模拟"万一又广播了"）；
- *   2. `handleBind` 用 `locationMatchesHost(siteHost)` 自校验，跨域 iframe 必须拒收。
- * 本脚本验证**第 2 层**：即便 bind 被广播到 iframe，第三方 origin 也拿不到任何凭据。
- *
- * 构造：同一台本地 HTTP 服务，用 `localhost`（顶层，= 账号站点）与 `127.0.0.1`
- * （iframe，= 第三方 origin）两个**不同源**访问。扩展 host_permissions 在临时副本里
- * 放宽到全部 http/https host，避免安装期权限弹窗（与 verify-ui-select 同法）。
- */
+// 跨域 iframe 不泄漏凭据
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -50,7 +34,6 @@ function extensionIdFromKey(keyB64) {
   return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 
-/* ---------- 测试副本：host_permissions 全开 ---------- */
 const TESTDIST = path.join(TMP, 'verify-bindframe-dist');
 fs.rmSync(TESTDIST, { recursive: true, force: true });
 fs.cpSync(DIST, TESTDIST, { recursive: true });
@@ -59,7 +42,6 @@ mf.host_permissions = ['*://*/*'];
 fs.writeFileSync(path.join(TESTDIST, 'manifest.json'), JSON.stringify(mf, null, 2));
 const extId = extensionIdFromKey(mf.key);
 
-/* ---------- 本地站点：顶层 localhost / iframe 127.0.0.1 ---------- */
 const TOP_TOKEN = 'tok-bindframe-TOP';
 const hits = { top: 0, frame: 0 };
 const server = http.createServer((req, res) => {
@@ -120,10 +102,6 @@ try {
   }, `http://localhost:${PORT}/`);
   check('前置：找到账号站点所在页签', typeof tabId === 'number', `tabId=${tabId}`);
 
-  /* 模拟"最坏情况"：bind 被广播给所有 frame（而不是只发 frameId 0）。
-     旧代码下跨域 iframe 会 applySeed；修复后必须因 host 不符拒收。
-     发两次：第一次可能落在"直通已定"的迟到 bind 路径（先刷新重来），
-     刷新后第二次一定会被激活并灌种子 —— 这样顶层有正向对照。 */
   const sendBind = () => ext.evaluate(async ({ id, token }) => {
     await chrome.tabs.sendMessage(id, {
       type: 'ql:bridgeDown',
@@ -142,7 +120,6 @@ try {
   await sendBind();
   await site.waitForTimeout(700);
 
-  // 注意：激活后 `Storage.prototype.getItem` 已带命名空间补丁，这里读**逻辑键**。
   const top = await site.evaluate(() => ({
     token: localStorage.getItem('__auth_token__'),
     cookie: document.cookie,

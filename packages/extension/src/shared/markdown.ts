@@ -1,20 +1,9 @@
-/**
- * 导出 Markdown —— 手册的"轻量版"：喂给知识库 / Git 仓库 / 内部维基。
- *
- * ★ 版式与 Word 版**同构**（开头的录制信息 → 操作概览 → 操作步骤 → 附录）：
- *   两种导出读起来是同一份手册，读者不用重新学一遍结构。
- *
- * ★ 默认把截图以 data URI **内嵌**进 .md：用户只下载一个文件也能看图。
- *   早先的版本写 `![](assets/step-01.png)`、图片放在另一个 zip 里 ——
- *   用户只拿到 .md 时全是裂图，这就是"下载文档后图片无法加载"投诉的根因。
- *   需要独立图片文件的场合仍可用「导出图片包」（`buildImageZip`）。
- */
+// 导出 Markdown 手册
 import type { ShotStepMeta } from './types';
 import { createZip, type ZipEntry } from './zip';
 
 export interface MarkdownStep {
   meta: ShotStepMeta;
-  /** 图片文件名（`assets/step-01.png`），没有截图时省略 */
   imagePath?: string;
   imageBytes?: Uint8Array;
 }
@@ -78,7 +67,6 @@ function pageLabel(meta: ShotStepMeta): string {
   }
 }
 
-/** 去掉 query/hash 的页面键：JS 路由改 query 不算换页 */
 function pageKey(url: string): string {
   try {
     const u = new URL(url);
@@ -107,7 +95,6 @@ export function buildMarkdown(opts: {
   subtitle?: string;
   meta?: MarkdownMeta;
   steps: MarkdownStep[];
-  /** 把截图以 data URI 嵌入，下载单个 md 也不会丢图（默认开） */
   embedImages?: boolean;
 }): string {
   const embed = opts.embedImages ?? true;
@@ -214,7 +201,6 @@ export function buildMarkdown(opts: {
   return lines.join('\n');
 }
 
-/** 把各步图片打成一个 `assets.zip`（内含 `assets/step-01.png` 这样的路径）。 */
 export function buildImageZip(steps: MarkdownStep[]): Blob | null {
   const entries: ZipEntry[] = [];
   steps.forEach((step, index) => {

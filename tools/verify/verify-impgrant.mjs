@@ -1,4 +1,4 @@
-/** v3.10.1 定向验证：导入授权失败路径明确告警 + 账号照常创建 */
+// 导入授权失败路径
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -37,7 +37,6 @@ const mkCtx = async (tag) => {
   });
 };
 
-/* ---- 源：建号 + 导出（sites 含 example.com） ---- */
 const ctxA = await mkCtx('src');
 const pa = await ctxA.newPage();
 await pa.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
@@ -50,12 +49,11 @@ const [download] = await Promise.all([
 const backupPath = path.join(ROOT, 'tmp', 'imp-grant-backup.json');
 await download.saveAs(backupPath);
 const backup = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
-backup.sites = ['bad^host']; // 非法 origin → request 快速抛错（headless 无法批准真实弹窗，用异常路径验证拒绝分支）
+backup.sites = ['bad^host'];
 fs.writeFileSync(backupPath, JSON.stringify(backup));
 console.log(`源导出: sites=${JSON.stringify(backup.sites)} 账号=${backup.accounts.length}`);
 await ctxA.close();
 
-/* ---- 目标：全新扩展导入（headless 授权必拒）→ 应明确提示补授 ---- */
 const ctxB = await mkCtx('dst');
 const pb = await ctxB.newPage();
 await pb.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);

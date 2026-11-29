@@ -1,3 +1,5 @@
+// 检查 dist 产物完整性
+
 import fs from 'node:fs';
 const s = fs.readFileSync('dist/ui/parallel/parallel.js', 'utf8');
 console.log('dist parallel.js 含 ql:defaultBox:', s.includes('ql:defaultBox'));

@@ -1,20 +1,4 @@
-/**
- * 常用页面**编辑器**的浏览器判据（v4.2.44）。
- *
- * 纯逻辑已经由 `verify-favorites.mjs` 钉住（归一化/去重/上限）；这一条补它覆盖不到的那层：
- * **HTML 里的元素 id、事件绑定、与后台的消息往返**是不是真的接上了。
- *
- * 验什么：
- *   ① 「常用页面」页签里的清单是**行**（不是 textarea），默认 6 条且名称对得上；
- *   ② 「＋ 添加一条」新增一行、聚焦到名称输入框；
- *   ③ 改名 + 填路径后出现「有未保存的修改」；
- *   ④ 点保存 → 后台写 `chrome.storage.local`，路径补了前导 `/`，提示「已保存 7 条」；
- *   ⑤ 重新打开页面 → 仍是 7 条（真的落盘了，不是只改了内存）；
- *   ⑥ 「恢复默认」删掉用户键并回到 6 条。
- *
- * ★ 不验拖拽排序（合成 drag 事件在不同 Chromium 版本上不稳定）；
- *   `↑ / ↓` 与删除按钮属于同一段状态机，由 ①–⑥ 的渲染/保存链路间接覆盖。
- */
+// 常用页编辑器判据
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -90,8 +74,6 @@ const page = await ctx.newPage();
 /** 打开管理页 → 切到「常用页面」→ 等清单装载完 */
 async function openFavorites() {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  // 未登录时整页盖着 `#login-mask`、`#tabbed` 带 `is-locked`（产品行为，不是 bug）
-  // ⇒ 本用例只验书签编辑器，把这两层摘掉再点；书签的读写在 background，与登录态无关。
   await page.evaluate(() => {
     document.getElementById('login-mask')?.remove();
     document.getElementById('tabbed')?.classList.remove('is-locked');

@@ -1,4 +1,4 @@
-/** A: 真实内网站点侦察——http://10.100.0.105/login 页面结构与登录体验（T01） */
+// 内网页面结构侦察记录
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';

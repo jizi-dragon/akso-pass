@@ -1,8 +1,4 @@
-/** v3.10.7 验证：自动登录节奏门控。
- *  A 齐备门槛：密码 iframe 延迟挂载 → 绝不空密码提交（首 POST 时间 > 挂载时间 且 p 正确）
- *  B 重渲染清值自愈：点击被服务端拒 + 页面中途清空密码 → 重填后再次提交成功
- *  C 用户点击接管：用户在填充完成前 trusted 点击 → 自动流程停手（POST 总数 1）
- *  D 失败感知：服务端连续拒绝（错误提示出现）→ 最多一次重填重试后让位（POST ≤ 2） */
+// 填表节奏门控判据
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -35,7 +31,6 @@ const keyB64 = Buffer.from(await globalThis.crypto.subtle.exportKey('pkcs8', cer
 const KEY_PEM = `-----BEGIN PRIVATE KEY-----\n${keyB64}\n-----END PRIVATE KEY-----\n`;
 const getJSON = (url) => new Promise((res, rej) => { const r = https.get(url, { rejectUnauthorized: false }, (rs) => { let d = ''; rs.on('data', (c) => (d += c)); rs.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }); r.on('error', rej); });
 
-/** 模拟平台服务端：登录 POST 记录 {t,u,p}；d-user 前 2 次强制 401，其余按密码正确性 */
 const loginLog = [];
 const pwMounted = {};
 const loginCount = {};
@@ -156,7 +151,6 @@ const logFor = (u) => getJSON(`https://127.0.0.1:443/__log`).then((l) => l.login
   check('A3 登录成功且无重复提交', log.length === 1 && log[0].ok === true, `POST数=${log.length}`);
   await tab.close();
 }
-/* 场景 B：首次被拒 + 页面中途清空密码 → 重填后再次提交成功 */
 {
   const tab = await createAndOpen('b');
   await sleep(11000);
@@ -166,8 +160,6 @@ const logFor = (u) => getJSON(`https://127.0.0.1:443/__log`).then((l) => l.login
   check('B2 重试克制（≤3 次）', log.length <= 3, `POST数=${log.length}`);
   await tab.close();
 }
-/* 场景 C（确定性）：扩展首击被服务端拒绝（401+错误提示）→ 观察期内用户 trusted 点击
- * （值正确 → 200 成功）→ 扩展的后续自动重试必须被接管信号拦下（POST 总数 == 2） */
 {
   const tab = await createAndOpen('c');
   // 等扩展完成首次提交（401）

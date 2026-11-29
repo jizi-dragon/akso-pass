@@ -1,11 +1,4 @@
-/**
- * Wheel Overlay —— 快捷键选择器的「页面内浮层」主机制（v4.1：**网格平铺**，此前是环形扇区）。
- * background 对当前 https 标签页 executeScript 注入本脚本；再次注入 = 关闭（幂等开关）。
- * Shadow DOM 完全隔离宿主页样式；打开期间锁滚动、聚焦遮罩，Esc 在任意焦点下都关闭。
- * 视觉：盒子一页的**网格**（无边框卡片，账号色竖条 + 运行态文字），
- * 标题栏显示盒子名与计数，左右箭头 / 页码点 / 滚轮切盒；**账号不再被截断**（超出滚动）。
- * 交互：悬停高亮 → 点击切换；Esc / 再次快捷键 / 点击遮罩关闭。无任何窗口控制元素。
- */
+// 账号轮盘页内浮层
 import { LOCAL_KEYS } from '../shared/constants';
 import {
   DEFAULT_BOX,
@@ -45,7 +38,6 @@ async function fetchAccounts(): Promise<WheelAccount[]> {
   return res?.result?.ok && Array.isArray(res.result.data) ? res.result.data : [];
 }
 
-/** 轮盘分页 = 账号归属盒子 + 管理页记忆的空盒子（修复「新建空盒子切换不到」） */
 async function fetchPages(): Promise<{
   pages: { label: string; accounts: WheelAccount[] }[];
   defaultBox: string;
@@ -67,7 +59,6 @@ async function fetchPages(): Promise<{
   ]);
   const disabled = new Set(disabledStore);
   const def = defaultBoxStore || DEFAULT_BOX;
-  // 禁用盒不进轮盘（即使盒内有账号）；空默认盒自动禁用（groupPagesByBox 只为有未归盒账号的默认盒出页）
   const pages = groupPagesByBox(accounts, def).filter((p) => !disabled.has(p.label));
   const seen = new Set(pages.map((p) => p.label));
   for (const name of remembered) {
@@ -81,22 +72,13 @@ async function fetchPages(): Promise<{
 async function mount(): Promise<void> {
   const boot = await fetchPages();
   let pages = boot.pages;
-  /* ★★ 2026-10-19（用户要求 ⑦）：当前页所属站点有关联盒子时，**先停到那个盒子**。
-   * ★ 不在这里 await：后台要打两次云端，弱网时会让浮层迟迟不出现。
-   *   先按默认页画出来，偏好回来后再翻页（见文件末尾的 `applyPreferred`）。 */
   let pageIndex = 0;
 
-  /* ---------- 宿主节点与 Shadow 根 ---------- */
   const host = document.createElement('div');
   host.id = 'ql-wheel-overlay-host';
   const shadow = host.attachShadow({ mode: 'open' });
 
   const style = document.createElement('style');
-  // ★★ v4.1.2：不再内联整段样式 —— 改用 `grid-style.ts` 的**共用常量**。
-  //   此前本文件把浮层外壳 + 环形扇区样式整段抄了一遍，与 `status-overlay` /
-  //   `favorites-overlay` 三份并存 ⇒ 改一处必漂（规则 12 的同类风险）。
-  //   现在三个浮层共用 `ACCT_GRID_CSS + OVERLAY_CHROME_CSS`，
-  //   网格本体还与**小窗** `acct-grid.css` 同源同字节（构建时从同一文件生成）。
   style.textContent = ACCT_GRID_CSS + OVERLAY_CHROME_CSS;
   shadow.append(style);
 
@@ -125,10 +107,6 @@ async function mount(): Promise<void> {
     window.setTimeout(() => host.remove(), 220);
   }
 
-  /**
-   * ★ 快捷键切走原页时，账号轮盘不应在后台继续占着 DOM 和页面滚动锁。
-   * `pick()` 已经先 close；这里兜的是"打开轮盘后没选账号、直接切页"的路径。
-   */
   function onVisibilityChange(): void {
     if (document.visibilityState === 'hidden') {
       close();
@@ -136,7 +114,6 @@ async function mount(): Promise<void> {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    // Esc 优先于输入框守卫：浮层是模态的，任何时候都要能一键退出
     if (e.key !== 'Escape') {
       return;
     }
@@ -178,7 +155,6 @@ async function mount(): Promise<void> {
     requestAnimationFrame(() => requestAnimationFrame(() => wheelRoot.classList.add('in')));
   }
 
-  /* ---------- 盒子/账号/禁用名单变化联动：3s 轮询（指纹未变不重绘） ---------- */
   let lastFingerprint = JSON.stringify(pages.map((p) => [p.label, p.accounts.map((a) => a.id)]));
   const refresh = async (): Promise<void> => {
     try {
@@ -212,10 +188,8 @@ async function mount(): Promise<void> {
     }),
   );
 
-  /* ---------- 当前站点优先盒子（异步；失败/超时就停在默认页） ---------- */
   void (async () => {
     try {
-      // 不传 host：后台从 `sender.tab` 取当前页 —— 浮层注入在哪个页，身份就该是哪个页。
       const preferred = (await fetchPreferredBox()) || boot.defaultBox;
       if (closed) {
         return;

@@ -1,36 +1,14 @@
-/**
- * Status Overlay —— 实例状态轮盘的「页面内浮层」主机制（v3.15，快捷键 Alt+W）。
- *
- * background 对当前活动标签页 `executeScript` 注入本脚本；再次注入 = 关闭（幂等开关）。
- * Shadow DOM 完全隔离宿主页样式；打开期间锁滚动；Esc 在任意焦点下都关闭。
- * 外壳样式与书签轮盘共用（`ring-wheel-style.ts`），不再各写一份。
- *
- * ## 交互约定（v3.15 定稿）
- *  - **点即执行**：不弹二次确认，但悬停时 Hub 会预演「将把「当前」改为「X」」，改完 toast 回显；
- *  - 成功 → 由 background 延时刷新该页签（页面需要重载才能反映新状态）；
- *  - 失败 → toast 红字并**保持浮层打开**，用户可以改选另一个状态重试。
- *
- * ## 数据来源
- * 全部经 background 转发，且 background 只认 `sender.tab.id`（不接收页面自报的 tabId）——
- * 平台请求在**该页签的页面主世界**发出，从而拿到 DNR 的按账号改头与 `_qlck` 缓存分区。
- */
+// 状态轮盘页内浮层
 import type { StatusContext, StatusList } from '../shared/messages';
 import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
 import { buildStatusWheel, type StatusWheelItem } from '../ui/wheel/status-core';
 
 const WIN = window as typeof window & {
   __QL_STATUS_ACTIVE__?: boolean;
-  /**
-   * 上一个实例的清理函数。**故意不用「派发自定义事件」那套**：
-   * 账号轮盘的 closeExisting 派发 `ql-wheel-close` 但全仓库没有监听者，
-   * 结果旧实例的 document keydown 与 3s 轮询永久驻留（评审 §四·4 记录的坑）。
-   * 这里把 close 直接挂在 window 上，新实例注入时一定能调到。
-   */
   __QL_STATUS_CLEANUP__?: () => void;
 };
 const HOST_ID = 'ql-status-overlay-host';
 
-/** 切换成功后等页面刷新的宽限（只留 toast 一闪，不再让用户干等 1.2s） */
 const RELOAD_GRACE_MS = 300;
 
 if (WIN.__QL_STATUS_ACTIVE__) {
@@ -75,13 +53,11 @@ async function ask<T>(req: unknown): Promise<AskResult<T>> {
 async function mount(): Promise<void> {
   WIN.__QL_STATUS_ACTIVE__ = true;
 
-  /* ---------- 宿主节点与 Shadow 根 ---------- */
   const host = document.createElement('div');
   host.id = HOST_ID;
   const shadow = host.attachShadow({ mode: 'open' });
 
   const style = document.createElement('style');
-  // 两份一起注入：网格本体（与小窗 <link> 的那份是**同源同字节**）+ 浮层外壳
   style.textContent = ACCT_GRID_CSS + OVERLAY_CHROME_CSS;
   shadow.append(style);
 
@@ -139,11 +115,6 @@ async function mount(): Promise<void> {
     window.setTimeout(() => host.remove(), 220);
   }
 
-  /**
-   * ★ 快捷键切到另一个账号/页面后，本页会进入 hidden。
-   * 状态轮盘是**瞬时浮层**，不是跨页面的工作面板；留在原页会让用户切回来时
-   * 还停在一个已经失去上下文的轮盘上。设备登录等待面板不在此列。
-   */
   function onVisibilityChange(): void {
     if (document.visibilityState === 'hidden') {
       close();
@@ -199,7 +170,6 @@ async function mount(): Promise<void> {
       return;
     }
     if (r.ok) {
-      // background 会在宽限期后刷新本页签；这里只负责把结果说清楚
       showToast(`已切换为「${item.name}」，正在刷新页面…`, 'ok');
       window.setTimeout(() => close(), RELOAD_GRACE_MS);
       return;
@@ -209,7 +179,6 @@ async function mount(): Promise<void> {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    // Esc 优先于输入框守卫：浮层是模态的，任何时候都要能一键退出
     if (e.key !== 'Escape') {
       return;
     }

@@ -1,10 +1,4 @@
-/** v3.10.6 验证：Cookie 快照动态化——登录后的服务端票据/页内写入实时进回放。
- *  模拟平台（qllocal.test → 127.0.0.1 自签 https）：
- *   登录 Set-Cookie sid（登录时点，静态快照可捕获）
- *   /api/download/apply → Set-Cookie dl_ticket（登录后票据——静态快照必缺，动态捕获应回放）
- *   /api/dl-rotate / /api/dl-clear → 票据轮换/作废语义
- *   页内 document.cookie 写入（袋回流通道）
- *  /download/file 记录每次请求的 Cookie 头，/__cookies 供断言。 */
+// Cookie 快照动态化判据
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -19,11 +13,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIST = path.join(ROOT, 'dist');
 const mfPath = path.join(DIST, 'manifest.json');
 const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-mf.host_permissions = ['*://example.com/*', '*://127.0.0.1/*']; // scheme=* 与 isEnforceable 的 contains 查询一致
+mf.host_permissions = ['*://example.com/*', '*://127.0.0.1/*'];
 fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
 
 const HOSTNAME = '127.0.0.1';
-/* 自签证书：node webcrypto RSA-SHA256（TLS 兼容性无问题） */
 x509.cryptoProvider.set(globalThis.crypto);
 const certAlg = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
 const certKeys = await globalThis.crypto.subtle.generateKey(certAlg, true, ['sign', 'verify']);
@@ -92,7 +85,7 @@ const server = https.createServer({ key: KEY_PEM, cert: CERT_PEM }, (req, res) =
 });
 await new Promise((resolve, reject) => {
   server.once('error', reject);
-  server.listen(443, '127.0.0.1', resolve); // --host-resolver-rules 只解析不改端口：https 默认 443
+  server.listen(443, '127.0.0.1', resolve);
 });
 const port = 443;
 
@@ -149,7 +142,6 @@ for (let i = 0; i < 30; i++) {
 }
 check('S1 登录完成且 token 捕获（快照首捕前提）', Boolean(diag?.tokens?.some((t) => t.hasToken)), JSON.stringify(diag?.tokens ?? []));
 
-/* D1：登录后的下载票据（服务端 Set-Cookie）应实时进回放 */
 await tab.evaluate(() => fetch('/api/download/apply'));
 await sleep(1200);
 await tab.evaluate(() => fetch('/download/file'));
@@ -175,7 +167,6 @@ await sleep(800);
 const last3 = (await getJSON(`https://127.0.0.1:${port}/__cookies`)).at(-1) ?? '';
 check('D3 服务端作废票据后回放同步移除', !last3.includes('dl_ticket='), `cookie="${last3.slice(0, 120)}"`);
 
-/* E1：页内 JS document.cookie 写入（袋回流通道） */
 await tab.evaluate(() => { document.cookie = 'jsck=JSVAL'; });
 await sleep(1200); // 袋回流 300ms 节流 + 合并
 await tab.evaluate(() => fetch('/download/file'));

@@ -1,5 +1,4 @@
-/* ⚠️ 本文件由 scripts/build.mjs 从 ui/wheel/grid-style.ts 生成 —— 不要手改。
-   改样式请改 grid-style.ts（那是唯一源），然后 npm run build。 */
+/* ⚠️ 自动生成，勿手改；源 grid-style.ts */
 
 .acct-grid { width: 100%; }
 
@@ -27,9 +26,6 @@
 }
 .ag-meta { flex: none; font-size: var(--fs-12, 12px); color: #66759b; font-variant-numeric: tabular-nums; }
 
-/* ---- 定尺网格：5 列 × 4 行 = 20 格 ----
-   列宽随容器均分、**行高固定** ⇒ 名字长短不影响格高。
-   overflow-y:auto 是**安全网**（>20 项时滚动，绝不裁掉），不是设计。 */
 .ag-grid {
   display: grid;
   grid-template-columns: repeat(var(--ag-cols, 5), minmax(0, 1fr));
@@ -55,7 +51,6 @@
 .ag-cell:hover { border-color: var(--acct, #1e6fff); transform: translateY(-1px); box-shadow: 0 4px 14px rgba(23, 42, 84, 0.1); }
 .ag-cell:focus-visible { outline: 2px solid var(--acc, #1e6fff); outline-offset: 1px; }
 
-/* 当前项（状态轮盘用）：品牌色描边 + 轻底色，一眼看出"现在是哪个" */
 .ag-cell-current { border-color: var(--acc, #1e6fff); background: #f5f9ff; }
 .ag-cell-current::after {
   content: ''; position: absolute; right: 8px; top: 8px;
@@ -65,7 +60,6 @@
 .ag-cell-disabled { opacity: 0.6; cursor: not-allowed; }
 .ag-cell-disabled:hover { border-color: #e8eef8; transform: none; box-shadow: none; }
 
-/* ---- 占位格：项数不足 20 时补齐，让几何恒定 ---- */
 .ag-slot { border: 1px dashed #e6ecf6; border-radius: var(--sb-radius, 12px); background: #fbfdff; }
 
 .ag-name {

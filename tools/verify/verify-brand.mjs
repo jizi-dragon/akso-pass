@@ -1,32 +1,4 @@
-/**
- * 品牌色一致性 + **不新增硬编码**。
- *
- *     node tools/verify/verify-brand.mjs
- *
- * ## 它防的是"跨语言 / 跨文件的同一事实多份声明"
- *
- * 实测（2026-10-09）：品牌蓝 `#1E6FFF` 在源码里一共有 **三处独立定义**
- * 与 **21 处内联副本**：
- *
- * | 位置 | 性质 |
- * |---|---|
- * | `src/ui/tokens.css` 的 `--sb-brand` | ★ **权威源**（扩展自有页面） |
- * | `src/ui/wheel/wheel.css` 的 `--acc` 的 fallback | 副本（轮盘不加载 tokens 时的兜底） |
- * | `src/shared/constants.ts` 的 `SESSION_COLORS[0]` | 副本（**TS 里**的调色板） |
- *
- * ★ 而**没有任何门禁**检查它们是否一致 —— `typecheck` 不管颜色，
- *   `verify-css-vars` 只看 CSS 变量，**看不到 TS 里那一份**。
- *
- * ## 判据（三条）
- *
- * ① **三处独立定义必须逐字等价**（归一化后比）；
- * ② TS/JS 里品牌色的**硬编码处数**不得超过冻结的基线（**只减不增**）；
- * ③ 每条硬编码要么在**白名单**里（附"为什么它不能用 var"），要么必须被解释。
- *
- * ★ ② 是"冻结现值 + 只减不增"的形态：现在没法一次改完（有些地方**必须**是具体值，
- *   例如 `chrome.action.setBadgeBackgroundColor({color})` 不收 CSS 变量），
- *   但**至少不许变多**。每次减掉一处就把基线调小。
- */
+// 品牌色一致性判据
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -45,21 +17,10 @@ function check(label, ok, detail = '') {
 const norm = (s) => s.trim().toLowerCase().replace(/^#/, '');
 const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ');
 
-/** 与品牌色同源的字面量（含 `rgba(30,111,255,…)` 这种形式） */
 const BRAND_RE = /#1e6fff|30,\s*111,\s*255/gi;
 
-/** ★ 冻结基线：TS/JS 里品牌色的硬编码处数。**只许减，不许增。**
- *  改小它 = 你真的消掉了一处；改大它 = 你在新增漂移源，那正是本条判据要拦的。
- *
- *  24 → 15（2026-10-09）：消掉了 `ui/wheel/ring-wheel-style.ts` 的 13 处
- *  （10 处 `var(--acc,#1e6fff)` 的兜底 —— 那兜底**永远不会被用到**，因为
- *   `ring-wheel.ts` 在每个扇区的 style 里都显式定义了 `--acc`；
- *   另有 2 处直写色 + 1 处同源 `rgba(30,111,255,…)`，后者改用 `color-mix` 表达）。
- *  ★ 判据是轮盘截图**逐字节不变**（`f32568…` / `1cc5fa…`）。 */
 const TS_HARDCODE_BUDGET = 15;
 
-/** 白名单：这些**必须**是具体色值，不能用 CSS 变量。
- *  每条都要写清"为什么"。 */
 const ALLOWED = [
   {
     file: 'background/service-worker.ts',
@@ -72,7 +33,6 @@ check('src/ui 存在', existsSync(UI));
 check('src/shared/constants.ts 存在', existsSync(path.join(SRC, 'shared', 'constants.ts')));
 if (!existsSync(UI)) process.exit(1);
 
-// ---------------------------------------------------------------- ① 三处定义一致
 console.log('\n=== ① 三处独立定义必须逐字等价 ===');
 const tokensCss = stripComments(readFileSync(path.join(UI, 'tokens.css'), 'utf8'));
 const mTok = /--sb-brand:\s*([^;]+);/.exec(tokensCss);
@@ -97,7 +57,6 @@ const allSame = Boolean(vTok && vFb && vPal
 check('三处独立定义**逐字等价**', allSame,
   allSame ? `都是 ${norm(vTok)}` : `★ 不一致：${norm(vTok)} / ${norm(vFb)} / ${norm(vPal)}`);
 
-// ---------------------------------------------------------------- ② 硬编码不许增长
 console.log('\n=== ② TS/JS 里品牌色的硬编码处数（冻结基线，只减不增）===');
 const hits = [];
 for (const rel of readdirSync(SRC, { recursive: true }).map((f) => String(f))) {
@@ -119,7 +78,6 @@ check(`TS 硬编码处数 <= 冻结基线 ${TS_HARDCODE_BUDGET}`, hits.length <=
     ? `★ 多出 ${hits.length - TS_HARDCODE_BUDGET} 处 —— 你在新增漂移源`
     : '只减不增');
 
-// ---------------------------------------------------------------- ③ 白名单要写清原因
 console.log('\n=== ③ 每条硬编码所属文件都有"为什么"（白名单）===');
 const files = [...new Set(hits.map((h) => h.file))].sort();
 const allowedFiles = new Set(ALLOWED.map((a) => a.file));

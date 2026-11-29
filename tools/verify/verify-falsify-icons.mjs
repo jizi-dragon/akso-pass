@@ -1,24 +1,4 @@
-/**
- * `verify-icons.mjs` 的反证：把每条判据的**真实缺陷**注进去，看它红不红。
- *
- *     npm run build && node tools/verify/verify-falsify-icons.mjs
- *
- * ## 为什么要反证（规则 17）
- *
- * "写完判据先问：**拆掉什么它才会红**？"——答不上来说明它没在验任何东西。
- * 本仓已经**三次**退化成"永远绿"（幽灵依赖 / `[].every()` 空集 / `stripLiterals`
- * 把要读的东西也剥了），所以每条新判据都配一条反证。
- *
- * ## 每条反证都要"真的能红"
- *
- * 缺陷版必须让被断言的**那个东西真的消失**（规则 25 的教训：
- * 把 `log.error(` 拆成两半会让 marker 仍在源码里 ⇒ 判据不红 ⇒ 反证 SKIP）。
- *
- * ## 还原
- *
- * 每条之后立刻还原；末尾做**逐字节**核对 + 再跑一次判据确认恢复全绿。
- * ★ 图片类文件用 `Buffer` 读写（不能当 utf8 文本）。
- */
+// 图标判据的反证
 import { readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +15,6 @@ const MASTER = join(ASSETS, 'logo-master-422.png');
 const ICON16 = join(ASSETS, 'Icon16.png');
 const ICON32 = join(ASSETS, 'Icon32.png');
 
-/** 造一张纯色 PNG（用 node:zlib 手写，避免引入依赖） */
 function makePng(w, h, [r, g, b, a]) {
   const raw = Buffer.alloc((w * 4 + 1) * h);
   for (let y = 0; y < h; y++) {
@@ -137,7 +116,6 @@ try {
   rmSync(join(ASSETS, 'src-icon.svg'), { force: true });
 }
 
-// ---------------------------------------------------------------- 还原核对
 console.log('\n=== 还原核对 ===');
 let restored = true;
 for (const [f, buf] of BACKUP) {
@@ -152,7 +130,6 @@ console.log(`  ${gone ? 'OK  ' : 'FAIL'} assets/src-icon.svg 仍不存在`);
 const after = checkPasses();
 console.log(`  ${after.pass ? 'OK  ' : 'FAIL'} 判据恢复全绿`);
 restored &&= after.pass;
-// dist 里的图标是**拷贝**：源还原了，但 dist 里可能仍是被篡改的副本 ⇒ 也要还原
 for (const n of [16, 32]) {
   try {
     writeFileSync(join(DIST, 'assets', `Icon${n}.png`), readFileSync(join(ASSETS, `Icon${n}.png`)));

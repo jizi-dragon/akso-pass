@@ -1,4 +1,4 @@
-/** v3.10.5 验证：自动登录自愈式提交（首次点击被吞 → 重试成功；用户接管 → 让位） */
+// 自动登录自愈式提交
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -62,7 +62,6 @@ const waitExamplePage = async () => {
   throw new Error('example.com 页签未出现');
 };
 
-/* 场景 A：首次点击被吞（handler 延迟 1.5s 绑定）→ 自愈重试应成功提交 */
 const acc = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: 'example.com', tabName: 'A1', username: 'alice', password: 'pw123', open: false }))).result.data;
 await page.evaluate((id) => chrome.runtime.sendMessage({ kind: 'par.open', id }), acc.id);
 await sleep(1500);
@@ -78,11 +77,9 @@ await tab1.evaluate(() => {
     </form>`;
   document.body.dataset.loginClicked = '0';
   document.body.dataset.clickSeen = '0';
-  // 捕获层监听：只要 click 事件抵达按钮就计数（与 handler 是否绑定无关）
   document.querySelector('button').addEventListener('click', () => {
     document.body.dataset.clickSeen = String(Number(document.body.dataset.clickSeen) + 1);
   }, { capture: true });
-  // 模拟低代码平台：1.5 秒后才绑定提交 handler（首次点击应落在未绑定窗口）
   setTimeout(() => {
     document.querySelector('button').addEventListener('click', () => {
       const u = document.querySelector('input[type=text]').value;
@@ -112,7 +109,6 @@ check('A1 首次点击无反应后自愈重试成功（handler 迟到仍提交�
 check('A2 提交时表单值完整（回填防御重渲染清值）', submittedU === 'alice' && submittedP === 'pw123', `u=${submittedU} p=${submittedP}`);
 check('A3 未连点轰炸（重试≤4 次）', Number(clickSeen) <= 4, `点击=${clickSeen}次`);
 
-/* 场景 B：自动流程运行中用户手动键入 → 立即让位，不覆盖用户输入 */
 const acc2 = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: 'example.com', tabName: 'B1', username: 'auto-user', password: 'auto-pass', open: false }))).result.data;
 await page.evaluate((id) => chrome.runtime.sendMessage({ kind: 'par.open', id }), acc2.id);
 await sleep(2000);

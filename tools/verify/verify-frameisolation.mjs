@@ -1,32 +1,4 @@
-/**
- * 凭据隔离的**回归判据**（v4.2.32 安全加固）。
- *
- *     node tools/verify/verify-frameisolation.mjs      # 静态、秒级、不需要浏览器
- *
- * ## 为什么单独一个脚本
- *
- * 本轮修的是一组**"删掉任何一行都仍然 typecheck / build 全绿"**的隔离缺陷：
- * bind 广播到所有 frame、桥消息只认 tabId、导航护栏拿"权限"当"归属"、
- * DNR 不区分发起方、云端授权检查 fail-open、Cookie 袋不校验形状。
- * 这些缺陷的共同点是**没有类型错误、没有编译错误、平时也没有可见症状** ——
- * 只有攻击者触发时才显形。⇒ 必须给它们能红的判据，否则下一次重构会原样带回来。
- *
- * ## 每条判据都必须能回答「拆掉什么它才会红」
- *
- * | 组 | 断言 | 拆掉什么它会红 |
- * |---|---|---|
- * | A | bind 只投顶层 frame | 去掉 `frameId: 0`（回到广播） |
- * | B | 桥上行消息按 sender.url 判归属 | 删掉 `senderMatchesBinding` 调用 |
- * | C | needsReload 在绑定校验之后且限流 | 把它挪回 `bindings.get` 之前 / 删令牌桶 |
- * | D | 导航归属与权限解耦 | 把 `ownedBy` 换回 `isEnforceable` |
- * | E | DNR 只给站点自己发起的请求加 Bearer | 删 `initiatorDomains` |
- * | F | 云端授权检查 fail-closed + 强制 https | catch 改回 `return true` / 删 https 闸门 |
- * | G | Cookie 袋名值在写入与回放两侧校验 | 删 `saneCookiePair` 的任一调用 |
- * | H | 裸 JWT 也会被打码 | 删 `裸 JWT` 规则 |
- *
- * ★ 取代码断言前**剥注释**：本文件的判据说明会逐字引用被删掉的旧写法
- *   （例如 `isEnforceable(host)`），不剥的话判据会被自己的解释性文字弄绿/弄红。
- */
+// 凭据隔离回归判据
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,8 +16,6 @@ const fail = (m) => {
 const read = (rel) => readFileSync(path.join(SRC, rel), 'utf8');
 const code = (rel) => stripComments(read(rel));
 
-/** 从 `sig` 起截到 `closingLine`（含）—— 本仓顶层函数以第 0 列 `}` 收尾，
- *  对象方法以 `  },` 收尾，用固定收尾行比花括号配平更不容易被字符串里的 `{` 骗。 */
 function bodyOf(text, sig, closingLine) {
   const at = text.indexOf(sig);
   if (at < 0) return null;
@@ -62,7 +32,6 @@ const cs = code('background/core/cloud-store.ts');
 const rd = code('shared/redact.ts');
 const ty = code('shared/types.ts');
 
-// ---------------------------------------------------------------- A. bind 只投顶层 frame
 console.log('\n=== A. bind 只投顶层 frame（广播 = 跨域 iframe 也能拿到 token）===');
 {
   const body = bodyOf(ps, 'async function pushDown(', '\n}');
@@ -83,7 +52,6 @@ console.log('\n=== A. bind 只投顶层 frame（广播 = 跨域 iframe 也能拿
   }
 }
 
-// ---------------------------------------------------------------- B. 桥消息按来源 frame 判归属
 console.log('\n=== B. 桥上行消息按 sender.url 判归属 ===');
 {
   const body = bodyOf(ps, 'async handleBridge(', '\n  },');
@@ -110,7 +78,6 @@ console.log('\n=== B. 桥上行消息按 sender.url 判归属 ===');
   }
 }
 
-// ---------------------------------------------------------------- C. needsReload 顺序 + 限流
 console.log('\n=== C. needsReload 必须在绑定校验之后，且限流 ===');
 {
   const body = bodyOf(ps, 'async handleBridge(', '\n  },');
@@ -138,10 +105,8 @@ console.log('\n=== C. needsReload 必须在绑定校验之后，且限流 ===');
   }
 }
 
-// ---------------------------------------------------------------- D. 导航归属与权限解耦
 console.log('\n=== D. 导航归属只看"是不是自己的域"，不看权限 ===');
 {
-  // onNavigation 是类方法（缩进两格收尾），不是顶层函数
   const body = bodyOf(ps, 'async onNavigation(', '\n  }');
   if (!body) {
     fail('找不到 onNavigation() —— 判据锚点失效');
@@ -165,7 +130,6 @@ console.log('\n=== D. 导航归属只看"是不是自己的域"，不看权限 =
   }
 }
 
-// ---------------------------------------------------------------- E. DNR 限定发起方
 console.log('\n=== E. DNR 只给"站点自己发起的请求"加 Bearer ===');
 {
   const body = bodyOf(tr, 'function buildAuthRule(', '\n}');
@@ -181,7 +145,6 @@ console.log('\n=== E. DNR 只给"站点自己发起的请求"加 Bearer ===');
   } else {
     fail('parentDomainOf 又退回朴素取末两段');
   }
-  // v4.2.33：Bearer 不再附到静态资源（script/image/font/media…）上。
   const authTypes = tr.match(/const AUTH_MATCH_TYPES[^=]*=\s*\[([\s\S]*?)\]/);
   if (!authTypes) {
     fail('找不到 AUTH_MATCH_TYPES —— Authorization 规则可能又回到全资源类型');
@@ -213,7 +176,6 @@ console.log('\n=== E. DNR 只给"站点自己发起的请求"加 Bearer ===');
   }
 }
 
-// ---------------------------------------------------------------- F. 云端 fail-closed + https
 console.log('\n=== F. 云端授权检查 fail-closed，令牌不走明文 ===');
 {
   const body = bodyOf(cs, 'async function hasHostAccess(', '\n}');
@@ -224,7 +186,6 @@ console.log('\n=== F. 云端授权检查 fail-closed，令牌不走明文 ===');
   } else {
     fail('hasHostAccess 的 catch 不是 fail-closed ⇒ 权限 API 异常时仍可能出网');
   }
-  // requestJson 是泛型函数：async function requestJson<T>(
   const reqBody = bodyOf(cs, 'async function requestJson<', '\n}');
   if (reqBody && /insecureBaseReason\(/.test(reqBody)) {
     ok('requestJson 在唯一出口调用 insecureBaseReason（非 https 拒绝）');
@@ -233,7 +194,6 @@ console.log('\n=== F. 云端授权检查 fail-closed，令牌不走明文 ===');
   }
 }
 
-// ---------------------------------------------------------------- G. Cookie 袋校验
 console.log('\n=== G. Cookie 袋在写入与回放两侧都校验 ===');
 {
   const count = (ps.match(/saneCookiePair\(/g) ?? []).length;
@@ -250,13 +210,8 @@ console.log('\n=== G. Cookie 袋在写入与回放两侧都校验 ===');
   }
 }
 
-// ---------------------------------------------------------------- H. 裸 JWT 打码
 console.log('\n=== H. 没有键名的令牌也会被打码 ===');
 {
-  // ★ 这里刻意用**原文**而不是剥注释后的文本：`redact.ts` 的规则表里含带引号的
-  //   正则字面量（如 `"[^"]*"`），而 `strip-comments.mjs` 不解析正则字面量，
-  //   会把后面的注释误当字符串内容留下 —— 用剥注释文本会匹配到注释里的说明文字，
-  //   判据就验不到"规则还在不在"。锚点取**可执行形态**：`re: /\beyJ…`。
   const rdRaw = read('shared/redact.ts');
   if (/re:\s*\/\\beyJ/.test(rdRaw)) {
     ok('redact.ts 有"裸 JWT"形状规则（re: /\\beyJ…）');
@@ -265,7 +220,6 @@ console.log('\n=== H. 没有键名的令牌也会被打码 ===');
   }
 }
 
-// ---------------------------------------------------------------- I. 类型契约
 console.log('\n=== I. 载荷/来源的类型契约 ===');
 {
   if (/interface BridgeSender/.test(ty)) {
@@ -273,7 +227,6 @@ console.log('\n=== I. 载荷/来源的类型契约 ===');
   } else {
     fail('types.ts 没有 BridgeSender');
   }
-  // bind 变体的字段之间夹着大段注释（说明为什么必须下发 host），窗口要留够
   if (/op:\s*'bind'[\s\S]{0,2000}host\?:\s*string/.test(ty)) {
     ok('bind 下行载荷带 host（壳内二次校验用）');
   } else {
@@ -287,7 +240,6 @@ console.log('\n=== I. 载荷/来源的类型契约 ===');
   }
 }
 
-// ---------------------------------------------------------------- J. 凭据只在本账号 scheme 上生效
 console.log('\n=== J. https 账号的 Bearer 不下明文 ===');
 {
   const authBody = bodyOf(tr, 'function buildAuthRule(', '\n}');
@@ -328,7 +280,6 @@ console.log('\n=== J. https 账号的 Bearer 不下明文 ===');
   }
 }
 
-// ---------------------------------------------------------------- K. Cookie 回放分层（v4.2.36）
 console.log('\n=== K. 跨域 iframe 借不到回放 Cookie ===');
 {
   const cookieBody = bodyOf(tr, 'function buildCookieRule(', '\n}');

@@ -1,17 +1,4 @@
-/* 页面内翻译 UI 的样式（浮动图标 + Toast）
- *
- * ★ 注入到**用户访问的每一个页面**（`<all_urls>` + `all_frames`），所以：
- *   · 所有选择器都以 `#ql_translate_icon` / `#ql_translate_toast` 开头 —— 不出现
- *     裸标签选择器（`div {}` 那种），否则会**改掉站点的布局**（本仓规则 10 的同族风险）；
- *   · 数值一律用 `!important`：站点的重置样式（`* { margin:0 }` / `line-height:1.2`）
- *     会通过**继承**钻进我们的节点，而不加 `!important` 就会"图标被压扁/错位"。
- *
- * ★ 类名合约（与 `content/translate.ts` 里拼的串**必须**一致）：
- *   `ql_toast` / `ql_toast_success|error|warning|info` / `ql_toast_show`
- *   `ql_icon_loading` / `ql_spinner`
- *   判据：`tools/verify/verify-css-vars.mjs` 管的是 `var()` 解析，
- *   而这条合约靠"改一处要改两处"的注释守住 —— 改类名时**两个文件一起改**。
- */
+/* 页面内翻译 UI 样式 */
 
 #ql_translate_icon {
   position: absolute !important;
@@ -112,8 +99,6 @@
   background: #F59E0B !important;
 }
 
-/* 尊重"减少动效"偏好：转圈是必要的进度反馈，保留；
-   但入场位移与 hover 缩放要去掉 —— 前庭敏感用户对位移最敏感。 */
 @media (prefers-reduced-motion: reduce) {
   #ql_translate_toast {
     transition: opacity 0.01s linear !important;

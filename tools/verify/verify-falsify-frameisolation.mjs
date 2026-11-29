@@ -1,40 +1,4 @@
-/**
- * `verify-frameisolation.mjs` 的**反证**（v4.2.33）。
- *
- *     node tools/verify/verify-falsify-frameisolation.mjs      # 秒级、不需要浏览器
- *
- * ## 为什么需要
- *
- * 本仓规矩（`tools/verify/README.md`「写新验证脚本的四条规矩」之 4）：
- * **写完断言先问"拆掉什么它才会红"**，答不上来说明它没在验任何东西。
- *
- * `verify-frameisolation.mjs` 的十组断言**全是静态形状**，而静态形状最容易写成
- * 恒真（锚点选错、正则太松、窗口划错都会让它永远绿）。这里把仓库复制到 `tmp/`，
- * 对副本逐个注入"修复前"的写法，要求判据**必须变红，且必须红在对的那一节**。
- *
- * ★ 刻意不碰真实工作区：中途失败会把缺陷留在源码里（本仓规则 18 的同类风险）。
- *
- * ## 反证与断言的对应
- *
- * | 注入的"修复前"写法 | 应当变红的节 |
- * |---|---|
- * | 去掉 `{ frameId: 0 }`（回到广播） | A |
- * | hello 的来源校验改成 `if (false)` | B |
- * | 导航护栏换回"恒假"（等价于不看归属） | D |
- * | 删掉 `initiatorDomains` | E |
- * | `hasHostAccess` 的 catch 改回 `return true` | F |
- * | 回放侧删掉 `saneCookiePair` | G |
- * | 删掉"裸 JWT"打码规则 | H |
- * | 删掉 `locationMatchesHost` 调用 | I |
- * | 删掉 `regexFilter: '^https://'` | J |
- * | 删掉 Cookie 子资源规则的 `initiatorDomains` | K |
- * | 兜底资源类型漏掉 `ping` | K |
- * | 去掉 Cookie 回放的 https 限定 | K |
- * | scheme 翻转不再重建回放规则 | K |
- *
- * ★ 每个 `poke()` 的锚点**必须唯一**：`String.replace` 只改第一处，"第一处不是想的
- *   那处"不会报错，症状是"判据没变红"，很容易被误读成"判据恒真"。
- */
+// 帧隔离判据的反证
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,7 +15,6 @@ const fail = (m) => {
   bad++;
 };
 
-/* ── 复制一份可运行的副本（判据只读 src 与 tools/verify，不需要 node_modules） ── */
 function buildCopy() {
   fs.rmSync(COPY, { recursive: true, force: true });
   for (const rel of ['packages/extension/src', 'tools/verify']) {
@@ -59,11 +22,8 @@ function buildCopy() {
   }
 }
 
-/** 注入"修复前"的写法；返回 false 表示锚点没命中（判据脚本本身该改） */
 function poke(rel, from, to) {
   const p = path.join(COPY, rel);
-  // ★ 行尾归一化：本仓同目录混用 CRLF/LF（service-worker.ts / shield-main.ts 是 CRLF），
-  //   多行锚点按 LF 写会在 CRLF 文件里永远匹配不上，症状却像"判据写错了"。
   const src = fs.readFileSync(p, 'utf8');
   const crlf = src.includes('\r\n');
   const norm = (s) => s.replace(/\r\n/g, '\n');
@@ -114,7 +74,6 @@ const CASES = [
     name: 'B. 拆掉 hello 的来源归属校验',
     section: '=== B.',
     file: 'packages/extension/src/background/core/parallel-session.ts',
-    // ★ 保留后续 op 的那道（4 空格缩进），只拆 hello 的（10 空格）：
     //   两道都拆会连带 C 变化，反证就不再是"只动一处"。
     apply: () => poke(
       'packages/extension/src/background/core/parallel-session.ts',
@@ -146,8 +105,6 @@ const CASES = [
     name: 'F. hasHostAccess 的 catch 改回 fail-open',
     section: '=== F.',
     file: 'packages/extension/src/background/core/cloud-store.ts',
-    // ★ 必须整段换掉：只把 `return false` 改成 `true` 的话，
-    //   注释/别处的 `return false` 仍会让判据绿，反证会假绿。
     apply: () => poke(
       'packages/extension/src/background/core/cloud-store.ts',
       `  try {
@@ -176,8 +133,6 @@ const CASES = [
     name: 'H. 删掉裸 JWT 打码规则',
     section: '=== H.',
     file: 'packages/extension/src/shared/redact.ts',
-    // ★ 必须**整行删掉**，不能只改规则名：`redact.ts` 的注释里也写着"裸 JWT"，
-    //   而该文件的剥离器会被正则字面量里的引号带偏（见判据 H 的注释），
     //   只改名会因为注释残留而假绿。
     apply: () => poke(
       'packages/extension/src/shared/redact.ts',

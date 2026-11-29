@@ -1,21 +1,7 @@
-/* 账号选择器**小窗**的页面外壳（v4.1 网格平铺）。
-   ★ 控件本身的样式在 `acct-grid.css` —— 那份与页内浮层（Shadow DOM 内联）共用同一套类名契约。
-   ★ 本文件**只负责页面外壳**：不加载 `theme.css`（轮盘页是独立文档），
-     所以品牌蓝的 `--acc` 必须在这里定义一次。
-   ★★ v4.1 删掉了整套环形样式（`.sector-*` / `.box-track` / `.box-node*` / `.hub-*`，
-     共约 175 行）—— 那些类名随 `buildSectorWheel` 一起不再被渲染。
-     ⇒ 留着它们会让下一个读代码的人以为还有个环形控件存在（`PITFALLS #19` 同型）。 */
+/* 账号轮盘小窗外壳 */
 
 :root {
-  /* ★ 品牌蓝的**唯一定义处**（本页不加载 `theme.css`，所以必须自己定义）。
-     此前它只以 8 处 `var(--acc, #1e6fff)` 的 **fallback** 形式存在，
-     另有 4 处裸硬编码 ⇒ 品牌色一共散在 **13 处**（theme.css 1 + 本文件 12），改一处必漂。
-     ★★ 整理时踩过一次：我用全局替换 `#1e6fff → var(--acc)`，把**这一行自己的值**
-        也换掉了 ⇒ 变成 `--acc: var(--acc)` 的**自引用**（等于未定义）。
-        ⇒ **全局替换必须排除"那一处定义"。** */
   --acc: var(--sb-brand, #1e6fff);
-  /*      ↑ 引用唯一色值来源（`tokens.css` 的 `--sb-brand`）。
-     兜底值与本值相同 ⇒ 即使 tokens.css 没加载，渲染也不变。 */
 }
 
 * {
@@ -36,13 +22,11 @@ body {
   overflow: hidden;
 }
 
-/* 网格比环形宽（5 列要放下），所以上限从 92vmin 放宽到 94vw / 700px */
 .stage {
   width: min(94vw, 700px);
   padding: var(--sp-4);
 }
 
-/* ---- 容器：只承担尺寸与入场；控件样式在 acct-grid.css ---- */
 .wheel-root {
   width: 100%;
   transition: opacity 0.18s ease, transform 0.22s ease;
