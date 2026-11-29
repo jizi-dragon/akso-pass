@@ -8,6 +8,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const AG = path.join(ROOT, 'AGENTS.md');
 const RULES = path.join(ROOT, 'docs', 'RULES.md');
 
+// AGENTS.md 体积上限
 const BUDGET = 48 * 1024;
 
 const results = [];
@@ -49,6 +50,7 @@ check('两边的编号都连续（1..N 无缺号）',
 
 console.log('\n=== ③ 两个文件互相有指针 ===');
 check('AGENTS.md 指向 docs/RULES.md', /docs\/RULES\.md/.test(ag));
+// 取规则索引表行
 const headerTable = ag.split('\n').filter((l) => l.startsWith('> |')).join('\n');
 check('AGENTS.md 头部索引表里列出 RULES.md', /RULES\.md/.test(headerTable),
   `头部表 ${headerTable.split('\n').length} 行`);

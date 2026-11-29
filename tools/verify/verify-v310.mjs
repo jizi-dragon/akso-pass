@@ -38,6 +38,7 @@ const page = await ctx.newPage();
 await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
 await page.waitForTimeout(800);
 
+// 读云端会话状态
 const cloudState = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'cloud.state' }).catch(() => null));
 if (!(cloudState?.result?.ok && cloudState.result.data?.authorized)) {
   console.log('SKIP v310 需要云端会话（本脚本靠 par.create 造账号，而账号现在只存在于云端）');
@@ -50,6 +51,7 @@ const diag = () => page.evaluate(() => chrome.runtime.sendMessage({ kind: 'ql.di
 const bindingsOf = async () => (await diag())?.result?.data?.parallel?.bindings ?? [];
 const listAccounts = async () => (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.list' })))?.result?.data ?? [];
 
+// 造一个测试账号
 const mk = async (name, box) => (await page.evaluate(({ name, box }) => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: 'example.com', tabName: name, username: name, password: 'p', open: true, box }), { name, box }))?.result?.data?.id;
 const acc1 = await mk('A1', '开发组');
 await page.waitForTimeout(1200);
@@ -61,6 +63,7 @@ await page.waitForTimeout(1500);
 const pages = ctx.pages().filter((p) => p.url().includes('example.com'));
 console.log(`B1 准备: 绑定=${JSON.stringify(await bindingsOf())} example页签数=${pages.length}`);
 if (pages.length < 3) { console.log('B1 页签不足，跳过'); } else {
+  // 三个测试页签
   const t1 = pages[0], t2 = pages[1], t3 = pages[2];
   await t1.evaluate(() => { const c = new BroadcastChannel('ql-iso-test'); c.onmessage = (e) => { window.__bcRecv = (window.__bcRecv || []); window.__bcRecv.push(e.data); }; window.__bc = c; });
   await t2.evaluate(() => { const c = new BroadcastChannel('ql-iso-test'); c.postMessage('from-same-acc'); });
@@ -102,6 +105,7 @@ console.log(`W3 封存盒解禁后节点=${w.nodes} (期望4) → ${w.nodes === 
 /* ===== F3: 删除盒子两步弹窗 ===== */
 await page.reload();
 await page.waitForTimeout(1000);
+// 封存盒两步确认应答
 const answers = [true, false];
 page.on('dialog', (d) => { const a = answers.shift(); if (a) { void d.accept(); } else { void d.dismiss(); } });
 await page.evaluate(() => {
@@ -129,6 +133,7 @@ await download.saveAs(exportPath);
 const backup = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
 console.log(`F4 导出: format=${backup.format} v${backup.version} 账号=${backup.accounts.length} 种子=${backup.cryptoSeed ? '有' : '无'}`);
 console.log(`F4 导出结构: ${backup.format === 'quicklogin-backup' && backup.cryptoSeed && backup.accounts.length >= 4 ? '✔' : '✖'}`);
+// WebCrypto 入口
 const subtle = globalThis.crypto.subtle;
 const te = new TextEncoder();
 const km = await subtle.importKey('raw', te.encode(backup.cryptoSeed), { name: 'PBKDF2' }, false, ['deriveKey']);

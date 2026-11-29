@@ -37,6 +37,7 @@ const mkCtx = async (tag) => {
   });
 };
 
+// 源扩展上下文
 const ctxA = await mkCtx('src');
 const pa = await ctxA.newPage();
 await pa.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
@@ -54,6 +55,7 @@ fs.writeFileSync(backupPath, JSON.stringify(backup));
 console.log(`源导出: sites=${JSON.stringify(backup.sites)} 账号=${backup.accounts.length}`);
 await ctxA.close();
 
+// 目标扩展上下文
 const ctxB = await mkCtx('dst');
 const pb = await ctxB.newPage();
 await pb.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);

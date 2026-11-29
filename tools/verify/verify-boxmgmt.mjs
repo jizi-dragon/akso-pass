@@ -151,6 +151,7 @@ if (dismissed.box && dismissed.site) {
   fail(`切页后弹层未关闭：${JSON.stringify(dismissed)}`);
 }
 
+// 动态弹窗接线形状判据
 const parallelBuilt = fs.readFileSync(path.join(DIST, 'ui', 'parallel', 'parallel.js'), 'utf8');
 if (parallelBuilt.includes('accountEditorClosers') && parallelBuilt.includes('dismissTransientSurfaces')) {
   ok('平行管理页保留了账号编辑弹窗的切页 closer 接线');

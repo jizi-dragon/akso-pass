@@ -6,6 +6,7 @@ import { isNewerMinorVersion } from '../../shared/update-logic';
 import { getForwardingLogger } from '../../shared/log';
 import { installLogForwarding } from '../../shared/forward-log';
 
+// 弹窗 logger
 const log = getForwardingLogger('popup');
 installLogForwarding();
 
@@ -58,6 +59,7 @@ async function refreshStats(): Promise<void> {
 
 void refreshStats();
 
+// 刷新更新提醒
 async function refreshUpdateHint(): Promise<void> {
   const el = document.getElementById('update-hint') as HTMLAnchorElement | null;
   if (el === null) return;
@@ -79,6 +81,7 @@ async function refreshUpdateHint(): Promise<void> {
 
 void refreshUpdateHint();
 
+// 手动检查按钮
 const popupCheck = document.getElementById('popup-check') as HTMLButtonElement | null;
 const updateStatus = document.getElementById('update-status') as HTMLSpanElement | null;
 const updateHintEl = document.getElementById('update-hint') as HTMLAnchorElement | null;
@@ -127,12 +130,14 @@ popupCheck?.addEventListener('click', async () => {
     popupCheck.textContent = idleText;
   }
 });
+// 录制入口按钮
 const shotBtn = document.getElementById('shot-btn') as HTMLButtonElement | null;
 const shotBtnText = document.getElementById('shot-btn-text');
 const shotStatus = document.getElementById('shot-status');
 const shotDot = shotBtn?.querySelector<HTMLElement>('.shot-dot') ?? null;
 
 let shotRunning: ShotRunningState | null = null;
+// 录制状态提示（跨重画保留）
 let shotHint: string | null = null;
 
 function renderShot(): void {
@@ -195,6 +200,7 @@ shotBtn?.addEventListener('click', () => {
         | { kind: 'shot.start'; result: { ok: false; error: string } }
         | undefined;
       if (res !== undefined && res.result.ok) {
+        // 申请全站读取授权
         const granted = granting === null ? true : await granting;
         if (!granted) {
           shotHint =

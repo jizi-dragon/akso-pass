@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');          // tools/verify/ → 仓库根（两层）
 const SRC = join(ROOT, 'packages', 'extension', 'src');
+// 云端 CSS 路径
 const CLOUD_CSS = resolve(ROOT, '..', 'akso-cloud', 'app', 'web', 'static', 'site.css');
 
 const results = [];
@@ -15,6 +16,7 @@ const check = (name, ok, extra = '') => {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`);
 };
 
+// 剥 CSS 块注释
 function stripCssComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
 }
@@ -44,6 +46,7 @@ for (const m of (rootBlock?.[1] ?? '').matchAll(/^\s*(--fs-[\w-]+)\s*:\s*([^;]+)
 check('tokens.css 里声明了字号令牌', declared.size > 0, `${declared.size} 个`);
 
 console.log('\n=== ① 两端是同一套刻度 ===');
+// 字号七档契约
 const EXPECTED = {
   '--fs-11': '11px', '--fs-12': '12px', '--fs-13': '13px',
   '--fs-15': '15px', '--fs-18': '18px', '--fs-32': '32px', '--fs-54': '54px',
@@ -81,6 +84,7 @@ for (const p of files) {
   const rel = relative(SRC, p).replace(/\\/g, '/');
   const text = stripCssComments(readFileSync(p, 'utf8'));
   text.split('\n').forEach((line, i) => {
+    // 去掉兜底值后的行
     const withoutFallbacks = line.replace(/var\(\s*--fs-[\w-]+\s*,\s*[\d.]+px\s*\)/g, 'VAR');
     for (const m of withoutFallbacks.matchAll(/font-size:\s*([\d.]+px)/g)) {
       literalHits.push(`${rel}:${i + 1}  ${m[1]}`);
@@ -97,6 +101,7 @@ check('没有裸 px 的 font-size 字面量', literalHits.length === 0,
 check('每一处 font-size 都引用那 7 档之一', badVarHits.length === 0,
   [...new Set(badVarHits)].slice(0, 6).join(' / ') || '全仓 0 处');
 
+// 字号声明计数
 let fsCount = 0;
 for (const p of files) {
   fsCount += (stripCssComments(readFileSync(p, 'utf8')).match(/font-size:/g) ?? []).length;
@@ -119,6 +124,7 @@ check('≥13px 的相邻档相差 ≥2px', tooClose.length === 0,
   tooClose.join(' / ') || `${grades.length} 档参与（小的两档 <13px 属微标签层，不受此约束）`);
 
 console.log('\n=== ⑤ 注入宿主页 Shadow DOM 的样式必须带兜底值 ===');
+// 读 grid-style.ts
 const gridStyle = readFileSync(join(SRC, 'ui', 'wheel', 'grid-style.ts'), 'utf8');
 const shadowStrings = [...gridStyle.matchAll(/export const (\w+_CSS) = `([\s\S]*?)`;/g)];
 check('grid-style.ts 里找到了导出的样式字符串', shadowStrings.length > 0, `${shadowStrings.length} 个`);
@@ -134,10 +140,12 @@ for (const [, name, body] of shadowStrings) {
 check('Shadow DOM 那份里没有"无兜底的 --fs-* 引用"', noFallback.length === 0,
   noFallback.slice(0, 5).join(' / ') || '全部带兜底');
 
+// Shadow DOM 里的字号引用
 const fsInShadow = shadowStrings.reduce(
   (n, [, , body]) => n + (body.match(/font-size:\s*var\(--fs-/g) ?? []).length, 0);
 check('自证：Shadow DOM 那份里确实有字号引用（否则上一条恒真）', fsInShadow > 0, `${fsInShadow} 处`);
 
+// 兜底值与令牌不一致
 const mismatch = [];
 for (const [, name, body] of shadowStrings) {
   for (const m of body.matchAll(/var\(\s*(--fs-[\w-]+)\s*,\s*([\d.]+)px\s*\)/g)) {
@@ -150,6 +158,7 @@ for (const [, name, body] of shadowStrings) {
 check('兜底值与令牌值一致（两种情形渲染相同）', mismatch.length === 0,
   [...new Set(mismatch)].slice(0, 5).join(' / ') || '全部一致');
 
+// 失败断言数
 const bad = results.filter((r) => !r).length;
 console.log(`\n=== 汇总：${results.length - bad}/${results.length} 通过 ===`);
 console.log(bad === 0 ? 'RESULT: OK' : `RESULT: ${bad} 处不符`);

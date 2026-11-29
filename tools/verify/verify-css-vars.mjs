@@ -15,6 +15,7 @@ function check(label, ok, detail = '') {
 
 const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ');
 
+// 收集一个 HTML 的 CSS 链
 function cssChain(htmlAbs) {
   const seen = [];
   const cycles = [];

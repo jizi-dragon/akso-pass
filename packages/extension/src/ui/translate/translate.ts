@@ -8,6 +8,7 @@ import {
 import { getForwardingLogger } from '../../shared/log';
 import { installLogForwarding } from '../../shared/forward-log';
 
+// 翻译页 logger
 const log = getForwardingLogger('translate');
 installLogForwarding();
 import {
@@ -188,6 +189,7 @@ async function loadLlmOrDefault(): Promise<LlmSettings> {
   }
 }
 
+// 把表单 Key/模型写回 local
 async function persistLlm(): Promise<void> {
   const typed = el.llmKey.value.trim();
   const model = (el.llmModel.value as DeepSeekModel) || 'deepseek-flash';
@@ -235,10 +237,12 @@ async function onClearDeepseek(): Promise<void> {
   }
 }
 
+// 折叠面板回显当前配置
 function renderAdvCurrent(): void {
   el.advCurrent.textContent = `${langName(el.targetLang.value)} · ${engineName(selectedEngine())}`;
 }
 
+// manifest 里的默认键位
 function manifestDefaultHotkey(): string {
   try {
     const cmd = chrome.runtime.getManifest().commands?.[TRANSLATE_COMMAND];
@@ -248,11 +252,13 @@ function manifestDefaultHotkey(): string {
   }
 }
 
+// 当前生效键位
 let hotkeyShortcut = manifestDefaultHotkey();
 
 /** 展示文案：没有键位时说清原因，而不是显示空白。 */
 let hotkeyLabel = hotkeyShortcut || '未设置（可能被别的扩展占用）';
 
+// 刷新页面里的键位文案
 function applyHotkeyText(): void {
   for (const node of Array.from(document.querySelectorAll<HTMLElement>('[data-hotkey]'))) {
     node.textContent = hotkeyLabel;
@@ -268,6 +274,7 @@ function renderEnabledState(enabled: boolean): void {
   el.disabledBanner.classList.toggle('hidden', enabled);
 }
 
+// 按开关刷新落地方式文案
 function renderIconFillState(fill: boolean): void {
   el.iconPathTitle.textContent = fill ? '点图标回填原文' : '点图标复制译文';
   el.iconActionDesc.textContent = fill
@@ -437,6 +444,7 @@ async function onSave(): Promise<void> {
   }
 }
 
+// 读真实快捷键键位
 async function renderHotkey(): Promise<void> {
   try {
     const commands = await chrome.commands.getAll();
@@ -450,6 +458,7 @@ async function renderHotkey(): Promise<void> {
   applyHotkeyText();
 }
 
+// 在当前页试一次翻译
 async function onTest(): Promise<void> {
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });

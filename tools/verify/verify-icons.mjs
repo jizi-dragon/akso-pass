@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 
+// 最小 PNG 解码
 function decodePng(path) {
   const buf = readFileSync(path);
   if (buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) {
@@ -88,6 +89,7 @@ function check(label, ok, detail = '') {
 
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 
+// 解码 PNG 为像素
 function decode(path) {
   return decodePng(path);
 }
@@ -106,6 +108,7 @@ const near = (r, g, b, t, tol = 40) =>
 const BRAND = [0x00, 0x5b, 0xac];
 const ACCENT = [0xf6, 0xa7, 0x01];
 
+/** 遍历不透明像素（兼容RGB=3通道与RGBA=4通道） */
 function forEachOpaque(img, fn) {
   const { px, ch } = img;
   for (let i = 0; i < px.length; i += ch) {
@@ -152,6 +155,7 @@ for (const n of SIZES) {
 }
 
 console.log('\n=== 3. 128 与 48 是源的 LANCZOS 直缩（钉死"产物真的来自这个源"）===');
+// 不透明覆盖比例
 const coverage = (img) => {
   let n = 0;
   let tot = 0;
@@ -217,6 +221,7 @@ if (existsSync(distAssets)) {
     stray.join(' '));
 }
 
+// 通过断言数
 const passed = results.filter(Boolean).length;
 console.log(`\n=== 汇总：${passed}/${results.length} 通过 ===`);
 if (passed !== results.length) {

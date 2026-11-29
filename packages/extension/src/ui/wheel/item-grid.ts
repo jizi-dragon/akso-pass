@@ -6,6 +6,7 @@ export const GRID_COLS = 5;
 /** 一页的**固定容量** = 5 × 4 */
 export const GRID_SLOTS = 20;
 
+// 一个格子的数据
 export interface GridItem {
   /** 稳定标识（回传给 onPick） */
   key: string;
@@ -47,6 +48,7 @@ export interface ItemGridOpts {
   footStart?: HTMLElement;
 }
 
+// 建 HTML 元素
 export function h(
   name: string,
   cls: string,
@@ -60,6 +62,7 @@ export function h(
   return node;
 }
 
+// 判定滚轮意图
 export function wheelIntent(
   dir: 1 | -1,
   grid: HTMLElement | null,
@@ -79,9 +82,11 @@ export function wheelIntent(
   return atTop ? 'page' : 'scroll';
 }
 
+/** 构建定尺网格。返回根元素（调用方负责挂载与`.in`入场）。 */
 export function buildItemGrid(opts: ItemGridOpts): HTMLElement {
   const wrap = h('div', 'ag-wrap');
 
+  // 网格标题栏
   const head = h('div', 'ag-head');
   const showNav = opts.showNav !== false && opts.pageCount > 1;
 
@@ -139,6 +144,7 @@ export function buildItemGrid(opts: ItemGridOpts): HTMLElement {
     return wrap;
   }
 
+  // 网格与补格
   const grid = h('div', 'ag-grid');
   grid.style.setProperty('--ag-cols', String(GRID_COLS));
 
@@ -175,6 +181,7 @@ export function buildItemGrid(opts: ItemGridOpts): HTMLElement {
   }
   wrap.append(grid);
 
+  // 网格页脚
   const foot = h('div', 'ag-foot');
   if (opts.footStart) {
     foot.append(opts.footStart);

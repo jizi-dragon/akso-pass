@@ -18,6 +18,7 @@ function safeDecode(v: string): string {
   }
 }
 
+// 取查询参数（防同尾误匹配）
 function pickParam(text: string, name: string): string {
   if (!text) {
     return '';
@@ -30,6 +31,7 @@ function pickParam(text: string, name: string): string {
   return m2 ? safeDecode(m2[1]) : '';
 }
 
+// 从 __iframe 参数解出真实地址
 export function extractIframeInner(rawUrl: string): string {
   const i = rawUrl.indexOf('__iframe=');
   if (i === -1) {
@@ -43,6 +45,7 @@ export function extractIframeInner(rawUrl: string): string {
   return safeDecode(rawUrl.slice(start, end));
 }
 
+// 解析页签 URL 的实例上下文
 export function parseInstanceContext(rawUrl: string): InstanceContext | null {
   let origin = '';
   try {
@@ -74,6 +77,7 @@ export function parseInstanceContext(rawUrl: string): InstanceContext | null {
   return { href: rawUrl, origin, objectId, instanceId, menuId };
 }
 
+// 判断能否定位具体实例
 export function isInstanceContext(ctx: InstanceContext | null): boolean {
   if (!ctx || !ctx.instanceId) {
     return false;
@@ -111,6 +115,7 @@ interface PageStatusResult {
   resolvedObjectId: boolean;
 }
 
+// 页面主世界：拉状态列表
 export function pageLoadStatuses(arg: {
   objectId: string;
   instanceId: string;
@@ -149,6 +154,7 @@ export function pageLoadStatuses(arg: {
     return { status: res.status, data, text };
   }
 
+  // 校验服务端信封，message 非空即失败
   function unwrap(r: { status: number; data: unknown; text: string }): { ok: boolean; data: unknown; msg: string } {
     if (r.status < 200 || r.status >= 300) {
       return { ok: false, data: null, msg: `HTTP ${r.status}` };
@@ -165,6 +171,7 @@ export function pageLoadStatuses(arg: {
     return { ok: true, data: 'data' in rec ? rec.data : rec, msg };
   }
 
+  // 按谓词 BFS 查找（不硬编码路径）
   function bfs(root: unknown, maxDepth: number, hit: (v: unknown) => boolean): unknown {
     const queue: { v: unknown; d: number }[] = [{ v: root, d: 0 }];
     while (queue.length) {
@@ -221,6 +228,7 @@ export function pageLoadStatuses(arg: {
       return fail('当前页面地址里没有 objectId（bid），无法查询状态列表');
     }
 
+    // 第一步：取表单实例挖 lifecycle
     const form = await request('POST', '/api/platform/Layout/GetFormInstance', {
       objectId,
       instanceId: arg.instanceId,
@@ -235,6 +243,7 @@ export function pageLoadStatuses(arg: {
       const o = v as Record<string, unknown> | null;
       return Boolean(o && typeof o === 'object' && !Array.isArray(o) && typeof o.id === 'string' && 'name' in o && 'code' in o);
     }) as Record<string, unknown> | null;
+    // 按名字再找一次 lifecycle
     const named = bfs(fu.data, 3, (v) => {
       const o = v as Record<string, unknown> | null;
       if (!o || typeof o !== 'object' || Array.isArray(o)) {
@@ -253,6 +262,7 @@ export function pageLoadStatuses(arg: {
       return fail('实例响应里没有找到生命周期（lifecycle.id）');
     }
 
+    // 从响应常见字段读当前状态
     let currentFromApi = '';
     const inst = bfs(fu.data, 2, (v) => {
       const o = v as Record<string, unknown> | null;
@@ -288,6 +298,7 @@ export function pageLoadStatuses(arg: {
     if (!arr) {
       return fail('状态列表响应里没有找到状态数组');
     }
+    // 字段含义：false/停用词算停用
     const off = (v: unknown): boolean => v === false || v === 0 || v === 'false' || v === '0';
     const on = (v: unknown): boolean => v === true || v === 1 || v === 'true' || v === '1';
     const enabledOf = (o: Record<string, unknown>): boolean => {
@@ -310,6 +321,7 @@ export function pageLoadStatuses(arg: {
     const statuses: PageStatusItem[] = all.filter((x) => x.enabled).map((x) => x.item);
     const hiddenCount = all.length - statuses.length;
 
+    // 兜底：从页面文字读当前状态
     let currentFromDom = '';
     const sels = ['.status-text_4fqtL', '[class*="status-text_"]'];
     for (const sel of sels) {
@@ -328,6 +340,7 @@ export function pageLoadStatuses(arg: {
       }
     }
 
+    // 停用项显式报「已停用」
     const currentName = currentFromApi || currentFromDom;
     const currentDisabled = Boolean(
       currentName && all.some((x) => !x.enabled && x.item.name === currentName),
@@ -346,6 +359,7 @@ export function pageLoadStatuses(arg: {
   })();
 }
 
+// 页面主世界：改状态
 function pageChangeStatus(arg: {
   instanceId: string;
   code: string;
@@ -396,6 +410,7 @@ function pageChangeStatus(arg: {
   })();
 }
 
+// 页面主世界执行自包含函数
 async function runInPage<T>(tabId: number, func: (...args: never[]) => unknown, args: unknown[]): Promise<T> {
   const injection: chrome.scripting.ScriptInjection<any[], unknown> = {
     target: { tabId },

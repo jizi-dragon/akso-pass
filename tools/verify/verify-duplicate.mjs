@@ -44,6 +44,7 @@ function fakeJwt(who) {
   return `${b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${b64url(JSON.stringify({ sub: who, name: who, AuthCode: 'x1' }))}.sig`;
 }
 
+// 测试扩展副本目录
 const TESTDIST = path.join(TMP, 'verify-duplicate-dist');
 fs.rmSync(TESTDIST, { recursive: true, force: true });
 fs.cpSync(DIST, TESTDIST, { recursive: true });
@@ -142,6 +143,7 @@ try {
   const activate = (id) => page.evaluate((t) => chrome.tabs.update(t, { active: true }).then((x) => x.id), id);
   const bindingOf = async (tabId) => ((await diag())?.parallel?.bindings ?? []).find((b) => b.t === tabId) ?? null;
 
+  // 等 token 进快照
   async function waitToken(id, ms = 12000) {
     const t0 = Date.now();
     while (Date.now() - t0 < ms) {
@@ -151,6 +153,7 @@ try {
     return false;
   }
 
+  // 开账号并登录
   async function openAndLogin(accId, appPath) {
     const r = await open(accId);
     const tabId = r?.result?.data?.tabId;
@@ -230,6 +233,7 @@ try {
     await page.waitForTimeout(1800);
     const fsNew = (await forensics()).slice(before);
     const skipped = fsNew.find((f) => f.ev === 'recover-skipped' && f.tabId === a.tabId && f.why === 'navigating');
+    // 恢复路径的刷新事件
     const reloaded = fsNew.find((f) => f.ev === 'recover-reload' && f.tabId === a.tabId && f.reason === 'verify');
     const slowUrl = ((await tabInfo(a.tabId))?.url ?? '');
     check('注入成功（真页签 + ISOLATED 世界）', inj === 'ok', inj);

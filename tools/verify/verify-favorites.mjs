@@ -22,6 +22,7 @@ if (!fs.existsSync(SRC)) {
   process.exit(2);
 }
 
+// storage.local 最小替身
 const store = new Map();
 globalThis.chrome = {
   storage: {

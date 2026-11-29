@@ -34,6 +34,7 @@ function extensionIdFromKey(keyB64) {
   return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 
+// 测试副本目录
 const TESTDIST = path.join(TMP, 'verify-bindframe-dist');
 fs.rmSync(TESTDIST, { recursive: true, force: true });
 fs.cpSync(DIST, TESTDIST, { recursive: true });
@@ -42,6 +43,7 @@ mf.host_permissions = ['*://*/*'];
 fs.writeFileSync(path.join(TESTDIST, 'manifest.json'), JSON.stringify(mf, null, 2));
 const extId = extensionIdFromKey(mf.key);
 
+// 顶层站点令牌
 const TOP_TOKEN = 'tok-bindframe-TOP';
 const hits = { top: 0, frame: 0 };
 const server = http.createServer((req, res) => {
@@ -102,6 +104,7 @@ try {
   }, `http://localhost:${PORT}/`);
   check('前置：找到账号站点所在页签', typeof tabId === 'number', `tabId=${tabId}`);
 
+  // 模拟 bind 广播给所有 frame
   const sendBind = () => ext.evaluate(async ({ id, token }) => {
     await chrome.tabs.sendMessage(id, {
       type: 'ql:bridgeDown',
@@ -120,6 +123,7 @@ try {
   await sendBind();
   await site.waitForTimeout(700);
 
+  // 读顶层逻辑键
   const top = await site.evaluate(() => ({
     token: localStorage.getItem('__auth_token__'),
     cookie: document.cookie,

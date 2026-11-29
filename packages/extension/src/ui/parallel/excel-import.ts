@@ -5,6 +5,7 @@ import type { CloudSiteSummary, ParallelAccount } from '../../shared/types';
 export const EXCEL_TEMPLATE_FILENAME = 'Akso-Pass-账号导入模板.xlsx';
 export const MAX_EXCEL_BYTES = 8 * 1024 * 1024;
 export const MAX_EXCEL_ROWS = 1000;
+// 站点/盒子名长度上限
 export const MAX_SITE_NAME = 60;
 
 type CanonicalHeader = 'siteName' | 'siteAddress' | 'username' | 'password' | 'tabName';
@@ -117,6 +118,7 @@ function findHeaderMatrix(matrix: unknown[][]): { headerRow: number; headers: Ma
   );
 }
 
+// 解析 Excel 首个工作表
 export async function parseExcelFile(file: File): Promise<ParsedExcel> {
   if (file.size > MAX_EXCEL_BYTES) {
     throw new ExcelImportError(`文件太大（${(file.size / 1024 / 1024).toFixed(1)} MB），上限 8 MB。`);
@@ -193,6 +195,7 @@ function parseAddress(raw: string): { host: string; scheme?: 'http' | 'https' } 
   return host ? { host } : null;
 }
 
+// 逐行校验导入数据
 export function validateExcelRows(rows: RawExcelRow[], ctx: ValidationContext): ValidatedExcelRow[] {
   const byHost = new Map(ctx.sites.map((s) => [s.host.toLowerCase(), s] as const));
   const existing = new Set(ctx.accounts.map((a) => `${a.siteHost.toLowerCase()}\u0000${a.username.toLowerCase()}`));
@@ -221,6 +224,7 @@ export function validateExcelRows(rows: RawExcelRow[], ctx: ValidationContext): 
     } else if (siteNameRaw.length > MAX_SITE_NAME) {
       errors.push(`站点名称超过 ${MAX_SITE_NAME} 个字符（盒子名也用它，盒子名上限 60）`);
     }
+    // 已存在站点以云端名称为准
     const siteName = (site?.name.trim() || siteNameRaw);
     if (siteName.length > MAX_SITE_NAME) {
       errors.push(`云端站点名称超过 ${MAX_SITE_NAME} 个字符，无法作为盒子名`);
@@ -278,6 +282,7 @@ export function validateExcelRows(rows: RawExcelRow[], ctx: ValidationContext): 
     } satisfies ValidatedExcelRow;
   });
 
+  // 同名盒子的行间冲突检测
   const boxOwners = new Map<string, Set<string>>();
   for (const row of out) {
     if (!row.boxName || !row.host) continue;

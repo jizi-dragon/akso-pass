@@ -16,6 +16,7 @@ const fail = (m) => {
 const read = (rel) => readFileSync(path.join(SRC, rel), 'utf8');
 const code = (rel) => stripComments(read(rel));
 
+// 按固定收尾行取函数体
 function bodyOf(text, sig, closingLine) {
   const at = text.indexOf(sig);
   if (at < 0) return null;
@@ -107,6 +108,7 @@ console.log('\n=== C. needsReload 必须在绑定校验之后，且限流 ===');
 
 console.log('\n=== D. 导航归属只看"是不是自己的域"，不看权限 ===');
 {
+  // 取 onNavigation 体
   const body = bodyOf(ps, 'async onNavigation(', '\n  }');
   if (!body) {
     fail('找不到 onNavigation() —— 判据锚点失效');
@@ -145,6 +147,7 @@ console.log('\n=== E. DNR 只给"站点自己发起的请求"加 Bearer ===');
   } else {
     fail('parentDomainOf 又退回朴素取末两段');
   }
+  // 取 AUTH_MATCH_TYPES
   const authTypes = tr.match(/const AUTH_MATCH_TYPES[^=]*=\s*\[([\s\S]*?)\]/);
   if (!authTypes) {
     fail('找不到 AUTH_MATCH_TYPES —— Authorization 规则可能又回到全资源类型');
@@ -186,6 +189,7 @@ console.log('\n=== F. 云端授权检查 fail-closed，令牌不走明文 ===');
   } else {
     fail('hasHostAccess 的 catch 不是 fail-closed ⇒ 权限 API 异常时仍可能出网');
   }
+  // 取 requestJson 体
   const reqBody = bodyOf(cs, 'async function requestJson<', '\n}');
   if (reqBody && /insecureBaseReason\(/.test(reqBody)) {
     ok('requestJson 在唯一出口调用 insecureBaseReason（非 https 拒绝）');
@@ -212,6 +216,7 @@ console.log('\n=== G. Cookie 袋在写入与回放两侧都校验 ===');
 
 console.log('\n=== H. 没有键名的令牌也会被打码 ===');
 {
+  // 读打码规则源
   const rdRaw = read('shared/redact.ts');
   if (/re:\s*\/\\beyJ/.test(rdRaw)) {
     ok('redact.ts 有"裸 JWT"形状规则（re: /\\beyJ…）');

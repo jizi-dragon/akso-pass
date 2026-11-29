@@ -25,6 +25,7 @@ function walk(dir) {
   return out;
 }
 
+// 剥注释（判据读代码）
 const stripComments = stripCommentsShared;
 
 const FILES = walk(SRC).map((abs) => ({
@@ -32,6 +33,7 @@ const FILES = walk(SRC).map((abs) => ({
   code: stripComments(readFileSync(abs, 'utf8')),
 }));
 
+// 只声明协议的源文件
 const DEF_ONLY = new Set(['shared/messages.ts', 'shared/types.ts']);
 
 /** 收集某个正则在哪些文件里命中 */
@@ -45,6 +47,7 @@ function filesMatching(re) {
   return hits;
 }
 
+// 只有两个文件的协议白名单
 const ALLOWED_SINGLE_FILE = {
   hold: '`hold` 是 BridgeDownPayload（background → 壳的应答），壳只接收不发送',
 };
@@ -62,6 +65,7 @@ if (bad) {
   process.exit(2);
 }
 
+// 判一个协议名的对端
 function checkFamily(label, re) {
   console.log(`\n=== ${label} ===`);
   const defFile = FILES.find((f) => f.rel === (label.includes('桥') ? 'shared/types.ts' : 'shared/messages.ts'));
@@ -77,6 +81,7 @@ function checkFamily(label, re) {
 
   const dead = [];
   for (const name of names) {
+    // 找引用该协议名的文件
     const hits = filesMatching(new RegExp(`['"\`]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`));
     const outsideDef = [...hits].filter((h) => !DEF_ONLY.has(h));
 

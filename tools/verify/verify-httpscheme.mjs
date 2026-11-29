@@ -30,6 +30,7 @@ const keyB64 = Buffer.from(await globalThis.crypto.subtle.exportKey('pkcs8', cer
 const KEY_PEM = `-----BEGIN PRIVATE KEY-----\n${keyB64}\n-----END PRIVATE KEY-----\n`;
 const CERT_PEM = certObj.toString('pem');
 
+// 模拟平台登录页
 const loginPage = `
 <!doctype html><html><body>
 <form onsubmit="return false">
@@ -68,6 +69,7 @@ const makeHandler = () => (req, res) => {
       let u = '', p = '';
       try { ({ u, p } = JSON.parse(body || '{}')); } catch { /* */ }
       if (u === 'T01' && p === '88888888') {
+        // 造 JWT 形态 token
         const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
         const token = `${b64u({ alg: 'HS256', typ: 'JWT' })}.${b64u({ uid: 1, name: u })}.sA`;
         res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': `__auth_token__=${token}; Path=/` });
@@ -83,6 +85,7 @@ const makeHandler = () => (req, res) => {
 };
 const httpServer = http.createServer(makeHandler());
 await new Promise((resolve, reject) => { httpServer.once('error', reject); httpServer.listen(80, '127.0.0.1', resolve); });
+// 本地 https 服务
 const httpsServer = https.createServer({ key: KEY_PEM, cert: CERT_PEM }, makeHandler());
 await new Promise((resolve, reject) => { httpsServer.once('error', reject); httpsServer.listen(443, '127.0.0.2', resolve); });
 console.log('[S] 模拟平台就绪：http://127.0.0.1（80）+ https://qllocal.test（443，经 host-resolver-rules）');
@@ -100,6 +103,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${name}: ${ok ? '✔' : '✖'}${extra ? ' ' + extra : ''}`); };
 
+// 轮询到条件成立
 async function pollUntil(fn, { timeout = 20000, step = 250, label = '条件' } = {}) {
   const t0 = Date.now();
   let last;
@@ -111,6 +115,7 @@ async function pollUntil(fn, { timeout = 20000, step = 250, label = '条件' } =
   }
 }
 
+// 等某 host 的账号记录
 const waitAccount = (page, host, cond = (r) => r?.hasToken === true, timeout = 20000) =>
   pollUntil(async () => {
     const list = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.list' }));
@@ -118,12 +123,14 @@ const waitAccount = (page, host, cond = (r) => r?.hasToken === true, timeout = 2
     return cond(rec) ? rec : null;
   }, { timeout });
 
+// 等页签 URL 变成前缀
 const waitUrl = (ctx, prefix, timeout = 20000) =>
   pollUntil(async () => {
     const u = siteTabOf(ctx)?.url() ?? '';
     return u.startsWith(prefix) ? u : null;
   }, { timeout });
 
+// 云端未授权的提示前缀
 const NEEDS_CLOUD = '云端未授权';
 function skipRest(reason) {
   console.log(`\n⚠️ 环境前置不满足，**跳过后续需要云端快照的用例**：${reason}`);
@@ -153,6 +160,7 @@ const siteTabOf = (ctx) => ctx.pages().find((p) => /10\.100|127\.0\.0\.1|qllocal
   const cr = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: '127.0.0.1', tabName: 'A-账号', username: 'T01', password: '88888888', open: false, scheme: 'http' }));
   const id = cr?.result?.data?.id;
   const op = await page.evaluate((i) => chrome.runtime.sendMessage({ kind: 'par.open', id: i }), id);
+  // par.open 失败当场报出
   const aErr = String(op?.result?.error ?? '');
   if (op?.result?.ok !== true) {
     check('A2a open 调用成功', false, `error=${aErr || JSON.stringify(op)?.slice(0, 200)}`);
@@ -179,6 +187,7 @@ const siteTabOf = (ctx) => ctx.pages().find((p) => /10\.100|127\.0\.0\.1|qllocal
   const cr = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: '127.0.0.1', tabName: 'B-账号', username: 'T01', password: '88888888', open: false }));
   const id = cr?.result?.data?.id;
   await page.evaluate((i) => chrome.runtime.sendMessage({ kind: 'par.open', id: i }), id);
+  // 等自学习翻转
   const rec = await waitAccount(page, '127.0.0.1', (r) => r?.scheme === 'http' && r?.hasToken === true, 25000);
   const url = (await waitUrl(ctx, 'http://127.0.0.1/')) ?? siteTabOf(ctx)?.url() ?? '';
   check('B1 打开失败后自学习翻转 http 成功', url.startsWith('http://127.0.0.1/'), `URL=${url.slice(0, 60)}`);

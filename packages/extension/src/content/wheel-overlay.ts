@@ -38,6 +38,7 @@ async function fetchAccounts(): Promise<WheelAccount[]> {
   return res?.result?.ok && Array.isArray(res.result.data) ? res.result.data : [];
 }
 
+// 取轮盘分页（盒子+空盒记忆）
 async function fetchPages(): Promise<{
   pages: { label: string; accounts: WheelAccount[] }[];
   defaultBox: string;
@@ -59,6 +60,7 @@ async function fetchPages(): Promise<{
   ]);
   const disabled = new Set(disabledStore);
   const def = defaultBoxStore || DEFAULT_BOX;
+  // 轮盘分页（滤掉禁用盒）
   const pages = groupPagesByBox(accounts, def).filter((p) => !disabled.has(p.label));
   const seen = new Set(pages.map((p) => p.label));
   for (const name of remembered) {
@@ -72,8 +74,10 @@ async function fetchPages(): Promise<{
 async function mount(): Promise<void> {
   const boot = await fetchPages();
   let pages = boot.pages;
+  // 初始停到本站关联盒子
   let pageIndex = 0;
 
+  // 宿主节点与 Shadow 根
   const host = document.createElement('div');
   host.id = 'ql-wheel-overlay-host';
   const shadow = host.attachShadow({ mode: 'open' });
@@ -107,6 +111,7 @@ async function mount(): Promise<void> {
     window.setTimeout(() => host.remove(), 220);
   }
 
+  // 页面隐藏时关闭轮盘
   function onVisibilityChange(): void {
     if (document.visibilityState === 'hidden') {
       close();
@@ -155,6 +160,7 @@ async function mount(): Promise<void> {
     requestAnimationFrame(() => requestAnimationFrame(() => wheelRoot.classList.add('in')));
   }
 
+  // 分页指纹，未变不重绘
   let lastFingerprint = JSON.stringify(pages.map((p) => [p.label, p.accounts.map((a) => a.id)]));
   const refresh = async (): Promise<void> => {
     try {
@@ -190,6 +196,7 @@ async function mount(): Promise<void> {
 
   void (async () => {
     try {
+      // 优先盒子（取不到用默认）
       const preferred = (await fetchPreferredBox()) || boot.defaultBox;
       if (closed) {
         return;

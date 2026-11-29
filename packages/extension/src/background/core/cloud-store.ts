@@ -10,8 +10,10 @@ import { getLogger } from '../../shared/log';
 const log = getLogger('cloud-store');
 import type { ParallelStore } from './parallel-store';
 
+// 云端服务默认地址
 export const CLOUD_DEFAULT_BASE_URL = 'https://www.dragonrain.top';
 
+// 云端会话令牌与口令密钥
 export interface CloudAuth {
   baseUrl: string;
   token: string;
@@ -22,6 +24,7 @@ export interface CloudAuth {
 }
 
 const ACCOUNTS_TTL_MS = 5000;
+// 站点/盒子表缓存 TTL
 const META_TTL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -82,6 +85,7 @@ function num(v: unknown): number | undefined {
 
 const HOST_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/i;
 
+// 从 URL 取 host（含端口）
 export function hostOfUrl(raw: unknown): string {
   const t = str(raw).trim();
   if (!t) {
@@ -97,11 +101,13 @@ export function hostOfUrl(raw: unknown): string {
   return HOST_RE.test(host) ? host : '';
 }
 
+// 判断字符串是否像 host
 function looksLikeHost(raw: unknown): string {
   const t = str(raw).trim().toLowerCase();
   return HOST_RE.test(t) ? t : '';
 }
 
+// 按账号 id 稳定取色
 function colorOf(id: string): string {
   let hash = 0;
   for (let i = 0; i < id.length; i++) {
@@ -113,6 +119,7 @@ function colorOf(id: string): string {
 function errorDetail(data: unknown, raw: string): string {
   const rec = asRecord(data);
   const rawDetail = rec.detail ?? rec.error ?? rec.message;
+  // 从响应体提取可读错误说明
   const detail =
     typeof rawDetail === 'string'
       ? rawDetail
@@ -131,6 +138,7 @@ function originPattern(baseUrl: string): string | null {
   }
 }
 
+// 非 https 云端地址的拒绝原因
 function insecureBaseReason(base: string): string | null {
   let u: URL;
   try {
@@ -145,6 +153,7 @@ function insecureBaseReason(base: string): string | null {
   return `云端地址必须使用 https（当前 ${u.protocol}//${u.host}）：登录令牌不能经明文 HTTP 传输`;
 }
 
+// 检查是否已授权该 host
 async function hasHostAccess(baseUrl: string): Promise<boolean> {
   const pattern = originPattern(baseUrl);
   if (!pattern) return false;
@@ -155,11 +164,13 @@ async function hasHostAccess(baseUrl: string): Promise<boolean> {
   }
 }
 
+// 发一次性 JSON 请求
 async function requestJson<T>(
   baseUrl: string,
   path: string,
   init: { method?: string; token?: string; body?: unknown } = {},
 ): Promise<T> {
+  // 云端请求唯一出口（地址校验）
   const base = normalizeBaseUrl(baseUrl);
   const insecure = insecureBaseReason(base);
   if (insecure) {
@@ -214,6 +225,7 @@ async function requestJson<T>(
     const detail = errorDetail(data, text);
     log.error('云端 %s %s → %d（非离线，读路径不会回落）',
       init.method ?? 'GET', path, res.status);
+    // 把服务端 detail 挂到 Error
     const err = new Error(`云端请求失败（HTTP ${res.status}）${detail ? `：${detail}` : ''}`) as Error & {
       status?: number;
       detail?: unknown;
@@ -245,6 +257,7 @@ export async function cloudRequest<T>(
   return requestJson<T>(auth.baseUrl, path, { ...init, token: auth.token });
 }
 
+// 匿名请求出口（设备授权两步用）
 export async function anonymousRequest<T>(
   path: string,
   init: { method?: string; body?: unknown } = {},
@@ -257,6 +270,7 @@ export async function anonymousRequest<T>(
   return requestJson<T>(base, path, init);
 }
 
+// 取已登录账号邮箱（失败空串）
 export async function fetchMeEmail(): Promise<string> {
   try {
     const me = asRecord(await cloudRequest<unknown>('/api/auth/me'));
@@ -281,6 +295,7 @@ let accountCache: { at: number; rows: Record<string, unknown>[] } | null = null;
 let siteCache: { at: number; rows: CloudSite[] } | null = null;
 let boxCache: { at: number; rows: ParBox[]; default: string } | null = null;
 
+// 写操作后让下一次读重拉
 export function invalidateCloudCache(): void {
   accountCache = null;
   siteCache = null;
@@ -358,12 +373,14 @@ async function loadBoxes(force = false): Promise<{ rows: ParBox[]; default: stri
     return boxCache;
   }
   const data = asRecord(await cloudRequest<unknown>('/api/boxes'));
+  // 照抄服务端盒子字段
   const rows = pickArray(data, 'boxes').map(mapParBox).filter((b) => Boolean(b.name));
   const def = str(data.default) || rows.find((b) => b.isDefault)?.name || '';
   boxCache = { at: Date.now(), rows, default: def };
   return boxCache;
 }
 
+// 拉云端权威盒子名单
 export async function fetchCloudBoxes(force = false): Promise<{ boxes: ParBox[]; default: string } | null> {
   try {
     const { rows, default: def } = await loadBoxes(force);
@@ -377,6 +394,7 @@ export async function fetchCloudBoxes(force = false): Promise<{ boxes: ParBox[];
   }
 }
 
+// 新建盒子（写云端）
 async function createBoxOnCloud(name: string): Promise<{ name: string }> {
   const trimmed = name.trim();
   if (!trimmed) {
@@ -393,6 +411,7 @@ async function createBoxOnCloud(name: string): Promise<{ name: string }> {
   return { name: str(res.name) || trimmed };
 }
 
+// 禁用/启用盒子（写云端）
 async function toggleBoxOnCloud(name: string): Promise<{ disabled: boolean }> {
   const trimmed = name.trim();
   if (!trimmed) {
@@ -410,6 +429,7 @@ async function toggleBoxOnCloud(name: string): Promise<{ disabled: boolean }> {
   return { disabled: res.disabled === true };
 }
 
+// 盒子关联站点（空串=解绑）
 async function bindBoxSiteOnCloud(name: string, siteId: string): Promise<{ siteId: string; changed: boolean }> {
   const trimmed = name.trim();
   if (!trimmed) {
@@ -434,6 +454,7 @@ async function defaultBoxName(): Promise<string> {
   }
 }
 
+// 云端账号记录转账号对象
 function toAccount(rec: Record<string, unknown>, siteById: Map<string, CloudSite>, defaultBox: string): ParallelAccount {
   const id = str(rec.id);
   const username = str(rec.username);
@@ -447,6 +468,7 @@ function toAccount(rec: Record<string, unknown>, siteById: Map<string, CloudSite
     looksLikeHost(rec.siteName) ||
     '';
   const boxName = str(rec.box).trim();
+  // 默认盒名还原成无 box 字段
   const box = boxName && boxName !== defaultBox ? boxName : '';
   const schemeRaw = str(rec.scheme);
   const updatedAt = num(rec.updatedAt) ?? num(rec.createdAt) ?? 0;
@@ -515,11 +537,13 @@ async function patchAccount(id: string, patch: Record<string, unknown>): Promise
   invalidateCloudCache();
 }
 
+// 站点清单（host→自定义名）
 async function loadSiteNames(force = false): Promise<CloudSiteSummary[]> {
   const sites = await loadSites(force);
   return sites.map(siteSummary);
 }
 
+// 建站时顺带落名（存在则更新）
 async function upsertSiteOnCloud(
   host: string,
   name: string,
@@ -547,6 +571,7 @@ async function upsertSiteOnCloud(
   invalidateCloudCache();
 }
 
+// 编辑站点（只提交改动字段）
 async function updateSiteOnCloud(
   siteId: string,
   patch: { name?: string; baseUrl?: string; note?: string },
@@ -585,8 +610,10 @@ async function updateSiteOnCloud(
   };
 }
 
+// 转出云删除站点结果类型
 export type { CloudDeleteSiteResult } from '../../shared/types';
 
+// 删除站点（云端那一行）
 async function deleteSiteOnCloud(host: string, force = false): Promise<CloudDeleteSiteResult> {
   const wanted = host.trim().toLowerCase();
   let id: string | undefined;
@@ -605,12 +632,14 @@ async function deleteSiteOnCloud(host: string, force = false): Promise<CloudDele
       await cloudRequest<unknown>(`/api/sites/${encodeURIComponent(id)}${qs}`, { method: 'DELETE' }),
     );
     invalidateCloudCache();
+    // 读服务端删掉的账号数
     const n = Number(res.deletedAccounts ?? res.accountsDeleted ?? res.accounts_deleted ?? 0);
     return { kind: 'deleted', accountsDeleted: Number.isFinite(n) ? n : 0 };
   } catch (e) {
     if (isOfflineError(e)) {
       return { kind: 'offline', reason: e instanceof Error ? e.message : String(e) };
     }
+    // 409 冲突响应里取账号名单
     const detail = (e as { detail?: unknown })?.detail;
     const structured = asRecord(detail);
     if (structured.code === 'site_has_accounts') {
@@ -624,6 +653,7 @@ async function deleteSiteOnCloud(host: string, force = false): Promise<CloudDele
   }
 }
 
+// 按 host 找站点，没有就建
 async function ensureSite(host: string, scheme?: 'http' | 'https', createBox = false): Promise<string> {
   const wanted = host.trim().toLowerCase();
   const sites = await loadSites(true);
@@ -650,6 +680,7 @@ async function ensureSite(host: string, scheme?: 'http' | 'https', createBox = f
   return found.id;
 }
 
+// 保证云端盒子存在
 async function ensureBox(name: string): Promise<void> {
   const boxes = await loadBoxes(true);
   if (boxes.rows.some((b) => b.name === name)) {
@@ -762,6 +793,7 @@ export const cloudStore = {
       body.box = await uploadBoxName(patch.box);
     }
     if (patch.password !== undefined) {
+      // 取新口令（空串=不改）
       const pw = patch.password;
       if (pw) {
         body.password = pw;
@@ -805,6 +837,7 @@ export const cloudStore = {
     if (!fromName) {
       throw new Error('源盒子名为空');
     }
+    // 读盒子表并拦默认盒改名
     const { rows, default: def } = await loadBoxes(true);
     if (fromName === def || rows.find((b) => b.name === fromName)?.isDefault) {
       throw new Error('默认盒子不能改名 —— 它是固定的默认盒（只能往里面放账号）');
@@ -879,6 +912,7 @@ export const cloudStore = {
   },
 };
 
+// 取账号明文口令（自动填表用）
 export async function fetchPlaintextPassword(id: string): Promise<string> {
   const data = asRecord(
     await cloudRequest<unknown>(`/api/accounts/${encodeURIComponent(id)}/credential`, {
@@ -889,8 +923,10 @@ export async function fetchPlaintextPassword(id: string): Promise<string> {
   return str(data.password);
 }
 
+// 编译期校验云端实现同形
 export const cloudStoreContract: ParallelStore = cloudStore;
 
+// 取云端账号总数
 export async function fetchAccountCount(): Promise<number | undefined> {
   const snap = asRecord(await cloudRequest<unknown>('/api/vault/snapshot'));
   return num(asRecord(snap.counts).accounts) ?? num(snap.totalAccounts);

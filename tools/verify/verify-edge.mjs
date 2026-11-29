@@ -19,6 +19,7 @@ function check(label, ok, detail = '') {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${label}${detail ? `  ${detail}` : ''}`);
 }
 
+// Edge 快捷键页地址
 const EDGE_SHORTCUTS_PAGE = 'edge://extensions/shortcuts';
 
 function findEdge() {
@@ -33,12 +34,14 @@ function findEdge() {
   return candidates.find((p) => existsSync(p)) ?? null;
 }
 
+// 从 key 算扩展 id
 function extensionIdFromKey(keyB64) {
   const der = Buffer.from(keyB64, 'base64');
   const hash = createHash('sha256').update(der).digest('hex');
   return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 
+// 查硬编码扩展页地址
 function staticHardcodedHits() {
   const hits = [];
   const walk = (dir) => {
@@ -99,6 +102,7 @@ check('translate.ts 的改键链接走 shortcutsPageUrl()/shortcutsPageText()',
 rmSync(PROFILE, { recursive: true, force: true });
 mkdirSync(PROFILE, { recursive: true });
 
+// 本地测试页服务
 const server = http.createServer((_req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end('<!doctype html><html><body>edge-probe</body></html>');
@@ -191,6 +195,7 @@ try {
   // ---------------- ⑥ 命令键位
   console.log('\n=== ⑥ 五个命令都在且带键位 ===');
   const cmds = await page.evaluate(async () => (await chrome.commands.getAll()).map((c) => `${c.name}=${c.shortcut ?? ''}`));
+  // manifest commands 键集合
   const declared = Object.keys(manifest.commands ?? {});
   check('manifest 声明了 5 个命令', declared.length === 5, declared.join(' '));
   const unlisted = declared.filter((n) => !cmds.some((s) => s.startsWith(`${n}=`)));

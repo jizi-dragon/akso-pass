@@ -15,6 +15,7 @@ export interface ParallelAccountInput {
   scheme?: 'http' | 'https';
 }
 
+// 数据层门面契约（全部数据访问面）
 export interface ParallelStore {
   list(): Promise<ParallelAccount[]>;
   get(id: string): Promise<ParallelAccount>;
@@ -58,8 +59,10 @@ import { getLogger } from '../../shared/log';
 
 const log = getLogger('parallel-store');
 
+// 上次 list 是否回落只读副本
 let lastListFellBack: boolean | undefined;
 
+// 读账号列表：云端优先，失败回落缓存
 async function listWithFallback(): Promise<ParallelAccount[]> {
   try {
     const rows = await cloudStore.list();
@@ -106,6 +109,7 @@ async function persistSnapshot(rows: ParallelAccount[]): Promise<void> {
   }
 }
 
+// 数据层门面（单云端实现）
 export const parallelStore: ParallelStore = {
   async list(): Promise<ParallelAccount[]> {
     return listWithFallback();
@@ -213,6 +217,7 @@ export const parallelStore: ParallelStore = {
   },
 };
 
+// 当场取账号明文口令
 export async function resolveAccountPlaintext(
   account: ParallelAccount,
 ): Promise<{ username: string; password: string } | null> {
@@ -236,6 +241,7 @@ export interface OfflineStatus {
   revision?: number;
 }
 
+// 离线副本状态
 export async function getOfflineStatus(): Promise<OfflineStatus> {
   const snap = await loadSnapshot();
   if (!snap) {
@@ -256,6 +262,7 @@ export async function getOfflineStatus(): Promise<OfflineStatus> {
   return { offline: false };
 }
 
+// 清掉离线只读副本
 export async function dropCachedSnapshot(): Promise<void> {
   const { clearSnapshot } = await import('./account-cache');
   await clearSnapshot();

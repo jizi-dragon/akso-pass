@@ -3,11 +3,14 @@ import { DEFAULT_FAVORITES, FAVORITES_MAX, LOCAL_KEYS } from '../../shared/const
 import { getLogger } from '../../shared/log';
 import type { FavoriteItem, FavoritesSaveResult } from '../../shared/messages';
 
+// 本模块 logger
 const log = getLogger('favorites');
 
+// 名称与路径长度上限
 const MAX_NAME = 60;
 const MAX_PATH = 2048;
 
+// 归一化书签路径（只放行 http）
 function normalizePath(raw: unknown): string | null {
   const path = String(raw ?? '').trim();
   if (!path || path.length > MAX_PATH) {
@@ -37,6 +40,7 @@ function normalizeOne(raw: unknown): FavoriteItem | null {
   return { name, path };
 }
 
+// 读书签（未配置回默认）
 export async function listFavorites(): Promise<FavoriteItem[]> {
   let stored: unknown;
   try {
@@ -61,6 +65,7 @@ export async function listFavorites(): Promise<FavoriteItem[]> {
   return items.slice(0, FAVORITES_MAX);
 }
 
+// 保存书签（唯一归一化入口）
 export async function saveFavorites(items: unknown): Promise<FavoritesSaveResult> {
   const arr = Array.isArray(items) ? items : [];
   const seen = new Set<string>();
@@ -87,6 +92,7 @@ export async function saveFavorites(items: unknown): Promise<FavoritesSaveResult
   return { items: kept, skipped, duplicates, truncated };
 }
 
+// 恢复内置默认书签
 export async function resetFavorites(): Promise<FavoriteItem[]> {
   await chrome.storage.local.remove(LOCAL_KEYS.favorites);
   log.info('书签已恢复内置默认（%d 条）', DEFAULT_FAVORITES.length);
@@ -111,7 +117,9 @@ async function activeOrigin(): Promise<string> {
   }
 }
 
+// 书签解析成可打开 URL
 export async function resolveFavoriteUrl(path: string, baseOrigin?: string): Promise<string | null> {
+  // 先把路径归一化再判空
   const raw = normalizePath(path);
   if (!raw) {
     return null;

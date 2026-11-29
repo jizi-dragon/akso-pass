@@ -38,6 +38,7 @@ function extensionIdFromKey(keyB64) {
   return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 
+// 被测构建目录
 const SRC_DIST = process.env.PROBE_DIST ? path.resolve(ROOT, process.env.PROBE_DIST) : DIST;
 const TESTDIST = path.join(TMP, 'verify-ui-select-dist');
 fs.rmSync(TESTDIST, { recursive: true, force: true });
@@ -47,6 +48,7 @@ mf.host_permissions = ['*://*/*'];
 fs.writeFileSync(path.join(TESTDIST, 'manifest.json'), JSON.stringify(mf, null, 2));
 const extId = extensionIdFromKey(mf.key);
 
+// 测试站点列表
 const SITES = [
   { id: 's1', host: 'akso-devops.example.com', name: 'akso-devops', displayName: 'akso-devops', baseUrl: 'https://akso-devops.example.com', accountCount: 0, note: '' },
   { id: 's2', host: 'beta-site.example.com', name: 'beta-site', displayName: 'beta-site', baseUrl: 'https://beta-site.example.com', accountCount: 0, note: '' },

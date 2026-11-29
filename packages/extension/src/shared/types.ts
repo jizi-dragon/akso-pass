@@ -6,6 +6,7 @@ export interface SiteGrant {
   grantedAt: number;
 }
 
+// 浏览器并行账号
 export interface ParallelAccount {
   id: string;
   /** 绑定的站点 host */
@@ -25,12 +26,14 @@ export interface ParallelAccount {
   updatedAt: number;
 }
 
+// 并行账号运行时状态
 export interface ParallelAccountStatus {
   tabIds: number[];
   hasToken: boolean;
   enforcementOff?: boolean;
 }
 
+// 云端权威盒子
 export interface ParBox {
   name: string;
   isDefault: boolean;
@@ -47,6 +50,7 @@ export interface ParBox {
   siteName: string;
 }
 
+// 云端站点只读摘要
 export interface CloudSiteSummary {
   id: string;
   host: string;
@@ -57,6 +61,7 @@ export interface CloudSiteSummary {
   accountCount: number;
 }
 
+// 一次原子读取的 UI 状态
 export interface CloudUiState {
   revision: number;
   accounts: ParallelAccount[];
@@ -65,6 +70,7 @@ export interface CloudUiState {
   defaultBox: string;
 }
 
+// 删除站点结果（四态）
 export type CloudDeleteSiteResult =
   | { kind: 'deleted'; accountsDeleted: number }
   | { kind: 'missing' }
@@ -88,6 +94,7 @@ export type BridgeUpPayload =
   | { op: 'bagChanged'; bag: Record<string, string> }
   | { op: 'nsWipeSharedDone'; dbsDropped: number; cachesDropped: number; error?: string };
 
+// 桥上行消息的来源 frame
 export interface BridgeSender {
   tabId?: number;
   frameId?: number;
@@ -113,6 +120,7 @@ export type BridgeDownPayload =
 /** 一次录制里「一步」的动作类型 */
 export type ShotKind = 'click' | 'input';
 
+// 时间线上的一帧（不含图片）
 export interface ShotStepMeta {
   id: string;
   sessionId: string;
@@ -165,6 +173,7 @@ export interface ShotSessionMeta {
   stepCount: number;
 }
 
+// 录制中状态
 export interface ShotRunningState {
   sessionId: string;
   tabId: number;

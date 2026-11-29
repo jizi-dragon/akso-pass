@@ -51,6 +51,7 @@ const bs0 = await bindingsOf();
 const tabA = bs0.find((b) => b.accountId === accountId)?.t;
 console.log(`账号=${accountId} 绑定页签 tabA=${tabA}`);
 
+/* O1:A的页签内window.open同站弹窗→自动继承 */
 const tabAPage = ctx.pages().find((p) => p.url().includes('example.com'));
 if (!tabAPage) { console.log('未找到 A 页签 Page'); process.exit(1); }
 const [popup1] = await Promise.all([
@@ -99,6 +100,7 @@ const seedRes = await page.evaluate(async ({ tabId, accountId }) => {
 }, { tabId: popup1TabId[1], accountId });
 console.log(`O5 bridgeDown: ${JSON.stringify(seedRes)}`);
 await popup1.waitForTimeout(600);
+// 读裸键（应重定向）
 const bareRead = await popup1.evaluate(() => localStorage.getItem('__auth_token__'));
 console.log(`O5 裸键读(SPA 视角)=${JSON.stringify(bareRead)}`);
 console.log(`O5 种子管道端到端: ${bareRead === 'TESTTOKEN-ABC123' ? '✔' : '✖'}`);

@@ -23,6 +23,7 @@ function extensionIdFromKey(keyB64) {
   return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 
+// 轮询更新状态
 async function waitUpdateState(page, pred, timeout = 8_000) {
   const started = Date.now();
   let last;

@@ -4,8 +4,10 @@ import { CONTENT_MESSAGE } from '../shared/constants';
 import { getForwardingLogger } from '../shared/log';
 import { installLogForwarding } from '../shared/forward-log';
 
+// 自动登录用的账号口令
 let credentials: { username: string; password: string } | null = null;
 
+// 本模块 logger（口令不外泄）
 const log = getForwardingLogger('auto-login');
 installLogForwarding();
 
@@ -13,6 +15,7 @@ function isTopFrame(): boolean {
   return window === window.top;
 }
 
+// 取证上报（口令绝不入日志）
 function report(ev: string, extra: Record<string, unknown> = {}): void {
   try {
     void chrome.runtime
@@ -23,6 +26,7 @@ function report(ev: string, extra: Record<string, unknown> = {}): void {
   }
 }
 
+// 写值并触发原生 setter 与事件
 function setValue(el: HTMLInputElement, value: string, win: Window, force = false): void {
   const realm = win as unknown as {
     HTMLInputElement: typeof HTMLInputElement;
@@ -51,6 +55,7 @@ function fillUsername(force = false): boolean {
   return Boolean(field);
 }
 
+// 往 iframe 内的密码框填口令
 function fillPasswordInIframes(force = false): boolean {
   const iframes = document.querySelectorAll<HTMLIFrameElement>('iframe');
   for (const iframe of Array.from(iframes)) {
@@ -90,17 +95,22 @@ function findSubmit(): HTMLButtonElement | null {
   return buttons.find((b) => /登录|登\s*录|login|submit/i.test(b.textContent || '')) || null;
 }
 
+// 顶层填表并自愈式提交
 function runTopFrameFlow(): void {
   const deadline = Date.now() + 30_000;
   const startedAt = Date.now();
+  // 首击前的最短等待（ms）
   const MIN_SETTLE_MS = 1500;
+  // 平台没收到密码时的重试计数
   let validationRetries = 0;
+  // 已送达服务端的点击次数
   let posts = 0;
   let lastClickAt = 0;
   /** 用户改写了凭据字段（trusted 键入/清空）—— 硬让位 */
   let userTouched = false;
   /** 用户点了按钮 —— 让位但不抢；仍观察服务端反馈 */
   let userClicked = false;
+  /** 防重入：点击回调挂起期间（500ms窗口）不再调度第二次点击 */
   let clickPending = false;
   let absentStreak = 0;
   let errorSeen = 0; // 提交后观察期内的服务端拒绝次数（错误提示出现）
@@ -120,8 +130,10 @@ function runTopFrameFlow(): void {
     report('stand-down', { reason, posts, userClicked, errorSeen });
   };
 
+  // 判断用户是否已接管输入
   const takenOver = (): boolean => userTouched;
 
+  // 判断用户是否改过字段值
   const detectUserEdit = (el: HTMLInputElement | null, expected: string): void => {
     if (el && expected && el.value && el.value !== expected) {
       userTouched = true;
@@ -152,11 +164,13 @@ function runTopFrameFlow(): void {
     { capture: true },
   );
 
+  // 数页面上的错误提示节点
   const countErrors = (): number =>
     document.querySelectorAll(
       '.ant-message-error, .ant-message-notice-error, .ant-alert-error, .ant-form-item-explain-error',
     ).length;
 
+  // 读页面上的错误文案
   const readErrorTexts = (): string[] => {
     const out: string[] = [];
     document
@@ -172,6 +186,7 @@ function runTopFrameFlow(): void {
     return out;
   };
 
+  // 判断错误是否为必填项为空
   const looksLikeMissingInput = (texts: string[]): boolean =>
     texts.some((t) => /请输入密码|密码不能为空|请输入用户名|用户名不能为空|不能为空|is required|required/i.test(t));
 
@@ -190,6 +205,7 @@ function runTopFrameFlow(): void {
     return null;
   };
 
+  // 填充并校验字段是否齐备
   const fillAll = (force = false): boolean => {
     const uOk = fillUsername(force);
     const pOk = fillPasswordInIframes(force);
@@ -279,6 +295,7 @@ function runTopFrameFlow(): void {
     if ((submit as HTMLButtonElement).disabled) {
       return; // 表单校验未过（按钮禁用），等待
     }
+    // 任一字段未就绪就不点击
     const fillOk = fillAll();
     if (lastFillOk !== fillOk) {
       lastFillOk = fillOk;
@@ -341,6 +358,7 @@ function runTopFrameFlow(): void {
   window.addEventListener('load', scheduleAttempt, true); // iframe srcdoc 文档加载完成
 }
 
+// 子 frame 兜底填自身密码框
 function runIframeFlow(): void {
   if (!credentials) {
     return;
@@ -365,6 +383,7 @@ function start(): void {
   }
 }
 
+// 判断本 frame 是否可索取凭证
 function originMatters(): boolean {
   try {
     return window.location.origin === window.top!.location.origin;
@@ -373,10 +392,12 @@ function originMatters(): boolean {
   }
 }
 
+// 向后台索取待登录凭证（重试）
 async function requestCredentials(attempt = 0): Promise<void> {
   if (credentials) {
     return;
   }
+  // 索取凭证的退避毫秒表
   const BACKOFF_MS = [120, 250, 400, 700, 1200, 1800, 2600, 3000];
   try {
     const res = await chrome.runtime.sendMessage({ type: CONTENT_MESSAGE.autoLoginRequest });

@@ -9,6 +9,7 @@ const WIN = window as typeof window & {
 };
 const HOST_ID = 'ql-status-overlay-host';
 
+// 切换成功后等刷新的宽限
 const RELOAD_GRACE_MS = 300;
 
 if (WIN.__QL_STATUS_ACTIVE__) {
@@ -53,6 +54,7 @@ async function ask<T>(req: unknown): Promise<AskResult<T>> {
 async function mount(): Promise<void> {
   WIN.__QL_STATUS_ACTIVE__ = true;
 
+  // 宿主节点与 Shadow 根
   const host = document.createElement('div');
   host.id = HOST_ID;
   const shadow = host.attachShadow({ mode: 'open' });
@@ -115,6 +117,7 @@ async function mount(): Promise<void> {
     window.setTimeout(() => host.remove(), 220);
   }
 
+  // 页面隐藏时关闭状态浮层
   function onVisibilityChange(): void {
     if (document.visibilityState === 'hidden') {
       close();

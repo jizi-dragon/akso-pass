@@ -17,10 +17,13 @@ function check(label, ok, detail = '') {
 const norm = (s) => s.trim().toLowerCase().replace(/^#/, '');
 const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ');
 
+// 品牌色字面量正则
 const BRAND_RE = /#1e6fff|30,\s*111,\s*255/gi;
 
+// 品牌色硬编码冻结基线
 const TS_HARDCODE_BUDGET = 15;
 
+// 允许硬编码色值的白名单
 const ALLOWED = [
   {
     file: 'background/service-worker.ts',

@@ -41,6 +41,7 @@ export function emptyUpdateState(currentVersion: string): UpdateState {
   }
 }
 
+// 把原始值归一成更新状态
 export function applyUpdateDefaults(raw: unknown, currentVersion: string): UpdateState {
   const base = emptyUpdateState(currentVersion)
   if (raw === null || typeof raw !== 'object') return base
@@ -59,6 +60,7 @@ export function applyUpdateDefaults(raw: unknown, currentVersion: string): Updat
   }
 }
 
+// 版本号归一（去 v/元数据）
 export function normalizeVersion(raw: unknown): string {
   const text = typeof raw === 'string' ? raw.trim() : ''
   if (text === '') return ''
@@ -75,6 +77,7 @@ function splitVersion(version: string): { parts: number[]; prerelease: string } 
   return { parts: parts.slice(0, 3), prerelease: rest.join('-') }
 }
 
+// 比较两个版本号
 export function compareVersions(a: string, b: string): number {
   const left = splitVersion(normalizeVersion(a))
   const right = splitVersion(normalizeVersion(b))
@@ -94,11 +97,13 @@ export function isNewerVersion(latest: string | null, current: string): boolean 
   return compareVersions(normalized, current) > 0
 }
 
+// 只取 major.minor
 function minorOf(version: string): string {
   const parts = normalizeVersion(version).split('.')
   return `${parts[0]}.${parts[1]}`
 }
 
+// 更新提醒只看 minor
 export function isNewerMinorVersion(latest: string | null, current: string): boolean {
   if (latest === null || latest === '') return false
   const normalized = normalizeVersion(latest)
@@ -106,6 +111,7 @@ export function isNewerMinorVersion(latest: string | null, current: string): boo
   return compareVersions(minorOf(normalized), minorOf(current)) > 0
 }
 
+// 解析 latest.json 载荷
 export function parseReleasePayload(payload: unknown): ReleaseInfo | null {
   if (payload === null || typeof payload !== 'object') return null
   const record = payload as Record<string, unknown>

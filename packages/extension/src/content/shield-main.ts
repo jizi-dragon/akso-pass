@@ -21,9 +21,12 @@ import { browserTag } from '../shared/browser-env';
   let mode: Mode = 'passthrough';
   let ns = '';
   let settled = false;
+  // 平面补丁安装结果账本
   const patchLedger: string[] = [];
 
+  // 缓存分区平面开关
   const CACHE_PARTITION_ENABLED = true;
+  // 当前页签 id（缓存分区键）
   let tabIdForCache: number | null = null;
 
   /* ---- 原生方法引用（必须在任何补丁之前捕获） ---- */
@@ -36,6 +39,7 @@ import { browserTag } from '../shared/browser-env';
   const cookieDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie')
     ?? Object.getOwnPropertyDescriptor(document, 'cookie');
 
+  // 补丁前捕获的原生 IDB 方法
   const rawIdbFactory = (typeof IDBFactory !== 'undefined'
     ? IDBFactory.prototype
     : undefined) as unknown as {
@@ -45,6 +49,7 @@ import { browserTag } from '../shared/browser-env';
   const rawIdbDatabases = typeof rawIdbFactory?.databases === 'function'
     ? rawIdbFactory.databases
     : undefined;
+  // 补丁前捕获的原生 deleteDatabase
   const rawIdbDelete = (typeof rawIdbFactory?.deleteDatabase === 'function'
     ? rawIdbFactory.deleteDatabase
     : undefined) as ((name: string) => IDBOpenDBRequest) | undefined;
@@ -81,6 +86,7 @@ import { browserTag } from '../shared/browser-env';
     scheduleBagReport();
   }
 
+  // Cookie 袋回流节拍计时器
   let bagReportTimer = 0;
   function scheduleBagReport(): void {
     if (journalFrozen || bagReportTimer) {
@@ -121,6 +127,7 @@ import { browserTag } from '../shared/browser-env';
           .join('; ');
       },
       set(this: Document, text: string): void {
+        // 取 Cookie 串首个 k=v 对
         const firstChunk = String(text).split(';')[0] ?? '';
         const eq = firstChunk.indexOf('=');
         if (eq <= 0) {
@@ -195,6 +202,7 @@ import { browserTag } from '../shared/browser-env';
     }
   }
 
+  // 清扫本账号命名空间的 IDB/缓存
   async function nsWipeShared(): Promise<void> {
     let dbsDropped = 0;
     let cachesDropped = 0;
@@ -238,6 +246,7 @@ import { browserTag } from '../shared/browser-env';
     reportNsWipe({ dbsDropped, cachesDropped });
   }
 
+  // 上报清扫结果到取证环
   function reportNsWipe(detail: { dbsDropped: number; cachesDropped: number; error?: string }): void {
     try {
       window.postMessage({ src: SRC_PAGE_TO_BRIDGE, payload: { op: 'nsWipeSharedDone', ...detail } }, '*');
@@ -253,6 +262,7 @@ import { browserTag } from '../shared/browser-env';
     );
   }
 
+  // 二级后缀集合（缓存分区用）
   const PUBLIC_SUFFIX_2 = new Set([
     'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'com.cn', 'net.cn', 'org.cn', 'gov.cn', 'edu.cn',
     'com.au', 'net.au', 'org.au', 'com.br', 'com.kr', 'co.kr', 'com.tw', 'com.hk', 'com.sg',
@@ -260,6 +270,7 @@ import { browserTag } from '../shared/browser-env';
     'com.sa', 'com.eg', 'co.il', 'com.ua', 'com.pl', 'com.ru', 'co.jp', 'ne.jp', 'or.jp',
   ]);
 
+  // 取页面 host 的注册域
   function siteFamilyOf(hostname: string): string {
     const parts = hostname.split('.');
     if (parts.length < 3) {
@@ -474,8 +485,10 @@ import { browserTag } from '../shared/browser-env';
     patchNetworkSniffers();
   }
 
+  // SW/缓存封控开关
   const SW_SHIELD_ENABLED = true;
 
+  // 封控站点自有 SW 与 Cache
   function installSwAndCacheShield(): void {
     try {
       const swProto = window.ServiceWorkerContainer?.prototype as
@@ -551,6 +564,7 @@ import { browserTag } from '../shared/browser-env';
     }
   }
 
+  // 广播平面：命名空间隔离
   function installBroadcastShield(): void {
     try {
       const BCtor = window.BroadcastChannel as unknown as
@@ -574,6 +588,7 @@ import { browserTag } from '../shared/browser-env';
     }
   }
 
+  // IDB 隔离平面开关
   const IDB_SHIELD_ENABLED = true;
 
   function installIdbShield(): void {
@@ -621,6 +636,7 @@ import { browserTag } from '../shared/browser-env';
     }
   }
 
+  // 把 Cookie 袋重置为账号快照
   function resetBagTo(view: Record<string, string>): void {
     const token = loadBag()[TOKEN_KEY] ?? null;
     bag = { ...view };
@@ -647,6 +663,7 @@ import { browserTag } from '../shared/browser-env';
     reportPatchLedger();
   }
 
+  // 上报补丁账本到后台
   function reportPatchLedger(): void {
     try {
       const failed = patchLedger.filter((x) => x.startsWith('-'));
@@ -670,6 +687,7 @@ import { browserTag } from '../shared/browser-env';
     }
   }
 
+  // 把刷新交给后台处置
   function requestReload(reason: string): void {
     try {
       window.postMessage(
@@ -682,6 +700,7 @@ import { browserTag } from '../shared/browser-env';
     }
   }
 
+  // 种子直灌命名空间与 Cookie 袋
   function applySeed(seed?: Record<string, string>): void {
     if (!seed) {
       return;
@@ -734,6 +753,7 @@ import { browserTag } from '../shared/browser-env';
     return /^\d+$/.test(tail) ? tail : null;
   }
 
+  // 当前 frame 是否绑定站点
   function locationMatchesHost(host: string): boolean {
     if (!host || bareHostOf(location.hostname) !== bareHostOf(host)) {
       return false;

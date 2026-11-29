@@ -13,6 +13,7 @@ const watch = process.argv.includes('--watch');
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 
+// 从 grid-style.ts 生成网格 CSS
 async function generateGridCss() {
   const srcFile = path.join(extDir, 'src', 'ui', 'wheel', 'grid-style.ts');
   const outFile = path.join(extDir, 'src', 'ui', 'wheel', 'acct-grid.css');
@@ -26,6 +27,7 @@ async function generateGridCss() {
     logLevel: 'silent',
   });
   const js = out.outputFiles[0].text;
+  // 以 data URL 求值取常量
   const modUrl = `data:text/javascript;base64,${Buffer.from(js, 'utf8').toString('base64')}`;
   const mod = await import(modUrl);
   if (typeof mod.ACCT_GRID_CSS !== 'string' || !mod.ACCT_GRID_CSS.includes('.ag-grid')) {
@@ -35,6 +37,7 @@ async function generateGridCss() {
   return outFile;
 }
 
+// 复制 UI 静态文件
 function copyUiStatics(from, to) {
   mkdirSync(to, { recursive: true });
   for (const entry of readdirSync(from)) {
@@ -48,6 +51,7 @@ function copyUiStatics(from, to) {
   }
 }
 
+// 复制 content 的 CSS
 function copyContentStatics() {
   const from = path.join(extDir, 'src', 'content');
   const to = path.join(dist, 'content');
@@ -105,6 +109,7 @@ const extensionOptions = {
   },
 };
 
+// 构建时生成的网格 CSS
 const generatedCss = await generateGridCss();
 copyExtensionStatics();
 if (watch) {

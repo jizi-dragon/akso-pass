@@ -15,6 +15,7 @@ function check(label, ok, detail = '') {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${label}${detail ? '  ' + detail : ''}`);
 }
 
+// 读源码并剥注释
 function code(rel) {
   const p = join(SRC, rel);
   if (!existsSync(p)) return null;
@@ -43,6 +44,7 @@ check(
 const popup = code('ui/popup/popup.ts');
 check('popup.ts 存在且非空', Boolean(popup && popup.length > 1000));
 if (popup) {
+  // 开录按钮处理器
   const mHandler = /shotBtn\??\.addEventListener\(\s*'click'/.exec(popup);
   const idxHandler = mHandler ? mHandler.index : -1;
   check('能在 popup.ts 里定位开录按钮的 click 处理器', idxHandler >= 0, `@${idxHandler}`);
@@ -75,6 +77,7 @@ console.log('\n=== ② 录制范围是整个浏览器 ===');
 const capture = code('background/core/shot-capture.ts');
 check('shot-capture.ts 存在且非空', Boolean(capture && capture.length > 4000));
 if (capture) {
+  // 窗口过滤比较
   const windowFilters = [...capture.matchAll(/(?:running|state|active)\.windowId\s*!==|tab\.windowId\s*!==/g)];
   check(
     '没有按 windowId 过滤页签（多窗口录制的前提）',
@@ -82,9 +85,11 @@ if (capture) {
     windowFilters.length > 0 ? `${windowFilters.length} 处窗口比较` : '零处',
   );
   check('开录时会把录制器铺到整个浏览器（attachAllTabs）', /attachAllTabs\s*\(/.test(capture));
+  // attach 函数定义位置
   const iDef = capture.indexOf('async function attachAllTabs');
   const iCall = capture.indexOf('await attachAllTabs(');
   check('attachAllTabs 既有定义也被 startShot 调用', iDef > 0 && iCall > 0, `def@${iDef} call@${iCall}`);
+  // 停止时的页签查询
   const removals = [...capture.matchAll(/chrome\.tabs\.query\(\{([^}]*)\}\)/g)].map((m) => m[1].trim());
   check(
     'onRemoved 收尾用的是全浏览器 tabs.query({})',

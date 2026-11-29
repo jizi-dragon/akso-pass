@@ -38,6 +38,7 @@ const DEF = '默认盒子';
 
 console.log('=== ① 云端有答复时：本地记住的多余盒名必须被剪掉 ===');
 {
+  // 校验盒子同步结果
   const out = reconcileBoxes({
     remembered: ['通桥', '本地幽灵盒子A', '本地幽灵盒子B'],
     fromAccounts: ['通桥'],

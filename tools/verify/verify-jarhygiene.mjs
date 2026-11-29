@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIST = path.join(ROOT, 'dist');
 
+// 读 dist 的 manifest
 const mfPath = path.join(DIST, 'manifest.json');
 const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
 mf.host_permissions = ['*://example.com/*'];
@@ -48,12 +49,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 await page.evaluate(() => chrome.cookies.set({ url: 'https://example.com/', name: 'R_raw_session', value: 'v0-baseline' }));
 
+// 建号并快速登录
 const acc = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: 'example.com', tabName: 'A1', username: 'a1', password: 'p', open: false }))).result.data;
 await page.evaluate((id) => chrome.runtime.sendMessage({ kind: 'par.open', id }), acc.id);
 await sleep(1500); // 页签导航 + 绑定 + 桥就绪
 
 await page.evaluate(() => chrome.cookies.set({ url: 'https://example.com/', name: 'S_login_session', value: 'v1-accountA' }));
 
+// 触发登录完成
 const aTab = page.context().pages().find((p) => p.url().startsWith('https://example.com'));
 if (!aTab) throw new Error('找不到 example.com 页签');
 await aTab.evaluate(() => localStorage.setItem('__auth_token__', 'eyJhbGciOiJIUzI1NiJ9.eyJ1aWQiOjF9.c2ln'));
@@ -76,6 +79,7 @@ await sleep(1200);
 const afterB = (await jar()).map((c) => c.name).sort();
 console.log(`J4 用户原始登录的新会话不受影响: ${afterB.includes('B_raw_newlogin') ? '✔' : '✖'}`);
 
+// 取诊断输出
 const diag = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'ql.diag' }))).result.data.parallel;
 const hasToken = diag.tokenAccounts?.includes(acc.id);
 console.log(`J5 账号 token/快照正常捕获: ${hasToken ? '✔' : '✖'}`);

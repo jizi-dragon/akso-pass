@@ -11,9 +11,11 @@ export interface TranslationStats {
 
 const EMPTY_STATS: TranslationStats = { total: 0, months: {}, days: {} };
 
+// 统计保留窗口（天）
 export const STATS_KEEP_DAYS = 90;
 export const STATS_KEEP_MONTHS = 12;
 
+// 本地日期键
 export function dateKeys(now: Date = new Date()): { day: string; month: string } {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -34,6 +36,7 @@ export async function readStats(
   };
 }
 
+/** +1并落盘，返回更新后的快照（供UI立即刷新，避免再读一次） */
 export async function incrementStats(
   area: chrome.storage.StorageArea = chrome.storage.local,
   now: Date = new Date(),
@@ -45,6 +48,7 @@ export async function incrementStats(
   stats.months[month] = (stats.months[month] ?? 0) + 1;
   stats.days[day] = (stats.days[day] ?? 0) + 1;
 
+  // 按字典序取日期键
   const days = Object.keys(stats.days).sort();
   if (days.length > STATS_KEEP_DAYS) {
     for (const k of days.slice(0, days.length - STATS_KEEP_DAYS)) {

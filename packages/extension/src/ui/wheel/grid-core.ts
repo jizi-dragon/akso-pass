@@ -5,6 +5,7 @@ import { DEFAULT_BOX, truncate } from './wheel-core';
 import { GRID_SLOTS, buildItemGrid, h } from './item-grid';
 import type { GridItem } from './item-grid';
 
+// 账号选择网格
 export interface GridOpts {
   /** 每个盒子一页（**不裁剪**；超过 20 个则网格滚动） */
   pages: { label: string; accounts: WheelAccount[] }[];
@@ -14,6 +15,7 @@ export interface GridOpts {
   emptyAction?: { label: string; run: () => void };
 }
 
+// 运行态短语
 function statusText(a: WheelAccount): { text: string; cls: 'on' | 'wait' | 'idle' | 'off' } {
   if (a.enforcementOff) {
     return { text: '需要重新打开', cls: 'off' };
@@ -51,6 +53,7 @@ export function buildAccountGrid(root: HTMLElement, opts: GridOpts): void {
   const pagePos = pageCount > 0 ? ((opts.pageIndex % pageCount) + pageCount) % pageCount : 0;
 
   const onlineCount = accounts.filter((a) => (a.tabIds?.length ?? 0) > 0).length;
+  // 网格容量（下限 20 格）
   const capacity = Math.max(GRID_SLOTS, accounts.length);
   const meta = accounts.length
     ? `${accounts.length}/${capacity} 个 · 在线 ${onlineCount}${pageCount > 1 ? ` · 盒 ${pagePos + 1}/${pageCount}` : ''}`

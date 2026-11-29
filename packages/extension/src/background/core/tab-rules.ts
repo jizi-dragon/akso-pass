@@ -23,8 +23,10 @@ interface RuleMeta {
 
 const installed = new Map<number, RuleMeta>();
 
+// 本模块 logger
 const log = getLogger('tab-rules');
 
+// 诊断埋点（共用 ql:diag 环）
 async function diag(msg: string): Promise<void> {
   appendRing('ql:diag', 60, redact(`${stampLocal()} ${msg}`));
 }
@@ -48,13 +50,16 @@ const ALL_MATCH_TYPES: chrome.declarativeNetRequest.ResourceType[] = [
   'other',
 ] as chrome.declarativeNetRequest.ResourceType[];
 
+// COOKIE 回放·导航条资源类型
 const COOKIE_NAV_TYPES: chrome.declarativeNetRequest.ResourceType[] = [
   'main_frame',
   'other',
 ] as chrome.declarativeNetRequest.ResourceType[];
 
+// COOKIE 回放·子资源条类型
 const COOKIE_SUB_TYPES = ALL_MATCH_TYPES.filter((t) => !COOKIE_NAV_TYPES.includes(t));
 
+// Authorization 规则的资源类型
 const AUTH_MATCH_TYPES: chrome.declarativeNetRequest.ResourceType[] = [
   'main_frame',
   'sub_frame',
@@ -67,6 +72,7 @@ function asRule(raw: unknown): chrome.declarativeNetRequest.Rule {
   return raw as unknown as chrome.declarativeNetRequest.Rule;
 }
 
+// 常见二级后缀集合
 const MULTI_LABEL_SUFFIXES = new Set([
   'co.uk', 'org.uk', 'me.uk', 'ltd.uk', 'plc.uk', 'ac.uk', 'gov.uk', 'nhs.uk', 'police.uk', 'sch.uk',
   'com.cn', 'net.cn', 'org.cn', 'gov.cn', 'edu.cn', 'ac.cn',
@@ -96,6 +102,7 @@ const MULTI_LABEL_SUFFIXES = new Set([
   'com.ru', 'net.ru', 'org.ru', 'msk.ru', 'spb.ru',
 ]);
 
+// 托管平台后缀（公共租户域）
 const HOSTING_SUFFIXES = [
   'github.io', 'gitlab.io', 'gitee.io', 'herokuapp.com', 'appspot.com', 'cloudfront.net',
   'azurewebsites.net', 'netlify.app', 'vercel.app', 'pages.dev', 'workers.dev', 'web.app',
@@ -103,6 +110,7 @@ const HOSTING_SUFFIXES = [
   'glitch.me', 'repl.co', 'surge.sh', 'now.sh',
 ];
 
+// 取 DNR 语义下的父域
 export function parentDomainOf(host: string): string {
   const parts = host.split('.');
   if (parts.length > 2 && parts.every((p) => /^\d+$/.test(p))) {
@@ -122,6 +130,7 @@ export function parentDomainOf(host: string): string {
   return parts.slice(-2).join('.');
 }
 
+// 剥掉 host 的端口
 export function hostNoPortOf(host: string): string {
   const idx = host.indexOf(':');
   return idx >= 0 ? host.slice(0, idx) : host;
@@ -158,6 +167,7 @@ function buildAuthRule(
   });
 }
 
+// 构造 COOKIE 规则
 function buildCookieRule(
   ruleId: number,
   host: string,
@@ -190,6 +200,7 @@ function buildCookieRule(
   });
 }
 
+// 记账里仍有效的规则 id
 function trackedRuleIds(): Set<number> {
   const ids = new Set<number>();
   for (const m of installed.values()) {
@@ -200,6 +211,7 @@ function trackedRuleIds(): Set<number> {
   return ids;
 }
 
+// 读浏览器现存的 session 规则
 async function readSessionRules(): Promise<chrome.declarativeNetRequest.Rule[] | null> {
   let existing: chrome.declarativeNetRequest.Rule[];
   try {
@@ -212,6 +224,7 @@ async function readSessionRules(): Promise<chrome.declarativeNetRequest.Rule[] |
   return existing;
 }
 
+// 摘掉本页签的陈旧规则
 async function dropStaleRules(tabId: number): Promise<number> {
   const existing = await readSessionRules();
   if (!existing) {
@@ -237,6 +250,7 @@ async function dropStaleRules(tabId: number): Promise<number> {
   }
 }
 
+// 把规则 id 计数器推到现有之后
 async function bumpCountersPastExisting(): Promise<boolean> {
   const existing = await readSessionRules();
   if (!existing) {
@@ -250,6 +264,7 @@ async function bumpCountersPastExisting(): Promise<boolean> {
   return true;
 }
 
+// 装单条规则并返回实际 id
 async function addOne(
   build: (id: number) => chrome.declarativeNetRequest.Rule,
   kind: 'auth' | 'cookie',
@@ -309,6 +324,7 @@ export const tabRules = {
     }
 
     if (meta.cookieId === undefined) {
+      // 取 addOne 分配的规则 id
       const installedId = await addOne((ruleId) => buildCookieRule(ruleId, host, tabId, null, 'strip'), 'cookie', tabId);
       if (installedId !== null) {
         meta.cookieId = installedId;
@@ -388,6 +404,7 @@ export const tabRules = {
     //
     //     平台照样能打开，只是**以错误的身份**在跑。
     const authApplied = meta.authId !== undefined;
+    // 判断回放规则是否装齐
     const cookieApplied = meta.cookieId !== undefined
       && (wanted === null || (meta.cookieNavId !== undefined && meta.cookieSubId !== undefined));
     log.debug('applyBinding tab=%d token=%s cookie=%s → cookieId=%s navId=%s subId=%s authId=%s',
@@ -466,6 +483,7 @@ export const tabRules = {
     }
     const kept = swept ? existing.filter((r) => r.id < AUTH_BASE) : existing;
 
+    // 清理不在记账里的孤儿规则
     const desiredTabs = new Set(persisted.keys());
     const removals: number[] = [];
     for (const rule of kept) {

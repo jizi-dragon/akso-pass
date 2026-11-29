@@ -25,6 +25,7 @@ export interface LogRecord {
   msg: string;
 }
 
+// 日志命名空间前缀
 export const NS_PREFIX = 'ql';
 
 declare global {
@@ -32,6 +33,7 @@ declare global {
   var __qlLogLevel: LogLevel | undefined;
 }
 
+// 设置日志级别
 export function setLogLevel(level: LogLevel): void {
   globalThis.__qlLogLevel = level;
 }
@@ -40,14 +42,17 @@ export function getLogLevel(): LogLevel {
   return globalThis.__qlLogLevel ?? 'info';
 }
 
+// 读当前日志级别
 function levelNow(): LogLevel {
   return globalThis.__qlLogLevel ?? 'info';
 }
 
+// 判断该级别是否输出
 export function shouldLog(level: LogLevel): boolean {
   return LEVEL_ORDER[level] >= LEVEL_ORDER[levelNow()];
 }
 
+// 现场证据环容量
 const RING_SIZE = 200;
 const ring: LogRecord[] = [];
 let ringCursor = 0;
@@ -61,6 +66,7 @@ export function clearBuffer(): void {
   ringCursor = 0;
 }
 
+// 把任意值转成可读字符串
 function stringify(value: unknown): string {
   if (typeof value === 'string') return value;
   if (value instanceof Error) return `${value.name}: ${value.message}`;
@@ -87,6 +93,7 @@ function stringify(value: unknown): string {
   }
 }
 
+// 做 console 风格占位符替换
 function interpolate(fmt: string, rest: unknown[]): string {
   let i = 0;
   const substituted = fmt.replace(/%[sdifjoOc%]/g, (token) => {
@@ -98,6 +105,7 @@ function interpolate(fmt: string, rest: unknown[]): string {
   return [substituted, ...extra].join(' ');
 }
 
+// 把日志参数拼成打码文本
 export function formatArgs(args: unknown[]): string {
   if (args.length === 0) return '';
   const [first, ...rest] = args;
@@ -105,6 +113,7 @@ export function formatArgs(args: unknown[]): string {
   return redact(text);
 }
 
+// 可选外部日志 sink
 let sink: ((r: LogRecord) => void) | null = null;
 
 export function setSink(fn: ((r: LogRecord) => void) | null): void {
@@ -147,6 +156,7 @@ export interface Logger {
   error(...args: unknown[]): void;
 }
 
+// 把落盘历史放回内存环
 export function restoreToRing(records: readonly LogRecord[]): number {
   const usable = records.filter(
     (r) => r && typeof r.msg === 'string' && typeof r.t === 'number',
@@ -165,6 +175,7 @@ export function restoreToRing(records: readonly LogRecord[]): number {
   return keep.length;
 }
 
+// 取一个 logger
 export function getLogger(name: string): Logger {
   const ns = `${NS_PREFIX}:${name}`;
   return {
@@ -186,13 +197,17 @@ export function getLogger(name: string): Logger {
 //
 //   （日志是最底层的工具，不该知道业务消息契约）。注入一个
 
+// 日志转发目标
 let forwarder: ((rec: LogRecord) => void) | null = null;
 
+// 装上跨环境转发器
 export function setForwarder(fn: ((rec: LogRecord) => void) | null): void {
   forwarder = fn;
 }
 
+// 取会转发到 SW 的 logger
 export function getForwardingLogger(name: string): Logger {
+  // 按级别包装日志函数
   const wrap = (level: LogLevel) => (...a: unknown[]) => {
     const ns = `${NS_PREFIX}:${name}`;
     // 先按本环境规则产出（打码 + 级别过滤都在 log() 里）

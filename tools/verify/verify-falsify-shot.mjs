@@ -10,6 +10,7 @@ const SRC = join(ROOT, 'packages', 'extension', 'src');
 const EXT = join(ROOT, 'packages', 'extension');
 const CHECK = join(HERE, 'verify-shot.mjs');
 
+// 反证用例表
 const CASES = [
   {
     file: join(EXT, 'manifest.json'),

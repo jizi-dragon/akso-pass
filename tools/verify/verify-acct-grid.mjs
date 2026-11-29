@@ -40,6 +40,7 @@ for (const [name, re] of [
   ['radialText(', /\bradialText\s*\(/],
   ['sectorPath(', /\bsectorPath\s*\(/],
 ]) {
+  // 查几何原语是否残留
   const hits = readdirSync(path.join(SRC, 'ui/wheel'))
     .filter((f) => f.endsWith('.ts'))
     .filter((f) => re.test(stripComments(readFileSync(path.join(SRC, 'ui/wheel', f), 'utf8'))));
@@ -81,6 +82,7 @@ const styleSrc = readFileSync(path.join(SRC, 'ui/wheel/grid-style.ts'), 'utf8');
 const generated = readFileSync(path.join(SRC, 'ui/wheel/acct-grid.css'), 'utf8');
 const inDist = readFileSync(path.join(DIST, 'ui/wheel/acct-grid.css'), 'utf8');
 
+// 取出 ACCT_GRID_CSS 模板串
 const m = /export const ACCT_GRID_CSS = `([\s\S]*?)`;\n/.exec(styleSrc);
 if (!m) {
   fail('grid-style.ts 里找不到 ACCT_GRID_CSS 模板串');
@@ -118,6 +120,7 @@ console.log('\n=== ③ 滚轮意图：空页与边界都必须能切页（纯函
   });
   const mod = await import(pathToFileURL(outfile).href);
 
+  // 造一个假 grid 对象
   const fake = (scrollHeight, clientHeight, scrollTop) => ({ scrollHeight, clientHeight, scrollTop });
 
   const cases = [
@@ -147,6 +150,7 @@ console.log('\n=== ③ 滚轮意图：空页与边界都必须能切页（纯函
   }
 }
 
+// 找 Chromium 可执行文件
 function findChromium() {
   const base = path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
   if (!existsSync(base)) return null;
@@ -256,6 +260,7 @@ if (!exe) {
   if (/^\d+\/20 个 · 在线 \d+/.test(result.meta)) ok(`标题栏容量口径正确（${result.meta}）`);
   else fail(`标题栏容量口径不对：「${result.meta}」`);
 
+  // 真机验空页滚轮换页
   const wheeled = await page.evaluate(async ({ bundleSrc }) => {
     const url = URL.createObjectURL(new Blob([bundleSrc], { type: 'text/javascript' }));
     const mod = await import(url);

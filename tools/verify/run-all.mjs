@@ -18,6 +18,7 @@ const only = onlyIdx >= 0 ? args[onlyIdx + 1] : null;
 const timeoutIdx = args.indexOf('--timeout-ms');
 const TIMEOUT_MS = timeoutIdx >= 0 ? Number(args[timeoutIdx + 1]) : 180_000;
 
+// 真起浏览器的脚本名单
 const BROWSER_SCRIPTS = new Set([
   'verify-acct-grid.mjs',
   'verify-adopt.mjs',
@@ -46,10 +47,12 @@ const BROWSER_SCRIPTS = new Set([
   'verify-update-ui.mjs',
 ]);
 
+// 发现全部验证脚本
 const all = fs.readdirSync(HERE)
   .filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'))
   .sort();
 
+// 双向核对脚本名单
 function assertRoster() {
   const actually = new Set();
   for (const f of all) {

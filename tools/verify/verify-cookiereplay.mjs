@@ -34,6 +34,7 @@ function extensionIdFromKey(keyB64) {
   return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 }
 
+// 测试副本目录
 const TESTDIST = path.join(TMP, 'verify-cookiereplay-dist');
 fs.rmSync(TESTDIST, { recursive: true, force: true });
 fs.cpSync(DIST, TESTDIST, { recursive: true });
@@ -168,6 +169,7 @@ try {
 
   const cookiesOf = (probe, phase) => hits.filter((h) => h.probe === probe && h.phase === phase).map((h) => h.cookie);
 
+  // 基线真实 jar cookie
   const baseTop = cookiesOf('top', 'baseline');
   const baseFrame = cookiesOf('frame', 'baseline');
   check('A0 基线：顶层子资源带真实 jar 的 real=1', baseTop.some((c) => /(?:^|;\s*)real=1(?:;|$)/.test(c)), JSON.stringify(baseTop));

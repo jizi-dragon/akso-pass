@@ -97,6 +97,7 @@ export const ACCT_GRID_CSS = `/* ⚠️ 自动生成，勿手改；源 grid-styl
 .ag-tip { margin-left: auto; font-size: var(--fs-11, 11px); color: #8494b4; letter-spacing: 0.02em; }
 `;
 
+// 页内浮层外壳样式
 export const OVERLAY_CHROME_CSS = `
     :host { all: initial; }
     * {

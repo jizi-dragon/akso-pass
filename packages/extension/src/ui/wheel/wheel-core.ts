@@ -12,6 +12,7 @@ export function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
+// 按盒子分页
 export function groupPagesByBox(
   accounts: WheelAccount[],
   defaultBoxName: string = DEFAULT_BOX,
@@ -29,7 +30,9 @@ export function groupPagesByBox(
   return pages;
 }
 
+// 取当前站点优先的盒子
 export async function fetchPreferredBox(host = ''): Promise<string> {
+  // 优先盒子的 1.5s 上限
   const timeout = new Promise<string>((resolve) => {
     setTimeout(() => resolve(''), 1500);
   });
@@ -50,6 +53,7 @@ export async function fetchPreferredBox(host = ''): Promise<string> {
   }
 }
 
+// 把优先盒子落到页序号
 export function applyPreferredPage(
   pages: { label: string; accounts: WheelAccount[] }[],
   preferred: string,

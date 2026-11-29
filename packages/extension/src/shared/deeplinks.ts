@@ -2,34 +2,42 @@
 
 import type { DebugLifecycleRef, DebugMenuRef, DebugObjectRef, DebugTarget } from './messages';
 
+// 对象配置页地址
 export function objectConfigUrl(origin: string, objectId: string): string {
   return `${origin}/admin/config/basic-objects/edit/base?id=${encodeURIComponent(objectId)}&__edit=2`;
 }
 
+// 生命周期详情页地址
 export function lifecycleConfigUrl(origin: string, lifecycleId: string): string {
   return `${origin}/admin/config/lifecycle/${encodeURIComponent(lifecycleId)}?__edit=2`;
 }
 
+// 列表布局列表页地址
 export function objectListLayoutUrl(origin: string, objectId: string): string {
   return `${origin}/admin/config/basic-objects/edit/list-layout?id=${encodeURIComponent(objectId)}`;
 }
 
+// 表单布局列表页地址
 export function objectFormLayoutUrl(origin: string, objectId: string): string {
   return `${origin}/admin/config/form-layout/list?bid=${encodeURIComponent(objectId)}`;
 }
 
+// 对象关系配置页地址
 export function objectRelationUrl(origin: string, objectId: string): string {
   return `${origin}/admin/config/basic-objects/edit/relation?id=${encodeURIComponent(objectId)}`;
 }
 
+// 工作流列表页地址
 export function workflowListUrl(origin: string): string {
   return `${origin}/admin/config/workflow`;
 }
 
+// 工作流编辑器地址
 export function workflowEditUrl(origin: string, configId: string): string {
   return `${origin}/admin/config/workflow/edit?__edit=2&id=${encodeURIComponent(configId)}`;
 }
 
+// 组装调试候选矩阵
 export function buildDebugTargets(
   origin: string,
   object: DebugObjectRef,

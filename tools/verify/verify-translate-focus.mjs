@@ -70,6 +70,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
 
+// 被测构建目录
 const SRC = process.env.PROBE_DIST ? path.resolve(ROOT, process.env.PROBE_DIST) : DIST;
 const PATCHED = path.join(TMP, 'verify-focus-dist');
 fs.rmSync(PATCHED, { recursive: true, force: true });

@@ -13,6 +13,7 @@ function short(text: string, max = 40): string {
   return t.length > max ? `${t.slice(0, max)}…` : t;
 }
 
+// 判断输入框是否含密码/令牌
 function looksSecret(el: Element): boolean {
   const hint = `${el.getAttribute('type') ?? ''} ${el.getAttribute('name') ?? ''} ${el.id} ${el.getAttribute('autocomplete') ?? ''}`;
   return /password|passwd|pwd|secret|token|otp/i.test(hint);
@@ -117,6 +118,7 @@ function init(): void {
     const el = e.target instanceof Element ? e.target : null;
     if (!el || el === document.documentElement || el === document.body) return;
     const rect = el.getBoundingClientRect();
+    // 大容器改用点击点周围小圈
     const big = rect.width > window.innerWidth * 0.7 && rect.height > window.innerHeight * 0.7;
     const box = big
       ? { x: e.clientX - 14, y: e.clientY - 14, w: 28, h: 28 }

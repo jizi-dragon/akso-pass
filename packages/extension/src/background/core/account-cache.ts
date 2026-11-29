@@ -4,8 +4,10 @@ import { db } from '../../storage/db';
 import { getLogger } from '../../shared/log';
 import type { ParallelAccount } from '../../shared/types';
 
+// 本模块 logger
 const log = getLogger('account-cache');
 
+// 缓存的一行账号（不含凭据）
 export type CachedAccount = Omit<ParallelAccount, 'credentials'>;
 
 export interface CacheMeta {
@@ -25,6 +27,7 @@ export interface CacheSnapshot {
 
 const META_KEY = 'ql:cacheMeta';
 
+// 读缓存，异常视为无缓存
 export async function loadSnapshot(): Promise<CacheSnapshot | null> {
   try {
     const stored = await chrome.storage.local.get(META_KEY);
@@ -56,10 +59,12 @@ export async function loadSnapshot(): Promise<CacheSnapshot | null> {
   }
 }
 
+// 写缓存（先账号后元数据）
 export async function saveSnapshot(
   accounts: ParallelAccount[],
   meta: { revision: number; email?: string },
 ): Promise<void> {
+  // 把账号行收窄到无凭据形状
   const rows: CachedAccount[] = accounts;
   await db.accounts.replaceAll(rows);
   await chrome.storage.local.set({
@@ -77,6 +82,7 @@ export async function clearSnapshot(): Promise<void> {
   await chrome.storage.local.remove(META_KEY);
 }
 
+// 缓存是否属于当前登录账号
 export function cacheBelongsTo(meta: CacheMeta, email: string | undefined): boolean {
   if (!email) {
     // 拿不到当前邮箱（未登录/离线）⇒ 无法判断归属。

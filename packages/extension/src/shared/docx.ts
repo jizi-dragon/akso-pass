@@ -24,12 +24,15 @@ export interface DocxMeta {
 }
 
 const EMU_PER_PX = 9525;
+// 图片最大宽度（EMU）
 const MAX_IMAGE_W_EMU = 5_670_000;
+// 图片最大高度（EMU）
 const MAX_IMAGE_H_EMU = 6_850_000;
 /** A4（twips）与页边距 */
 const PAGE_W = 11906;
 const PAGE_H = 16838;
 const MARGIN = 1134;
+// A4 内容宽度（twips）
 const CONTENT_W = PAGE_W - MARGIN * 2;
 
 const BRAND = '1E6FFF';
@@ -185,6 +188,7 @@ function pageLabel(meta: ShotStepMeta): string {
   }
 }
 
+// 去掉 query/hash 的页面键
 function pageKey(url: string): string {
   try {
     const u = new URL(url);
@@ -294,6 +298,7 @@ export function buildDocx(opts: { title: string; subtitle?: string; meta?: DocxM
       const { meta: m, image } = step;
       const number = index + 1;
 
+      // 页面键（判是否换页）
       const key = pageKey(m.url);
       if (key !== lastPage) {
         lastPage = key;

@@ -9,6 +9,7 @@ export class OfflineError extends Error {
   }
 }
 
+// 判断是否离线错误（看标记字段）
 export function isOfflineError(e: unknown): e is OfflineError {
   return Boolean(
     e && typeof e === 'object' && (e as { isOfflineError?: boolean }).isOfflineError === true,

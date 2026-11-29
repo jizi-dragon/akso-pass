@@ -15,6 +15,7 @@ const fail = (m) => {
   bad++;
 };
 
+// 复制只读判据副本
 function buildCopy() {
   fs.rmSync(COPY, { recursive: true, force: true });
   for (const rel of ['packages/extension/src', 'tools/verify']) {
@@ -22,8 +23,10 @@ function buildCopy() {
   }
 }
 
+// 注入修复前写法
 function poke(rel, from, to) {
   const p = path.join(COPY, rel);
+  // 读文件（CRLF 安全）
   const src = fs.readFileSync(p, 'utf8');
   const crlf = src.includes('\r\n');
   const norm = (s) => s.replace(/\r\n/g, '\n');

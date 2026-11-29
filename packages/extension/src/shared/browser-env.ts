@@ -1,12 +1,15 @@
 // 浏览器家族识别
 
+// 浏览器家族类型
 export type BrowserFamily = 'edge' | 'chrome' | 'chromium' | 'other';
 
+// Edge UA 令牌正则
 const EDGE_TOKEN = /Edg(?:A|iOS)?\/([\d.]+)/;
 /** Chrome / Chromium 的 UA 令牌。 */
 const CHROME_TOKEN = /Chrome\/([\d.]+)/;
 const CHROMIUM_TOKEN = /Chromium\/([\d.]+)/;
 
+// 识别浏览器家族
 export function browserFamily(ua: string = navigator.userAgent): BrowserFamily {
   if (EDGE_TOKEN.test(ua)) {
     return 'edge';
@@ -20,6 +23,7 @@ export function browserFamily(ua: string = navigator.userAgent): BrowserFamily {
   return 'other';
 }
 
+// 取浏览器版本号
 export function browserVersion(ua: string = navigator.userAgent): string {
   const family = browserFamily(ua);
   const token =
@@ -42,15 +46,18 @@ export function browserLabel(ua: string = navigator.userAgent): string {
   return '浏览器';
 }
 
+// 诊断用紧凑浏览器标签
 export function browserTag(ua: string = navigator.userAgent): string {
   const version = browserVersion(ua);
   return version ? `${browserFamily(ua)}/${version}` : browserFamily(ua);
 }
 
+// 扩展管理页文案（按家族）
 export function extensionsPageText(ua: string = navigator.userAgent): string {
   return browserFamily(ua) === 'edge' ? 'edge://extensions' : 'chrome://extensions';
 }
 
+// 改快捷键页地址
 export function shortcutsPageUrl(ua: string = navigator.userAgent): string {
   return browserFamily(ua) === 'edge'
     ? 'edge://extensions/shortcuts'

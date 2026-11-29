@@ -34,6 +34,7 @@ check('打到 cjs 且编译无警告', typeof code === 'string' && code.length >
 check('导出 appendRing', typeof appendRing === 'function');
 check('导出 ringIdle（判据要能"写完再读"）', typeof ringIdle === 'function');
 
+// 带延迟的 storage 桩
 const makeStore = ({ delay = 2, throwOn = null } = {}) => {
   const data = new Map();
   return {
@@ -57,6 +58,7 @@ const makeStore = ({ delay = 2, throwOn = null } = {}) => {
   };
 };
 
+// 换一幕全局 chrome 桩
 const useStub = (stub) => {
   globalThis.chrome = stub.chrome;
   return stub;
@@ -65,6 +67,7 @@ const useStub = (stub) => {
 console.log('\n=== 3. 对照组：裸读改写（改造前的写法）必须复现覆盖 ===');
 {
   const stub = useStub(makeStore());
+  // 未串行化的 diag 写法
   const naiveAppend = async (key, item) => {
     const cur = (await globalThis.chrome.storage.local.get(key))[key];
     await globalThis.chrome.storage.local.set({ [key]: [...(cur ?? []), item] });
@@ -167,6 +170,7 @@ console.log('\n=== 10. 静态：diag/forensics 必须走合并写 ===');
     /function forensics\([\s\S]{0,300}?appendRing\(LOCAL_KEYS\.forensics/.test(ps));
   check('tab-rules.ts 的 diag 走 appendRing', /function diag\([\s\S]{0,300}?appendRing\('ql:diag'/.test(tr));
 
+  // 查直接写这两个键
   const directSet = (s) => /storage\.local\.set\(\{[^}]*ql:(diag|forensics)/.test(s.replace(/\s+/g, ''));
   check('parallel-session.ts 不再直接 set ql:diag / ql:forensics',
     !/storage\.local\.set\(/.test(ps) || !directSet(ps));

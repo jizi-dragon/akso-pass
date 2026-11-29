@@ -25,9 +25,11 @@ const countOf = (hay, needle) => {
   }
   return n;
 };
+// 只认代码不认注释
 const stripComments = (s) =>
   s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
 
+// 被测的 SW 源文件
 const SW = 'background/service-worker.ts';
 const CONTENT = 'content/auto-login.ts';
 const TIME = 'shared/time.ts';
@@ -55,6 +57,7 @@ check('`stampLocal` 只有一处实现（代码里 `getTimezoneOffset` 只出现
 check('`shared/time.ts` 导出 `stampLocal`（导出名就是契约）',
   /export function stampLocal\(/.test(time));
 
+// 取拒绝分支那段代码
 const REJECT_IF = "if (!boundHostBare || senderHost !== boundHostBare) {";
 const rejectAt = sw.indexOf(REJECT_IF);
 const rejectWin = rejectAt === -1 ? '' : sw.slice(rejectAt, rejectAt + 1600);
@@ -75,6 +78,7 @@ console.log('\n=== ③ 后台：没有待登录凭据也要回绝 ===');
 check('没有 pending 时回 `retry: false` + `no-pending-creds`',
   /sendResponse\(creds \?\? \{\s*retry:\s*false,\s*reason:\s*'no-pending-creds'\s*\}\)/.test(sw));
 
+// 取守卫那段代码
 const GUARD = "if (res && typeof res === 'object' && (res as { retry?: unknown }).retry === false) {";
 const SCHED = 'window.setTimeout(() => void requestCredentials(attempt + 1)';
 const guardAt = content.indexOf(GUARD);
@@ -92,6 +96,7 @@ check('守卫之后没有"先排下一次、再判断"的残留（代码里该�
   countOf(stripComments(content), '(res as { retry?: unknown }).retry === false') === 1,
   `${countOf(stripComments(content), '(res as { retry?: unknown }).retry === false')} 次`);
 
+// 诊断埋点文本
 const diagNeedle = '${stampLocal()} ${msg}';
 const isoSlice = 'toISOString().slice(11, 23)';
 
@@ -147,6 +152,7 @@ const f4 = redOf('诊断包出现 UTC 无日期', () => ({
 }));
 check('④ diag 环写入回到 UTC 无日期 ⇒ ⑤-a 的判据变红', f4 === false);
 
+// 失败断言数
 const bad = results.filter((r) => !r.ok).length;
 console.log(`\n=== 汇总：${results.length - bad}/${results.length} 通过 ===`);
 if (bad) {

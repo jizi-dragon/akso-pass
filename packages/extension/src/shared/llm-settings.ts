@@ -1,5 +1,6 @@
 // DeepSeek 设置存储
 
+// DeepSeek 可用模型列表
 export const DEEPSEEK_MODELS = [
   {
     id: 'deepseek-flash',
@@ -46,6 +47,7 @@ export async function loadLlmSettings(
   return normalizeLlmSettings(stored[LLM_SETTINGS_KEY]);
 }
 
+// 保存 LLM 设置（白名单字段）
 export async function saveLlmSettings(
   patch: Partial<LlmSettings>,
   area: chrome.storage.StorageArea = chrome.storage.local,
@@ -59,6 +61,7 @@ export function hasDeepSeekKey(settings: LlmSettings): boolean {
   return settings.api_key.length > 0;
 }
 
+// Key 脱敏回显
 export function maskKey(key: string): string {
   if (!key) return '';
   if (key.length <= 10) return '已配置（长度 ' + key.length + '）';

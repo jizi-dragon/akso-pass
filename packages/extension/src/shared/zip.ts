@@ -94,6 +94,7 @@ export function createZip(entries: ZipEntry[]): Blob {
   ev.setUint32(16, offset, true);
   ev.setUint16(20, 0, true);
 
+  // ZIP 三段字节拼接
   const parts = [...locals, ...centrals, end] as unknown as BlobPart[];
   return new Blob(parts, { type: 'application/zip' });
 }

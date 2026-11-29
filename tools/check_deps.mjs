@@ -32,6 +32,7 @@ function walk(dir) {
   return out;
 }
 
+// 匹配三方模块 import
 const SPEC_RE = new RegExp(
   [
     String.raw`^[ \t]*(?:import|export)\b[^;\n]*?\bfrom\s*['"]([^'"]+)['"]`,

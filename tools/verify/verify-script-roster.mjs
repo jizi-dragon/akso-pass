@@ -15,6 +15,7 @@ const check = (name, ok, extra = '') => {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`);
 };
 
+// 磁盘上的判据脚本
 const onDisk = readdirSync(DIR).filter((f) => /^verify-.*\.mjs$/.test(f)).sort();
 const readme = readFileSync(README, 'utf8');
 
@@ -29,6 +30,7 @@ check('没有"在盘上却从未进过 README"的脚本', notListed.length === 0
   notListed.join(' ') || `${onDisk.length} 个全部在册`);
 
 console.log('\n=== ② 反向：README 里不许提到不存在的脚本 ===');
+// 已下线脚本名单
 const RETIRED = new Map([
   ['verify-track.mjs', '验 v3.9 环形扇区；该形态 v4.1 已被网格取代（覆盖转到 '
     + 'verify-acct-grid / verify-boxmgmt / verify-defbox）。网格版的切盒/页码点目前无覆盖'],
@@ -51,11 +53,13 @@ check('表格里没有指向不存在脚本的条目（已下线的除外）', g
   [...new Set(ghosts)].join(' ') || '0 条幽灵');
 check('已下线的脚本在 README 里被明说"下线"（不是悄悄消失）',
   ghostRetired.length === 0, [...new Set(ghostRetired)].join(' ') || '0 条未标注');
+// 已下线却仍在盘上
 const resurrected = [...RETIRED.keys()].filter((f) => onDisk.includes(f));
 check('已下线的脚本确实不在盘上（名单没过期）', resurrected.length === 0,
   resurrected.join(' ') || '0 个复活');
 
 console.log('\n=== ③ README 里那个"共 N 个"必须等于实际 ===');
+// 文档里的计数声明
 const declared = new Set();
 for (const m of readme.matchAll(/本表里的"(\d+) 个"/g)) declared.add(Number(m[1]));
 for (const m of readme.matchAll(/verify-\*\.mjs\)\.Count\s*#\s*(\d+)/g)) declared.add(Number(m[1]));
@@ -67,6 +71,7 @@ check('计数声明与实际个数一致', wrongCounts.length === 0,
 check('自证：README 里确实有计数声明（否则上一条恒真）', declared.size > 0,
   `${declared.size} 处：${[...declared].join('/')}`);
 
+// 失败断言数
 const bad = results.filter((r) => !r).length;
 console.log(`\n=== 汇总：${results.length - bad}/${results.length} 通过 ===`);
 if (bad) {

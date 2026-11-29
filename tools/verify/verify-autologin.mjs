@@ -62,6 +62,7 @@ const waitExamplePage = async () => {
   throw new Error('example.com 页签未出现');
 };
 
+// 场景 A：首击被吞后自愈
 const acc = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: 'example.com', tabName: 'A1', username: 'alice', password: 'pw123', open: false }))).result.data;
 await page.evaluate((id) => chrome.runtime.sendMessage({ kind: 'par.open', id }), acc.id);
 await sleep(1500);
@@ -109,6 +110,7 @@ check('A1 首次点击无反应后自愈重试成功（handler 迟到仍提交�
 check('A2 提交时表单值完整（回填防御重渲染清值）', submittedU === 'alice' && submittedP === 'pw123', `u=${submittedU} p=${submittedP}`);
 check('A3 未连点轰炸（重试≤4 次）', Number(clickSeen) <= 4, `点击=${clickSeen}次`);
 
+/* 场景B：自动流程运行中用户手动键入→立即让位，不覆盖用户输入 */
 const acc2 = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: 'example.com', tabName: 'B1', username: 'auto-user', password: 'auto-pass', open: false }))).result.data;
 await page.evaluate((id) => chrome.runtime.sendMessage({ kind: 'par.open', id }), acc2.id);
 await sleep(2000);

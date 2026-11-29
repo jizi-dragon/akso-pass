@@ -60,6 +60,7 @@ export async function getUpdateState(): Promise<UpdateState> {
   return state;
 }
 
+// 检查一次更新（可强制）
 export async function checkForUpdate(options: { force?: boolean } = {}): Promise<UpdateState> {
   const state = await readState();
   state.currentVersion = EXT_VERSION;
@@ -77,6 +78,7 @@ export async function checkForUpdate(options: { force?: boolean } = {}): Promise
       signal: controller.signal,
       cache: 'no-store',
     });
+    // 写回前重读状态，避免覆盖
     const next = await readState();
     next.currentVersion = EXT_VERSION;
     next.checkedAt = now;
@@ -114,6 +116,7 @@ export async function checkForUpdate(options: { force?: boolean } = {}): Promise
   }
 }
 
+// 忽略此版本（换版本重提醒）
 export async function dismissUpdate(version?: string): Promise<UpdateState> {
   const state = await readState();
   state.currentVersion = EXT_VERSION;

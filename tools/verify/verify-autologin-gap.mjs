@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC_DIST = process.env.PROBE_DIST ? path.resolve(ROOT, process.env.PROBE_DIST) : path.join(ROOT, 'dist');
+// 密码监听器晚挂毫秒数
 const PWD_DELAY = Number(process.env.PWD_DELAY || 1200);
 const DIST = path.join(ROOT, 'tmp', 'autologin-gap-dist');
 const USD = path.join(ROOT, 'tmp', 'autologin-gap-profile');
@@ -36,6 +37,7 @@ fs.writeFileSync(path.join(DIST, 'manifest.json'), JSON.stringify(mf, null, 2));
 const extId = extensionIdFromKey(mf.key);
 console.log(`dist=${path.basename(SRC_DIST)} extId=${extId}`);
 
+// 假登录页 HTML
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>登录</title>
 <style>
  body{font-family:system-ui;margin:40px}
@@ -162,6 +164,7 @@ for (let i = 0; i < 4; i++) {
 }
 await ext.waitForTimeout(600);
 
+// 造页签并写绑定
 const opened = await ext.evaluate(() => chrome.tabs.create({ url: 'about:blank', active: true }));
 const host = `127.0.0.1:${port}`;
 await ext.evaluate(async ([tabId, host]) => {
@@ -170,6 +173,7 @@ await ext.evaluate(async ([tabId, host]) => {
     ['sb:pendingAutoLogins:' + tabId]: { username: 'probe-user', password: 'probe-pass', at: Date.now() },
   });
 }, [opened.id, host]);
+// 关掉 SW target 让它重启
 const cdp = await ctx.browser().newBrowserCDPSession();
 const { targetInfos } = await cdp.send('Target.getTargets');
 const swInfos = targetInfos.filter((t) => t.type === 'service_worker' || /background\.js/.test(t.url));

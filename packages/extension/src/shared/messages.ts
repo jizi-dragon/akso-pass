@@ -7,9 +7,11 @@ import type { UpdateState } from './update-logic';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
+// par.state 的账号（含运行态）
 type UiStateAccount = ParallelAccount & ParallelAccountStatus & { password: boolean };
 export type UiStatePayload = Omit<CloudUiState, 'accounts'> & { accounts: UiStateAccount[] };
 
+// UI/content ⇄ background 请求协议
 export type RuntimeRequest =
   | { kind: 'par.list' }
   | { kind: 'par.state' }
@@ -85,6 +87,7 @@ export type RuntimeRequest =
   | { kind: 'update.dismiss'; version?: string }
   | { kind: 'update.openRelease' };
 
+// 备份文件结构（不含凭据）
 export interface DataBackup {
   format: 'quicklogin-backup';
   version: 1;
@@ -162,6 +165,7 @@ export type RuntimeResponse =
   | { kind: 'update.dismiss'; result: Result<UpdateState> }
   | { kind: 'update.openRelease'; result: Result<{ url: string }> };
 
+// 实例状态上下文
 export interface StatusContext {
   href: string;
   origin: string;
@@ -195,6 +199,7 @@ export interface CloudState {
   baseUrl: string;
 }
 
+// 设备授权第一拍（可出网部分）
 export interface CloudDeviceStart {
   verificationUrl: string;
   userCode: string;
@@ -206,6 +211,7 @@ export interface CloudDeviceStart {
   clientName: string;
 }
 
+// 设备授权一拍的结论
 export type CloudDevicePoll =
   | { status: 'pending'; interval: number }
   | { status: 'approved'; email: string }
@@ -215,6 +221,7 @@ export type CloudDevicePoll =
   | { status: 'unknown' }
   | { status: 'stopped' };
 
+// 常用页面书签条目
 export interface FavoriteItem {
   name: string;
   path: string;
@@ -222,6 +229,7 @@ export interface FavoriteItem {
 
 /* ---- 调试跳转（v4.2.45：Alt+2）---- */
 
+// 当前业务页对应的对象
 export interface DebugObjectRef {
   id: string;
   code?: string;
@@ -234,6 +242,7 @@ export interface DebugLifecycleRef {
   name?: string;
 }
 
+// 对象上的一个工作流
 export interface DebugWorkflowRef {
   id: string;
   name: string;
@@ -241,6 +250,7 @@ export interface DebugWorkflowRef {
   configId?: string;
 }
 
+// 指向该对象的业务菜单
 export interface DebugMenuRef {
   id: string;
   name: string;
@@ -248,6 +258,7 @@ export interface DebugMenuRef {
   path: string;
 }
 
+// 调试跳转的一个候选格
 export interface DebugTarget {
   kind: string;
   title: string;
@@ -261,6 +272,7 @@ export interface DebugTarget {
   subview?: 'workflows' | 'menus';
 }
 
+// 当前业务页可跳转目标
 export interface DebugLinks {
   object: DebugObjectRef;
   lifecycle: DebugLifecycleRef | null;
@@ -268,6 +280,7 @@ export interface DebugLinks {
   menus: DebugMenuRef[];
 }
 
+// 保存结果（含被丢弃原因）
 export interface FavoritesSaveResult {
   items: FavoriteItem[];
   /** 名称/路径为空或路径不合法而被忽略的条数 */

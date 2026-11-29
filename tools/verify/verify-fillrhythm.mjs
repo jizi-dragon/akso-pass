@@ -31,6 +31,7 @@ const keyB64 = Buffer.from(await globalThis.crypto.subtle.exportKey('pkcs8', cer
 const KEY_PEM = `-----BEGIN PRIVATE KEY-----\n${keyB64}\n-----END PRIVATE KEY-----\n`;
 const getJSON = (url) => new Promise((res, rej) => { const r = https.get(url, { rejectUnauthorized: false }, (rs) => { let d = ''; rs.on('data', (c) => (d += c)); rs.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }); r.on('error', rej); });
 
+// 登录 POST 记录
 const loginLog = [];
 const pwMounted = {};
 const loginCount = {};

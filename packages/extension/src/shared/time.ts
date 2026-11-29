@@ -3,6 +3,7 @@ const p2 = (n: number): string => String(n).padStart(2, '0');
 
 export function stampLocal(at: number = Date.now()): string {
   const d = new Date(at);
+  // 本地时区偏移（分钟）
   const offsetMin = -d.getTimezoneOffset();
   const sign = offsetMin >= 0 ? '+' : '-';
   const abs = Math.abs(offsetMin);

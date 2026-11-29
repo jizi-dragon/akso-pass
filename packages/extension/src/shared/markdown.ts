@@ -67,6 +67,7 @@ function pageLabel(meta: ShotStepMeta): string {
   }
 }
 
+// 去掉 query/hash 的页面键
 function pageKey(url: string): string {
   try {
     const u = new URL(url);
@@ -201,6 +202,7 @@ export function buildMarkdown(opts: {
   return lines.join('\n');
 }
 
+// 把各步图片打成一个 zip
 export function buildImageZip(steps: MarkdownStep[]): Blob | null {
   const entries: ZipEntry[] = [];
   steps.forEach((step, index) => {

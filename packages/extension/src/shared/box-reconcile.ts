@@ -16,17 +16,20 @@ export interface BoxReconcileResult {
   changed: boolean;
 }
 
+// 用云端名单剪本地多余盒名
 export function reconcileBoxes(input: BoxReconcileInput): BoxReconcileResult {
   const remembered = input.remembered.filter(Boolean);
   const fromAccounts = input.fromAccounts.filter(Boolean);
   const cloudNames = input.cloudNames.filter(Boolean);
   const def = (input.defaultBox || '').trim();
 
+  // 云端无答复就不动名单
   const keepRemembered = cloudNames.length === 0
     ? remembered
     : remembered.filter((b) => cloudNames.includes(b) || fromAccounts.includes(b));
 
   const dropped = remembered.filter((b) => !keepRemembered.includes(b));
+  // 并入云端空盒与默认盒
   const boxes = [...new Set([
     ...(def ? [def] : []),
     ...keepRemembered.filter((b) => b !== def),
@@ -34,6 +37,7 @@ export function reconcileBoxes(input: BoxReconcileInput): BoxReconcileResult {
     ...cloudNames.filter((b) => b !== def),
   ])];
 
+  // 记录改动前盒名集合
   const before = new Set([
     ...(def ? [def] : []),
     ...remembered.filter((b) => b !== def),

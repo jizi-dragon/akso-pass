@@ -3,6 +3,7 @@
 import { buildItemGrid } from './item-grid';
 import type { GridItem } from './item-grid';
 
+// 生命周期状态网格
 export interface StatusWheelItem {
   id: string;
   code: string;

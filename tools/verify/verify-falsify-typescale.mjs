@@ -20,6 +20,7 @@ function buildCopy() {
   for (const rel of ['packages/extension/src', 'tools/verify']) {
     fs.cpSync(path.join(ROOT, rel), path.join(COPY, rel), { recursive: true, force: true });
   }
+  // 跨仓字号令牌路径
   const cloudCss = path.resolve(ROOT, '..', 'akso-cloud', 'app', 'web', 'static', 'site.css');
   if (fs.existsSync(cloudCss)) {
     const dest = path.join(COPY, '..', 'akso-cloud', 'app', 'web', 'static');
@@ -28,9 +29,11 @@ function buildCopy() {
   }
 }
 
+// 执行替换并校验锚点
 function poke(rel, from, to) {
   const p = path.join(COPY, rel);
   const src = fs.readFileSync(p, 'utf8');
+  // 行尾归一化判定
   const crlf = src.includes('\r\n');
   const norm = (s) => s.replace(/\r\n/g, '\n');
   const hits = norm(src).split(norm(from)).length - 1;
@@ -43,6 +46,7 @@ function poke(rel, from, to) {
   return true;
 }
 
+// 跑副本判据取退出码
 function runGate() {
   try {
     const out = execFileSync('node', [GATE], { cwd: COPY, encoding: 'utf8' });
@@ -121,6 +125,7 @@ console.log('\n=== 基线：未注入任何缺陷时必须是绿的 ===');
 }
 
 console.log('\n=== 逐个注入"修复前"的写法：判据必须变红，且红在对的那一节 ===');
+// 从源码重拷被测文件
 function resetFiles() {
   for (const rel of ['packages/extension/src', 'tools/verify']) {
     fs.cpSync(path.join(ROOT, rel), path.join(COPY, rel), { recursive: true, force: true });

@@ -11,16 +11,19 @@ let bad = 0;
 const ok = (m) => console.log(`  ✓ ${m}`);
 const fail = (m) => { console.log(`  ✗ ${m}`); bad++; };
 
+// 剥注释（保留字符串）
 const stripComments = stripCommentsShared;
 
 const read = (rel) => readFileSync(path.join(SRC, rel), 'utf8');
 const readCode = (rel) => stripComments(read(rel));
 
+// 按花括号配平取函数体
 function functionBody(rawCode, signature) {
   const at = rawCode.indexOf(signature);
   if (at < 0) {
     return null;
   }
+  // 函数体起点定位
   let i = at;
   let paren = 0;
   for (; i < rawCode.length; i++) {
@@ -88,6 +91,7 @@ console.log('\n=== A. `open()` 的 `reused` 只有一个来源（曾经被算成
   } else {
     ok('没有把 `reused` 写死成字面量');
   }
+  // 复用 tabId 的声明
   const decl = /const\s+reused\s*=\s*tabId\s*!==\s*null/.exec(code);
   if (!decl) {
     fail('找不到 `const reused = tabId !== null` —— 复用判定的唯一来源没了');
@@ -168,6 +172,7 @@ console.log('\n=== C. 叛逃清扫走**原生** IDB / CacheStorage（曾经走�
       ok('清扫使用原生函数引用（能看到真实库名/缓存名）');
     }
   }
+  // 原生引用须在补丁前捕获
   const capIdx = code.indexOf('rawIdbDatabases');
   const patchIdx = code.indexOf("patch(idbProto, 'databases'");
   if (capIdx < 0 || patchIdx < 0) {
@@ -193,6 +198,7 @@ console.log('\n=== D. 界面文案不指向已废除的"数据源"控件（v3.18
     { re: /点击「云端」/, what: '"点击「云端」"' },
   ];
   for (const [rel, label] of [[PAR, 'parallel.ts'], [CLOUD, 'cloud-store.ts']]) {
+    // 读文本（不剥注释）
     const text = readCode(rel);
     const hits = stale.filter((s) => s.re.test(text));
     if (hits.length) {
@@ -212,12 +218,14 @@ console.log('\n=== D. 界面文案不指向已废除的"数据源"控件（v3.18
 
 console.log('\n=== E. 3 秒轮询不再无条件写盘（曾经稳态每 3 秒一次磁盘写）===');
 {
+  // 读平行管理页源码
   const code = readCode(PAR);
   const loadBody = functionBody(read(PAR), 'async function loadSites(');
   if (!loadBody) {
     fail('找不到 `loadSites` 函数体（锚点漂了？）');
   } else {
     const body = stripComments(loadBody);
+    // 轮询路径不许直接写盘
     const direct = [...body.matchAll(/chrome\.storage\.local\.(set|remove)\(/g)];
     if (direct.length) {
       fail(`\`loadSites()\` 里仍有 ${direct.length} 处直接写 \`chrome.storage.local\` —— `
@@ -363,12 +371,14 @@ console.log('\n=== H. 授权判定不得被扩展自己的通配声明弄真（v
     }
   }
 
+  // 手势路径必须同步发起
   const wide = functionBody(parCode, 'function requestWideHostPermission(');
   if (!wide) {
     fail('找不到 `requestWideHostPermission()` —— 登录那一次手势里就没有地方要通配授权了，'
       + '结果是每换一个站点都会弹一次窗（用户明确要求不要再看到授权这件事）');
   } else {
     const body = wide.slice(wide.indexOf('{') + 1).split('\n').map((l) => l.trim());
+    // 手势路径分段检查
     const joined = wide.split('\n')
       .filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*') && !l.trim().startsWith('/*'))
       .join(' ');

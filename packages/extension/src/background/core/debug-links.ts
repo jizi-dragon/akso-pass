@@ -13,6 +13,7 @@ interface PageDebugContext {
   error?: string;
 }
 
+// 页面主世界：解析调试上下文
 async function pageResolveDebugContext(): Promise<PageDebugContext> {
   const read = (key: string): string => {
     const q = new URLSearchParams(location.search);
@@ -89,6 +90,7 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
     let lifecycleId = '';
     let instanceId = read('id') || read('instanceId') || '';
 
+    // 匹配生命周期详情页路径
     const lifeMatch = pathname.match(/\/admin\/config\/lifecycle\/([A-Za-z0-9_-]{8,64})/);
     if (lifeMatch) {
       lifecycleId = lifeMatch[1];
@@ -121,6 +123,7 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
       instanceId = '';
     }
 
+    // 菜单权限表（反查 mid 与菜单）
     let allMenus: Array<Record<string, unknown>> = [];
     try {
       const raw = (await call('/api/platform/Menu/GetUserMenuPermission')) as unknown;
@@ -190,6 +193,7 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
     const lifeId = str(basic.lifeCycleId) || str(lifeRaw?.id) || lifecycleId;
     const enabled = basic.enableLifeCycle !== false;
 
+    // 按 objectId 过滤业务菜单
     const menus: DebugMenuRef[] = [];
     const seen = new Set<string>();
     for (const m of allMenus) {
@@ -222,6 +226,7 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
   }
 }
 
+// 页面主世界：列启用的工作流
 async function pageLoadObjectWorkflows(objectId: string): Promise<{ workflows?: DebugWorkflowRef[]; error?: string }> {
   const readToken = (): string => {
     const raw = window.sessionStorage.getItem('__auth_token__') ?? window.localStorage.getItem('__auth_token__');
@@ -261,6 +266,7 @@ async function pageLoadObjectWorkflows(objectId: string): Promise<{ workflows?: 
   }
 }
 
+// 列页签当前对象的启用工作流
 export async function loadObjectWorkflows(
   tabId: number,
   objectId: string,
@@ -286,6 +292,7 @@ export async function loadObjectWorkflows(
   }
 }
 
+// 解析页签的调试跳转目标
 export async function resolveDebugLinks(
   tabId: number,
 ): Promise<{ ok: true; data: DebugLinks } | { ok: false; error: string }> {

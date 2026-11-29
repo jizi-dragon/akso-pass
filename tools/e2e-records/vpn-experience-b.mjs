@@ -6,6 +6,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIST = path.join(ROOT, 'dist');
+// 读 dist 的 manifest
 const mfPath = path.join(DIST, 'manifest.json');
 const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
 if (!mf.host_permissions.some((h) => h.includes('10.100.0.105'))) {

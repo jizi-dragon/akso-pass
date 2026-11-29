@@ -11,6 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIST = path.join(root, 'dist');
 const PROFILE = path.join(root, 'tmp', 'ui-load-smoke');
 
+// 找 playwright 自带 Chromium
 function findPwChromium() {
   const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
   if (!fs.existsSync(mp)) return null;
@@ -24,6 +25,7 @@ function findPwChromium() {
   return null;
 }
 
+// 从 key 算扩展 id
 function extensionIdFromKey(keyB64) {
   const der = Buffer.from(keyB64, 'base64');
   const hash = createHash('sha256').update(der).digest('hex');
@@ -110,6 +112,7 @@ try {
     badIcons.length ? badIcons.map(([k, v]) => `${k}=${v}`).join(' ')
       : `${fetchable.length} 个全部 200`);
 
+  // 磁盘上的扩展文件清单
   const onDisk = [];
   for (const cs of manifest.content_scripts ?? []) for (const js of cs.js ?? []) onDisk.push(js);
   if (manifest.background?.service_worker) onDisk.push(manifest.background.service_worker);
@@ -130,6 +133,7 @@ try {
     // v4.5.1：自动截图控制台
     'ui/shot/shot.html',
   ];
+  // 源码里的 html 清单
   const htmlOnDisk = readdirSync(path.join(root, 'packages', 'extension', 'src', 'ui'), { recursive: true })
     .map(String)
     .filter((f) => f.endsWith('.html'))

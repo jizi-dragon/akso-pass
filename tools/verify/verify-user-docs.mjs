@@ -23,6 +23,7 @@ console.log('=== 1. 前提自证：文档确实被读到了 ===');
 check('USER-MANUAL.md 非空且像一份手册', manual.length > 3000 && lines.length > 100,
   `${lines.length} 行 / ${manual.length} 字符`);
 
+// 现状语气的假陈述
 const FALSE_CLAIMS = [
   {
     pat: /AES-GCM\s*加密(保存|存放)在?本机|AES-GCM\s*加密存放本机/,

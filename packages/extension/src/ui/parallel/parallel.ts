@@ -25,6 +25,7 @@ import {
   type ValidatedExcelRow,
 } from './excel-import';
 
+// 本文件日志通道
 const log = getForwardingLogger('parallel');
 installLogForwarding();
 
@@ -32,13 +33,16 @@ type BrowserAccount = ParallelAccount & ParallelAccountStatus & { password: bool
 
 const verChip = document.getElementById('ver-chip') as HTMLSpanElement;
 verChip.textContent = `v${EXT_VERSION}`;
+// 更新提醒横幅
 const updateBannerEl = document.getElementById('update-banner') as HTMLDivElement;
 const updateTextEl = document.getElementById('update-text') as HTMLSpanElement;
 const updateOpenBtn = document.getElementById('update-open') as HTMLButtonElement;
 const updateLaterBtn = document.getElementById('update-later') as HTMLButtonElement;
 const updateDismissBtn = document.getElementById('update-dismiss') as HTMLButtonElement;
+// 手动检查更新按钮
 const updateCheckBtn = document.getElementById('update-check') as HTMLButtonElement;
 
+// 手动检查结果弹窗
 const updateModalEl = document.getElementById('update-modal') as HTMLDivElement;
 const updateModalTitleEl = document.getElementById('update-modal-title') as HTMLHeadingElement;
 const updateModalStatusEl = document.getElementById('update-modal-status') as HTMLParagraphElement;
@@ -70,6 +74,7 @@ function renderUpdateBanner(): void {
   updateChipTitle();
 }
 
+// 同步横幅文案
 function syncBannerText(): void {
   if (updateState === null || updateState.latestVersion === null) return;
   if (updateBannerEl.classList.contains('hidden')) return;
@@ -158,6 +163,7 @@ updateDismissBtn.addEventListener('click', async () => {
     renderUpdateBanner();
   }
 });
+// 手动检查更新
 async function runUpdateCheck(from: 'chip' | 'button'): Promise<void> {
   if (from === 'chip' && updateState !== null && shouldPrompt(updateState)) {
     void sendSafe({ kind: 'update.openRelease' });
@@ -210,6 +216,7 @@ const pUsername = document.getElementById('p-username') as HTMLInputElement;
 const pPassword = document.getElementById('p-password') as HTMLInputElement;
 
 const boxChipsEl = document.getElementById('box-chips') as HTMLDivElement;
+// 盒子管理面板引用
 const boxForm = document.getElementById('box-form') as HTMLFormElement;
 const bNameInput = document.getElementById('b-name') as HTMLInputElement;
 const bSiteSelect = document.getElementById('b-site') as HTMLSelectElement;
@@ -224,6 +231,7 @@ const selDelete = document.getElementById('sel-delete') as HTMLButtonElement;
 const siteForm = document.getElementById('site-form') as HTMLFormElement;
 const sHost = document.getElementById('s-host') as HTMLInputElement;
 const sName = document.getElementById('s-name') as HTMLInputElement;
+// 建站时是否同步建盒子
 const sCreateBox = document.getElementById('s-create-box') as HTMLInputElement;
 const siteListEl = document.getElementById('site-list') as HTMLUListElement;
 
@@ -233,6 +241,7 @@ const importText = document.getElementById('import-text') as HTMLTextAreaElement
 const importRun = document.getElementById('import-run') as HTMLButtonElement;
 const importCancel = document.getElementById('import-cancel') as HTMLButtonElement;
 
+// Excel 导入入口
 const excelToggle = document.getElementById('excel-import-toggle') as HTMLButtonElement;
 const excelPanel = document.getElementById('excel-panel') as HTMLDivElement;
 const excelFile = document.getElementById('excel-import-file') as HTMLInputElement;
@@ -269,10 +278,12 @@ const siteModalDesc = document.getElementById('site-modal-desc') as HTMLParagrap
 const siteModalList = document.getElementById('site-modal-list') as HTMLDivElement;
 const siteModalCancel = document.getElementById('site-modal-cancel') as HTMLButtonElement;
 
+// 动态弹窗挂载点
 const accountModalRoot = document.body;
 const cloudBannerEl = document.getElementById('cloud-banner') as HTMLDivElement;
 const parHintEl = document.getElementById('par-hint') as HTMLParagraphElement;
 
+// 数据源帮助气泡
 const sourceHelpBtn = document.getElementById('cloud-help') as HTMLButtonElement;
 const sourceHelpPop = document.getElementById('cloud-help-pop') as HTMLDivElement;
 const cloudAccountEl = document.getElementById('cloud-account') as HTMLSpanElement;
@@ -282,6 +293,7 @@ const cloudMenuOpen = document.getElementById('cloud-menu-open') as HTMLButtonEl
 const cloudMenuLogout = document.getElementById('cloud-menu-logout') as HTMLButtonElement;
 const authBarEl = document.getElementById('auth-bar') as HTMLDivElement;
 const authReloginBtn = document.getElementById('auth-relogin') as HTMLButtonElement;
+// 云端登录按钮
 const cloudLoginBtn = document.getElementById('cloud-login') as HTMLButtonElement;
 const loginMaskEl = document.getElementById('login-mask') as HTMLDivElement;
 const loginMaskBtn = document.getElementById('login-mask-btn') as HTMLButtonElement;
@@ -309,7 +321,9 @@ const DEFAULT_BOX_FALLBACK = '默认盒子';
 let defaultBox = DEFAULT_BOX_FALLBACK;
 
 let browserAccounts: BrowserAccount[] = [];
+/** 盒子清单（默认盒子恒在+storage记忆+账号实际归属） */
 let boxes: string[] = [DEFAULT_BOX_FALLBACK];
+// 删除盒子时连带删账号
 const deleteBoxAccounts = new Set<string>();
 /** 当前盒子筛选：'全部' 或盒子名 */
 let currentBox: string = '全部';
@@ -321,10 +335,13 @@ const selectedIds = new Set<string>();
 /** 是否已持有云端会话（没令牌时点「云端」先走授权码） */
 let cloudAuthorized = false;
 let cloudEmail = '';
+// 云端展示名
 let cloudDisplayName = '';
 let cloudAvatar = '';
 let cloudBaseUrl = '';
+/** 最近一次par.list的失败原因（云端模式下→顶部提示条） */
 let cloudListError = '';
+// 列表是否为只读副本
 let offlineStatus: { offline: boolean; savedAt?: number; ageMs?: number; revision?: number } =
   { offline: false };
 /** 一次性提示（合并结果等），到点自动消失 */
@@ -337,8 +354,10 @@ let lastSitesKey = '';
 let lastChipsKey = '';
 let lastHostOptions = '';
 let lastBoxOptions = '';
+// 盒子台账指纹
 let lastLedgerKey = '';
 let lastBoxSiteKey = '';
+// 盒子详情缓存指纹
 let lastBoxDetailsJson = '';
 
 function setStat(id: string, value: string | number): void {
@@ -409,6 +428,7 @@ async function loadBrowserAccounts(): Promise<void> {
   setStat('nav-online', onlineCount);
 }
 
+// 一次原子读取三份数据
 async function loadAtomicState(): Promise<boolean> {
   let res: RuntimeResponse;
   try {
@@ -595,6 +615,7 @@ function renderBrowserAccounts(): void {
   }
 }
 
+// 打开中的账号编辑弹窗
 const accountEditorClosers = new Set<() => void>();
 
 function openAccountEditor(a: BrowserAccount): void {
@@ -606,6 +627,7 @@ function openAccountEditor(a: BrowserAccount): void {
   const form = document.createElement('form');
   form.className = 'form';
 
+  // 标签+控件+说明的一行
   const field = (label: string, control: HTMLElement, hint?: string): HTMLLabelElement => {
     const wrap = document.createElement('label');
     wrap.className = 'field';
@@ -632,6 +654,7 @@ function openAccountEditor(a: BrowserAccount): void {
   tInput.maxLength = 120;
   tInput.placeholder = '空则用账号名';
 
+  // 所属站点下拉
   const sSelect = document.createElement('select');
   for (const s of cloudSites) {
     const opt = document.createElement('option');
@@ -782,10 +805,13 @@ function openAccountEditor(a: BrowserAccount): void {
   });
 }
 
+// 本地缓存禁用盒名单
 let disabledBoxes: string[] = [];
 
+// 云端盒子详情（名字→ParBox）
 let boxDetail = new Map<string, ParBox>();
 
+// 还原盒子详情只读副本
 function restoreBoxDetailCache(raw: unknown): void {
   if (boxDetail.size || !Array.isArray(raw)) {
     return;
@@ -830,10 +856,13 @@ async function loadBoxes(): Promise<void> {
   await reconcileBoxesWithCloud();
 }
 
+// 用云端名单校正本地盒子
 async function reconcileBoxesWithCloud(): Promise<void> {
+  // 拉云端盒子名单
   const res = await send({ kind: 'par.boxes' }).catch(() => null);
   const truth = res && res.kind === 'par.boxes' && res.result.ok ? res.result.data : null;
 
+  // 校验盒子载荷版本与形状
   const cloudBoxes = Array.isArray(truth?.boxes) ? truth.boxes : null;
   if (truth && !cloudBoxes) {
     log.warn('par.boxes 的载荷里没有 boxes 数组 —— 多半是「页面已更新、扩展没重新加载」'
@@ -854,12 +883,14 @@ async function reconcileBoxesWithCloud(): Promise<void> {
 
   if (cloudBoxes) {
     boxDetail = new Map(cloudBoxes.map((b) => [b.name, b]));
+    // 盒子详情只读副本指纹
     const detailJson = JSON.stringify(cloudBoxes);
     if (detailJson !== lastBoxDetailsJson) {
       lastBoxDetailsJson = detailJson;
       patch[LOCAL_KEYS.boxDetails] = cloudBoxes;
     }
 
+    // 读云端默认盒名
     const cloudDefault = String(truth?.default ?? '').trim();
     if (cloudDefault && cloudDefault !== defaultBox) {
       defaultBox = cloudDefault;
@@ -896,6 +927,7 @@ async function saveDisabled(): Promise<void> {
   await chrome.storage.local.set({ [LOCAL_KEYS.disabledBoxes]: disabledBoxes });
 }
 
+// 判断盒子是否被云端禁用
 function isBoxDisabled(name: string): boolean {
   return disabledBoxes.includes(name);
 }
@@ -915,7 +947,9 @@ function renderBoxChips(): void {
   lastChipsKey = key;
   boxChipsEl.innerHTML = '';
 
+  // 取盒子账号数（云端 count）
   const countOf = (name: string) => {
+    // 取盒子详情
     const d = boxDetail.get(name);
     return d && Number.isFinite(d.count)
       ? d.count
@@ -965,6 +999,7 @@ function renderBoxChips(): void {
   }
 }
 
+// 新建盒子并写云端
 async function createBoxFromForm(): Promise<void> {
   const name = bNameInput.value.trim();
   if (!name) {
@@ -992,6 +1027,7 @@ async function createBoxFromForm(): Promise<void> {
   await refreshAll();
 }
 
+// 渲染盒子管理台账
 function renderBoxLedger(): void {
   const key = JSON.stringify([
     boxes,
@@ -1042,6 +1078,7 @@ function renderBoxLedger(): void {
       head.append(tag);
     }
 
+    // 关联站点那一格的形态
     const domain = document.createElement('div');
     domain.className = 'site-card-domain';
     if (d) {
@@ -1143,6 +1180,7 @@ function renderBoxLedger(): void {
   }
 }
 
+// 选择要关联的站点
 function bindSitePicker(name: string): void {
   const usable = cloudSites;
   if (!usable.length) {
@@ -1183,6 +1221,7 @@ siteModal.addEventListener('click', (e) => {
   }
 });
 
+// 填新建盒子表单的站点下拉
 function fillBoxSiteOptions(): void {
   const usable = cloudSites;
   const key = usable.map((s) => `${s.id}:${s.displayName}`).join('|');
@@ -1207,6 +1246,7 @@ function fillBoxSiteOptions(): void {
   }
 }
 
+// 禁用/启用盒子（写云端）
 async function toggleBoxFlow(name: string): Promise<void> {
   const res = await send({ kind: 'par.toggleBox', name });
   if (!(res.kind === 'par.toggleBox' && res.result.ok)) {
@@ -1219,6 +1259,7 @@ async function toggleBoxFlow(name: string): Promise<void> {
   await refreshAll();
 }
 
+// 关联/解除关联站点
 async function bindBoxSiteFlow(name: string, siteId: string): Promise<void> {
   const res = await send({ kind: 'par.bindBoxSite', name, siteId });
   if (!(res.kind === 'par.bindBoxSite' && res.result.ok)) {
@@ -1255,6 +1296,7 @@ async function renameBoxFlow(from: string): Promise<void> {
   await refreshAll();
 }
 
+// 删除盒子（可连带删账号）
 async function removeBoxFlow(name: string): Promise<void> {
   if (name === defaultBox) {
     return;
@@ -1305,6 +1347,7 @@ async function removeBoxFlow(name: string): Promise<void> {
 
 dataExportBtn.addEventListener('click', () => {
   void (async () => {
+    // 导出备份
     const res = await send({ kind: 'data.export' });
     if (!(res.kind === 'data.export' && res.result.ok)) {
       alert(`导出失败：${res.kind === 'data.export' && !res.result.ok ? res.result.error : '无响应'}`);
@@ -1344,6 +1387,7 @@ dataImportFile.addEventListener('change', () => {
     if (!confirm(`导入备份：${total} 个账号、${backup.sites?.length ?? 0} 个授权站点。\n同站同名的账号将跳过，盒子配置以备份为准。继续？`)) {
       return;
     }
+    // 先要 host 授权再导入
     const hosts = (backup.sites ?? []).map((h) => String(h).trim().toLowerCase()).filter(Boolean);
     let granted = hosts.length === 0;
     if (hosts.length) {
@@ -1437,6 +1481,7 @@ selDelete.addEventListener('click', () => {
     return;
   }
   void (async () => {
+    // 批量删除账号
     const res = await send({ kind: 'par.batchDelete', ids: [...selectedIds] });
     if (res.kind !== 'par.batchDelete' || !res.result.ok || !res.result.data) {
       const err = res.kind === 'par.batchDelete' && !res.result.ok ? res.result.error : '后台未返回结果';
@@ -1801,6 +1846,7 @@ async function runExcelImport(): Promise<void> {
     }
   }
 
+  // 重拉站点与盒子
   const siteRes = await send({ kind: 'par.sites' }).catch(() => null);
   if (!(siteRes && siteRes.kind === 'par.sites' && siteRes.result.ok && siteRes.result.data)) {
     markBad(candidates, '读取云端站点失败，未创建任何账号');
@@ -1890,6 +1936,7 @@ async function runExcelImport(): Promise<void> {
     }
   }
 
+  /* ④站点/盒子都就绪后才建账号；失败逐行记账，不中断其它行。 */
   let created = 0;
   let failed = 0;
   for (const row of candidates) {
@@ -1974,11 +2021,13 @@ excelFile.addEventListener('change', () => {
 });
 excelRun.addEventListener('click', () => void runExcelImport());
 
+// 补齐 host 授权的唯一处置点
 async function ensureHostPermission(host: string, interactive = true): Promise<boolean> {
   if (!host) {
     return false;
   }
   const pat = patternOfHost(host);
+  // 检查 origin 是否已覆盖
   const covered = await chrome.permissions
     .contains({ origins: [pat, '*://*/*'] })
     .then((r) => r)
@@ -1989,6 +2038,7 @@ async function ensureHostPermission(host: string, interactive = true): Promise<b
   if (!interactive) {
     return false;
   }
+  // 先要通配授权再退到本站
   const wide = await chrome.permissions
     .request({ origins: ['*://*/*'] })
     .catch(() => false);
@@ -2000,6 +2050,7 @@ async function ensureHostPermission(host: string, interactive = true): Promise<b
   return one;
 }
 
+// 在用户手势内申请通配授权
 function requestWideHostPermission(): Promise<boolean> {
   return chrome.permissions
     .request({ origins: ['*://*/*'] })
@@ -2008,6 +2059,7 @@ function requestWideHostPermission(): Promise<boolean> {
 
 type Scheme = 'http' | 'https';
 
+// 从用户输入解析 host 与 scheme
 function parseSiteInput(raw: string): { host: string; scheme?: Scheme } {
   const trimmed = raw.trim();
   const m = trimmed.match(/^(https?):\/\/([^/]+)(\/.*)?$/i);
@@ -2030,6 +2082,7 @@ async function writeSchemeHint(host: string, scheme: Scheme): Promise<void> {
   await chrome.storage.local.set({ [LOCAL_KEYS.siteSchemes]: map });
 }
 
+// 确定站点协议
 async function resolveSchemeForHost(host: string): Promise<Scheme | undefined> {
   const hint = await readSchemeHint(host);
   if (hint) {
@@ -2047,6 +2100,7 @@ async function openAccount(id: string, forceNewTab: boolean): Promise<void> {
   if (!account) {
     return;
   }
+  // 静默补齐 host 授权
   const granted = await ensureHostPermission(account.siteHost);
   if (!granted) {
     log.warn('站点 %s 未取得宿主权限：该页签的隔离与自动填表都不会生效', account.siteHost);
@@ -2117,6 +2171,7 @@ document.getElementById('add-only')!.addEventListener('click', () => {
 });
 
 function originToHost(origin: string): string | null {
+  // 解析通配 origin 模式
   const m = /^(?:\*|https?):\/\/([^/]+)(?:\/.*)?$/.exec(origin);
   if (!m) {
     return null;
@@ -2128,11 +2183,13 @@ function patternOfHost(host: string): string {
   return `*://${host}/*`;
 }
 
+// 剥掉 host 里的端口
 function hostNoPort(host: string): string {
   const i = host.indexOf(':');
   return (i >= 0 ? host.slice(0, i) : host).trim().toLowerCase();
 }
 
+// 判断是否云端域名（剥端口比）
 function isCloudHost(host: string): boolean {
   if (!cloudBaseUrl) {
     return false; // 还没拿到云端地址（未登录/离线）⇒ 什么都不排除
@@ -2144,14 +2201,17 @@ function isCloudHost(host: string): boolean {
   }
 }
 
+// 数某 host 下的账号
 function countAccountsFor(displayHost: string): number {
   const bare = displayHost.replace(/^\*\./, '');
   return browserAccounts.filter((a) => a.siteHost === displayHost || a.siteHost.endsWith(`.${bare}`)).length;
 }
 
+// 拉云端站点并渲染
 async function loadSites(): Promise<void> {
   await refreshSiteNames();
 
+  // 构造站点行
   const rows = buildSiteRows();
   //   （v4.2.2 实测到的"改名后下拉不更新"就是这个形态）。
   const sitesKey = JSON.stringify([
@@ -2167,6 +2227,7 @@ async function loadSites(): Promise<void> {
   await purgeLegacyHostLists();
 }
 
+// 清理旧版本地名单
 async function purgeLegacyHostLists(): Promise<void> {
   const keys = [LOCAL_KEYS.blockedHosts, LOCAL_KEYS.hiddenHosts];
   const stored = await chrome.storage.local.get(keys);
@@ -2181,8 +2242,10 @@ async function purgeLegacyHostLists(): Promise<void> {
   log.info('已清理旧版本的本地站点名单（授权不再参与站点管理）：%s', stale.join(', '));
 }
 
+// 站点名映射（host→名称）
 let siteNames: Record<string, { name: string; displayName: string }> | null = null;
 
+// 云端站点全量（含 id）
 let cloudSites: CloudSiteSummary[] = [];
 
 async function refreshSiteNames(): Promise<boolean> {
@@ -2193,6 +2256,7 @@ async function refreshSiteNames(): Promise<boolean> {
       if (rows === null) {
         return false;
       }
+      // 过滤云端站点行
       const usable = (rows ?? []).filter((r) => !isCloudHost(r.host));
       cloudSites = usable;
       siteNames = Object.fromEntries(
@@ -2207,6 +2271,7 @@ async function refreshSiteNames(): Promise<boolean> {
   return false;
 }
 
+// 站点管理的一行数据
 interface SiteRow {
   host: string;
   /** 云端站点 id；空串 = 云端没有这条记录（兜底那一支） */
@@ -2220,6 +2285,7 @@ interface SiteRow {
   note: string;
 }
 
+// 站点行的唯一构造点
 function buildSiteRows(): SiteRow[] {
   const rows: SiteRow[] = [];
   const seen = new Set<string>();
@@ -2263,6 +2329,7 @@ function siteTitleOf(host: string): { title: string; sub: string | null } {
   return { title, sub: title === host ? null : host };
 }
 
+// 渲染站点管理
 function renderSites(rows: SiteRow[]): void {
   siteListEl.innerHTML = '';
 
@@ -2286,6 +2353,7 @@ function renderSites(rows: SiteRow[]): void {
     li.className = 'site-card';
     li.dataset.host = host;
 
+    // 站点行名称列
     const head = document.createElement('div');
     head.className = 'site-card-head';
     const alias = document.createElement('div');
@@ -2311,6 +2379,7 @@ function renderSites(rows: SiteRow[]): void {
     const actions = document.createElement('div');
     actions.className = 'site-actions';
 
+    // 编辑站点按钮
     const editBtn = document.createElement('button');
     editBtn.className = 'btn-ghost btn-sm';
     editBtn.type = 'button';
@@ -2319,6 +2388,7 @@ function renderSites(rows: SiteRow[]): void {
     editBtn.addEventListener('click', () => openSiteEditor(row));
     actions.appendChild(editBtn);
 
+    // 删除站点按钮
     const del = document.createElement('button');
     del.className = 'btn-danger btn-sm';
     del.type = 'button';
@@ -2332,6 +2402,7 @@ function renderSites(rows: SiteRow[]): void {
   }
 }
 
+// 删除站点（两段式确认）
 async function deleteSiteRow(row: SiteRow): Promise<void> {
   const { host, siteId, title } = row;
   if (!siteId) {
@@ -2357,6 +2428,7 @@ async function deleteSiteRow(row: SiteRow): Promise<void> {
     return;
   }
   if (r.kind === 'blocked') {
+    // 把占用账号名单列出来
     const names = r.usernames ?? [];
     const shown = names.slice(0, 12).join('、') + (names.length > 12 ? ` …等共 ${names.length} 个` : '');
     if (
@@ -2392,6 +2464,7 @@ async function deleteSiteRow(row: SiteRow): Promise<void> {
   await refreshAll();
 }
 
+// 打开站点编辑弹窗
 function openSiteEditor(row: SiteRow): void {
   const card = document.createElement('div');
   card.className = 'modal-card';
@@ -2401,6 +2474,7 @@ function openSiteEditor(row: SiteRow): void {
   const form = document.createElement('form');
   form.className = 'form';
 
+  /** 一个「标签+控件+可选说明」的行（与账号编辑弹窗同一形状） */
   const field = (label: string, control: HTMLElement, hint?: string): HTMLLabelElement => {
     const wrap = document.createElement('label');
     wrap.className = 'field';
@@ -2516,6 +2590,7 @@ function openSiteEditor(row: SiteRow): void {
         return;
       }
 
+      // 只提交真的改了的字段
       const sitePatch: { name?: string; baseUrl?: string; note?: string } = {};
       if (name !== originalName) {
         sitePatch.name = name;
@@ -2555,6 +2630,7 @@ function openSiteEditor(row: SiteRow): void {
   });
 }
 
+// 撤销 host 授权（尽力而为）
 async function revokeHostPermissions(host: string): Promise<void> {
   try {
     const all = await chrome.permissions.getAll();
@@ -2572,12 +2648,14 @@ async function revokeHostPermissions(host: string): Promise<void> {
 }
 
 async function fillSiteOptions(): Promise<void> {
+  // 重建站点行数据
   const rows = buildSiteRows();
   const key = JSON.stringify(rows.map((r) => [r.host, r.title]));
   if (key === lastHostOptions && pHostSelect.options.length) {
     return;
   }
   lastHostOptions = key;
+  // 记下当前选中站点
   const prevHost = pHostSelect.value;
   pHostSelect.innerHTML = '';
 
@@ -2620,6 +2698,7 @@ async function fillBoxOptions(): Promise<void> {
     return;
   }
   lastBoxOptions = key;
+  // 记下当前选中盒子
   const prevBox = pBoxSelect.value;
   pBoxSelect.innerHTML = '';
   for (const name of boxes) {
@@ -2653,11 +2732,13 @@ siteForm.addEventListener('submit', (e) => {
     alert('站点地址解析不出来。请填成 example.com 或 https://example.com 这样的形式。');
     return;
   }
+  // 站点默认名取 host
   const name = sName.value.trim() || host;
 
   void ensureHostPermission(host);
 
   void (async () => {
+    // 检查云端保存结果
     const res = await send({
       kind: 'par.upsertSite',
       host,
@@ -2679,9 +2760,11 @@ siteForm.addEventListener('submit', (e) => {
   })();
 });
 
+// 二级导航栏标签名
 const TAB_NAMES = ['accounts', 'add', 'sites', 'boxes', 'favorites'] as const;
 type TabName = (typeof TAB_NAMES)[number];
 
+// 面板元素引用
 const PANE_ELS: Record<TabName, HTMLElement | null> = {
   accounts: document.getElementById('pane-accounts'),
   add: document.getElementById('pane-add'),
@@ -2712,6 +2795,7 @@ function showTab(name: string, persist = true): void {
   }
 }
 
+// 恢复上次选中的面板
 async function restoreTab(): Promise<void> {
   try {
     const stored = await chrome.storage.local.get(LOCAL_KEYS.parallelTab);
@@ -2781,6 +2865,7 @@ cloudMenuSync.addEventListener('click', () => {
         await loadSites();
         await refreshAll();
       } else {
+        // 同步失败要提示用户
         const msg = res.kind === 'cloud.sync' && !res.result.ok ? res.result.error : '未知原因';
         if (label) {
           label.textContent = `同步失败：${String(msg).split('\n')[0].slice(0, 14)}`;
@@ -2827,10 +2912,14 @@ cloudMenuLogout.addEventListener('click', () => {
   })();
 });
 
+// 云端 origin 授权模式
 const CLOUD_ORIGIN_PATTERN = 'https://www.dragonrain.top/*';
+// 设备自报名字
 const DEVICE_CLIENT_NAME = 'Chrome 扩展 · Akso Pass';
+// 轮询间隔兜底（秒）
 const DEVICE_POLL_FALLBACK_S = 3;
 
+// 在用户手势内申请云端授权
 async function ensureCloudOriginPermission(): Promise<boolean> {
   try {
     return await chrome.permissions.request({ origins: [CLOUD_ORIGIN_PATTERN] });
@@ -2844,6 +2933,7 @@ function setDeviceBusy(busy: boolean): void {
   renderAuthBar();
 }
 
+// 认证条唯一渲染点
 function renderAuthBar(): void {
   // ① 未登录 / 登录过期：显示提示条与「重新登录」
   authBarEl.classList.toggle('hidden', cloudAuthorized);
@@ -2867,6 +2957,7 @@ function renderAuthBar(): void {
     }
     const name = document.createElement('span');
     name.textContent = label;
+    // 可点提示符号
     const caret = document.createElement('span');
     caret.className = 'cloud-caret';
     caret.textContent = '▾';
@@ -2882,6 +2973,7 @@ function renderAuthBar(): void {
     '页签名即该账号所有标签页的标题；密码存放在云端账号库（服务端加密），本机不落明文。';
 }
 
+// 提示条唯一渲染点
 function renderCloudBanner(): void {
   // 两条同时出现会让用户以为是两个毛病。
   if (cloudListError && cloudAuthorized) {
@@ -2919,6 +3011,7 @@ function renderCloudBanner(): void {
   cloudBannerEl.className = 'notice hidden';
 }
 
+// 把副本年龄说成人话
 function describeSnapshotAge(ageMs?: number): string {
   if (ageMs === undefined || !Number.isFinite(ageMs) || ageMs < 0) {
     return '上次同步';
@@ -2936,6 +3029,7 @@ function flashBanner(text: string, kind: 'ok' | 'err' | 'warn' = 'ok'): void {
   renderCloudBanner();
 }
 
+// 取云端会话现状
 async function loadCloudState(): Promise<void> {
   try {
     const res = await send({ kind: 'cloud.state' });
@@ -2952,10 +3046,13 @@ async function loadCloudState(): Promise<void> {
   }
 }
 
+// 设备流世代号
 let deviceFlowGen = 0;
+// 唤醒等待中的一拍
 let deviceWake: (() => void) | null = null;
 /** 设备授权进行中（禁掉数据源按钮，杜绝两圈轮询同时跑） */
 let deviceBusy = false;
+// 本次会话 8 位码
 let deviceUserCode = '';
 /** 服务端给的批准页 URL：原样打开，不自己拼 */
 let deviceApprovalUrl = '';
@@ -2983,6 +3080,7 @@ deviceCancelBtn.addEventListener('click', () => {
 deviceRetryBtn.addEventListener('click', () => void retryDeviceLogin());
 
 deviceUserCodeOpen.addEventListener('click', () => {
+  // 用户输入的验证码
   const typed = deviceUserCodeInput.value.replace(/\D/g, '');
   if (typed.length !== 8) {
     setDeviceManualMsg('请输入完整的 8 位数字授权码。', true);
@@ -3020,8 +3118,10 @@ window.addEventListener('pagehide', () => {
   void sendSafe({ kind: 'cloud.device.cancel' });
 });
 
+// 本次授权过期时刻
 let deviceExpiresAt = 0;
 
+// sendMessage 安全包装
 async function sendSafe(req: RuntimeRequest): Promise<RuntimeResponse | null> {
   try {
     return ((await send(req)) as RuntimeResponse | undefined) ?? null;
@@ -3036,10 +3136,12 @@ async function sendSafe(req: RuntimeRequest): Promise<RuntimeResponse | null> {
   }
 }
 
+// 归一服务端下发的间隔
 function normalizeInterval(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : DEVICE_POLL_FALLBACK_S;
 }
 
+// 可被打断的一拍等待
 function deviceSleep(ms: number): Promise<'slept' | 'woken'> {
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => {
@@ -3072,6 +3174,7 @@ function closeDevicePanel(): void {
   deviceExpiresAt = 0;
 }
 
+// 设置批准页链接
 function setDeviceLink(url: string): void {
   deviceApprovalUrl = url;
   deviceUrlEl.textContent = url;
@@ -3097,6 +3200,7 @@ function setDeviceManualMsg(text: string, err: boolean): void {
   deviceManualMsg.className = err ? 'device-manual-msg err' : 'device-manual-msg';
 }
 
+// 终态各自的说法
 function deviceTerminalText(status: 'denied' | 'expired' | 'consumed' | 'unknown'): string {
   switch (status) {
     case 'denied':
@@ -3112,6 +3216,7 @@ function deviceTerminalText(status: 'denied' | 'expired' | 'consumed' | 'unknown
 
 type DeviceAttempt = 'approved' | 'cancelled' | 'terminal' | 'error';
 
+// 设备授权轮询循环
 async function pollDeviceUntilDone(gen: number, intervalS: number): Promise<DeviceAttempt> {
   let delayS = normalizeInterval(intervalS);
   while (gen === deviceFlowGen) {
@@ -3157,6 +3262,7 @@ async function pollDeviceUntilDone(gen: number, intervalS: number): Promise<Devi
   return 'cancelled';
 }
 
+// 一次完整设备授权尝试
 async function runDeviceAttempt(): Promise<DeviceAttempt> {
   const gen = ++deviceFlowGen;
   openDevicePanel();
@@ -3177,6 +3283,7 @@ async function runDeviceAttempt(): Promise<DeviceAttempt> {
   setDeviceLink(info.verificationUrl); // ★ 直接用服务端拼好的 URL
   deviceExpiresAt = Date.now() + normalizeInterval(info.expiresIn) * 1000;
 
+  // 记录批准页是否打开
   let opened = true;
   try {
     await chrome.tabs.create({ url: info.verificationUrl });
@@ -3196,6 +3303,7 @@ async function runDeviceAttempt(): Promise<DeviceAttempt> {
   return pollDeviceUntilDone(gen, info.interval);
 }
 
+// 云端登录（设备流）
 async function loginCloud(): Promise<boolean> {
   if (deviceBusy) {
     return false;
@@ -3221,6 +3329,7 @@ async function loginCloud(): Promise<boolean> {
   }
 }
 
+// 重新发起设备授权
 async function retryDeviceLogin(): Promise<void> {
   if (!(await ensureCloudOriginPermission())) {
     showDeviceError('未获得云端服务的访问授权：请关掉本面板，在管理页顶部点「重新登录」以重新发起授权。');
@@ -3257,8 +3366,10 @@ document.addEventListener('click', (e) => {
   setHelpOpen(false);
 });
 
+// 上一轮刷新失败的步骤
 let lastRefreshFailures: string[] = [];
 
+// 刷新整页（每步隔离）
 async function refreshAll(): Promise<void> {
   const failures: string[] = [];
   const step = async (name: string, fn: () => unknown): Promise<boolean> => {
@@ -3276,6 +3387,7 @@ async function refreshAll(): Promise<void> {
   await step('cloud.state', loadCloudState);
   await step('authBar', renderAuthBar);
 
+  // 优先一次原子读取
   const atomic = await loadAtomicState();
   if (!atomic) {
     await step('盒子', loadBoxes);
@@ -3379,6 +3491,7 @@ function favIsDirty(): boolean {
   return favDraftKey(favDraft) !== favSnapshot;
 }
 
+/** 行内校验：只挡「明显打不开」的路径；补前导`/`由后台统一做 */
 function favPathLooksValid(raw: string): boolean {
   const p = raw.trim();
   if (!p) {
@@ -3634,6 +3747,7 @@ void loadFavoritesEditor();
 
 setInterval(() => void refreshAll(), 3000);
 
+// 关闭瞬时弹层
 function dismissTransientSurfaces(): void {
   closeUpdateDialog();
   hideBoxModal();

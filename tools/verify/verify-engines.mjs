@@ -24,6 +24,7 @@ const countOf = (hay, needle) => {
   }
   return n;
 };
+// 只认代码的剥离
 const stripComments = (s) =>
   s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
 
@@ -40,6 +41,7 @@ try {
   console.log(`  FAIL 前提：源文件读不到 —— ${e.message}`);
   process.exit(1);
 }
+// 统一换行
 const nl = (s) => s.replace(/\r\n/g, '\n');
 const E = stripComments(nl(engines));
 const U = stripComments(nl(uiTs));

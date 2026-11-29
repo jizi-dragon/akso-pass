@@ -4,11 +4,13 @@ import { getForwardingLogger } from '../shared/log';
 import { installLogForwarding } from '../shared/forward-log';
 import type { RuntimeRequest, RuntimeResponse } from '../shared/messages';
 
+// sendMessage 超时（ms）
 const SEND_TIMEOUT_MS = 10_000;
 
 const log = getForwardingLogger('ui.send');
 installLogForwarding();
 
+// 合成失败响应
 function synthFailure<K extends RuntimeRequest['kind']>(
   kind: K,
   error: string,
@@ -37,6 +39,7 @@ export function send(req: RuntimeRequest): Promise<RuntimeResponse> {
 
     try {
       chrome.runtime.sendMessage(req, (res: RuntimeResponse | undefined) => {
+        // 读 lastError
         const err = chrome.runtime.lastError;
         if (err) {
           log.warn('send(%s) 失败：%s', kind, err.message ?? String(err));
@@ -51,6 +54,7 @@ export function send(req: RuntimeRequest): Promise<RuntimeResponse> {
         finish(res);
       });
     } catch (e) {
+      // 取异常消息文本
       const msg = e instanceof Error ? e.message : String(e);
       log.warn('send(%s) 同步抛错：%s', kind, msg);
       finish(synthFailure(kind, `扩展上下文已失效：${msg}`) as RuntimeResponse);

@@ -10,11 +10,13 @@ interface Queue {
 /** key → 待写队列 */
 const queues = new Map<string, Queue>();
 
+// 串行链：上一次落盘写完再下一次
 let chain: Promise<void> = Promise.resolve();
 
 /** 本轮是否已经排过 flush（同一 tick 内只排一次） */
 let scheduled = false;
 
+// 追加一条到环形缓冲（同步不抛）
 export function appendRing(key: string, cap: number, item: unknown): void {
   let q = queues.get(key);
   if (q === undefined) {
@@ -61,6 +63,7 @@ async function flush(): Promise<void> {
   }
 }
 
+// 等落盘队列彻底写完
 export async function ringIdle(): Promise<void> {
   do {
     await chain;

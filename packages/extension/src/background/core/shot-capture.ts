@@ -22,9 +22,11 @@ import { hostNoPortOf } from './tab-rules';
 
 const log = getLogger('shot');
 
+// 单次录制的活跃状态（内存+session）
 let active: ShotRunningState | null = null;
 let activeLoaded = false;
 
+// 截图串行队列（含配额节流）
 let chain: Promise<unknown> = Promise.resolve();
 let lastCaptureAt = 0;
 
@@ -33,6 +35,7 @@ async function loadActive(): Promise<ShotRunningState | null> {
   const got = await chrome.storage.session.get(SHOT_ACTIVE_KEY);
   const raw = (got[SHOT_ACTIVE_KEY] as ShotRunningState | undefined) ?? null;
   if (raw) {
+    // 补齐旧版单页签状态
     const tab = await chrome.tabs.get(raw.tabId).catch(() => null);
     raw.windowId = raw.windowId ?? tab?.windowId ?? -1;
     raw.tabIds = Array.isArray(raw.tabIds) && raw.tabIds.length > 0 ? raw.tabIds : [raw.tabId];
@@ -121,6 +124,7 @@ async function injectRecorder(tabId: number, sessionId: string): Promise<void> {
   if (!ack?.ok) throw new Error('录制脚本没能挂上这个页面（可能刚刷新或属受限页），请刷新页面后重试');
 }
 
+// 判断页签是否值得挂录制器
 async function recordableTab(tabId: number): Promise<chrome.tabs.Tab | null> {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab?.id || !tab.url || !/^https?:/i.test(tab.url)) return null;
@@ -128,6 +132,7 @@ async function recordableTab(tabId: number): Promise<chrome.tabs.Tab | null> {
   return tab;
 }
 
+// 把录制器挂到一个页签
 async function attachTab(tabId: number, sessionId: string): Promise<boolean> {
   if (!(await recordableTab(tabId))) return false;
   try {
@@ -151,6 +156,7 @@ async function attachTab(tabId: number, sessionId: string): Promise<boolean> {
   return true;
 }
 
+// 把录制器铺到整个浏览器页签
 async function attachAllTabs(sessionId: string): Promise<void> {
   const tabs = await chrome.tabs.query({}).catch(() => []);
   const running = await loadActive();
@@ -303,11 +309,13 @@ async function captureAndAnnotate(
     return null;
   }
 
+  // 按配额节流截图
   const wait = 600 - (Date.now() - lastCaptureAt);
   if (wait > 0) await sleep(wait);
   lastCaptureAt = Date.now();
 
   const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' }).catch((e: unknown) => {
+    // 把错误换成可照做的提示
     const msg = e instanceof Error ? e.message : String(e);
     if (/all_urls|activeTab/i.test(msg)) {
       log.warn('没有截图权限（这一步只记文字）：去「自动截图」页点「授予截图权限」可补上 tab=%d', tabId);
@@ -395,6 +403,7 @@ async function captureOne(p: ShotEventPayload, tabId: number): Promise<ShotStepM
   return meta;
 }
 
+// 处理 content 上报的点击/输入
 export async function handleShotEvent(
   p: ShotEventPayload,
   sender: chrome.runtime.MessageSender,
@@ -456,6 +465,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
       return;
     }
 
+    // 收尾前给剩余普通网页补挂
     const tabs = await chrome.tabs.query({}).catch(() => []);
     const candidates = tabs.filter((t) => t.id !== undefined && t.url && /^https?:/i.test(t.url) && !t.discarded);
     const fallback = candidates.find((t) => t.active) ?? candidates[0];

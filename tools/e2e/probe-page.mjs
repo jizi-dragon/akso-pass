@@ -73,6 +73,7 @@ async function snapFrame(frame) {
 
 let lastSig = '';
 
+// 页签快照登记簿
 const latest = new Map();
 
 function composeSnapshot() {

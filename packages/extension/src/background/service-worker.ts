@@ -9,8 +9,10 @@ import type { LogRecord } from '../shared/log';
 import { checkForUpdate, dismissUpdate, getUpdateState, openReleasePage, registerUpdateCheck } from './update-check';
 import { browserFamily, browserLabel, browserTag, browserVersion } from '../shared/browser-env';
 
+// 本模块 logger
 const log = getLogger('sw');
 
+// 落盘日志条数上限
 const LOG_PERSIST_MAX = 120;
 let logQueue: LogRecord[] = [];
 let logFlushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -49,6 +51,7 @@ function installLogPersist(): void {
   });
 }
 
+// 把落盘记录回灌内存环
 async function replayLogPersist(): Promise<void> {
   try {
     const stored = await chrome.storage.local.get(LOCAL_KEYS.logPersist);
@@ -196,6 +199,7 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       return { kind: 'shot.rename', result: await tryRun(() => renameShotSession(req.id, req.name)) };
     }
     case 'ql.diag': {
+      // SW 上下文原地诊断
       const r = await tryRun(async (): Promise<Record<string, unknown>> => {
         const out: Record<string, unknown> = {};
         out.ua = navigator.userAgent;
@@ -263,6 +267,7 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       const records = Array.isArray(req.records) ? req.records.slice(0, 50) : [];
       const accepted = restoreToRing(records);
       if (accepted > 0) {
+        // 按命名空间汇总记录
         const namespaces = [...new Set(records.map((r) => r.ns))].join(',');
         const levels = [...new Set(records.map((r) => r.level))].join(',');
         forensics('ui.log.forward', { accepted, namespaces, levels });
@@ -518,6 +523,7 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
 
     case 'debug.resolve': {
       const r = await tryRun(async () => {
+        // 按 sender.url 区分内容脚本与扩展页
         const explicit = typeof req.tabId === 'number' ? req.tabId : undefined;
         const fromContent = /^https?:/i.test(sender.url ?? '') ? sender.tab?.id : undefined;
         const tabId = fromContent
@@ -535,6 +541,7 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     }
     case 'debug.workflows': {
       const r = await tryRun(async () => {
+        // 只认内容脚本所在页签
         const tabId = /^https?:/i.test(sender.url ?? '') ? sender.tab?.id : undefined;
         if (!tabId) {
           throw new Error('只能从平台页面列出工作流');
@@ -560,6 +567,7 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
         if (target.origin !== new URL(base).origin) {
           throw new Error('只允许打开同源地址');
         }
+        // 取 sender 的页签 id
         const tabId = sender.tab?.id;
         const accountId = tabId !== undefined ? parallelSession.boundAccountOf(tabId) : undefined;
         const boundHost = tabId !== undefined ? parallelSession.boundHostOf(tabId) : undefined;
@@ -605,7 +613,9 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     case 'cloud.sync': {
       const r = await tryRun(async () => {
         invalidateCloudCache();
+        // 重新拉账号列表
         const accounts = await parallelStore.list();
+        // 取站点条数（失败不算失败）
         const sites = await parallelStore.listSites(true).catch(() => []);
         log.info('cloud.sync 完成：账号 %d / 站点 %d', accounts.length, sites.length);
         return { accounts: accounts.length, sites: sites.length };
@@ -628,10 +638,12 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       return { kind: 'cloud.logout', result: r };
     }
     case 'cloud.device.start': {
+      // 设备流第一拍（无凭据）
       const r = await tryRun(() => startDeviceFlow(req.clientName));
       return { kind: 'cloud.device.start', result: r };
     }
     case 'cloud.device.poll': {
+      // 只答当前授权状态，不排程
       const r = await tryRun(() => pollDeviceFlow());
       return { kind: 'cloud.device.poll', result: r };
     }
@@ -659,6 +671,7 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
   }
 }
 
+// 从 sender 取裸 host
 function originHostOf(raw: string | undefined): string | undefined {
   if (!raw) {
     return undefined;
@@ -671,6 +684,7 @@ function originHostOf(raw: string | undefined): string | undefined {
   }
 }
 
+// autoLoginRejected 降噪表
 const rejectSeen = new Map<string, { at: number; suppressed: number }>();
 const REJECT_DEDUPE_MS = 10_000;
 
@@ -699,6 +713,7 @@ function noteAutoLoginRejected(detail: {
   }
 }
 
+// 在新页签打开常用页面
 async function openFavoriteFromTab(
   sender: chrome.runtime.MessageSender,
   req: { path?: unknown; baseOrigin?: unknown },
@@ -712,6 +727,7 @@ async function openFavoriteFromTab(
   }
   const tabId = sender.tab?.id;
   const accountId = tabId !== undefined ? parallelSession.boundAccountOf(tabId) : undefined;
+  // 判断书签是否同站点
   let sameHost = false;
   const boundHost = tabId !== undefined ? parallelSession.boundHostOf(tabId) : undefined;
   if (boundHost) {
@@ -732,6 +748,7 @@ async function openFavoriteFromTab(
   return { url };
 }
 
+// 在来源页签读平台菜单补全路径
 async function resolveMenuUrlInPage(path: string): Promise<string> {
   try {
     const token =
@@ -829,6 +846,7 @@ async function resolveMenuUrlInPage(path: string): Promise<string> {
   }
 }
 
+// 解析常用页面的实际地址
 async function resolveFavoriteTarget(
   tab: chrome.tabs.Tab | undefined,
   path: string,
@@ -1001,6 +1019,7 @@ chrome.runtime.onMessage.addListener((req: unknown, sender, sendResponse) => {
   return true;
 });
 
+// 翻译请求的后台全流程
 async function handleTranslateRequest(rawText: string): Promise<{
   success: boolean;
   text?: string;
@@ -1024,6 +1043,7 @@ async function handleTranslateRequest(rawText: string): Promise<{
       settings.translation_provider,
     );
 
+    // 校验译文有效性
     const invalid = validateTranslation(result.text, settings.target_language);
     if (invalid) {
       return { success: false, error: invalid };
@@ -1035,6 +1055,7 @@ async function handleTranslateRequest(rawText: string): Promise<{
       };
     }
 
+    // 把译文转成 snake_case
     const finalText = toSnakeCase(result.text);
 
     void appendTranslationHistory({
@@ -1057,6 +1078,7 @@ async function handleTranslateRequest(rawText: string): Promise<{
   }
 }
 
+// 设置页「测试连接」
 async function handleDeepseekTest(): Promise<{
   success: boolean;
   text?: string;
@@ -1080,8 +1102,10 @@ async function handleDeepseekTest(): Promise<{
   }
 }
 
+// 切换成功后等刷新的宽限
 const STATUS_RELOAD_GRACE_MS = 300;
 
+// 实例状态缓存 30 秒
 const STATUS_CACHE_TTL_MS = 30_000;
 const statusCache = new StatusCache<StatusList>(STATUS_CACHE_TTL_MS, 30);
 
@@ -1184,12 +1208,15 @@ async function statusChangeFor(
 const WHEEL_PAGE = 'ui/wheel/wheel.html';
 const WHEEL_W = 720;
 const WHEEL_H = 760;
+// 兜底浮层脚本路径
 const WHEEL_OVERLAY_FILE = 'content/wheel-overlay.js';
 
+// 会话内记忆轮盘窗口 id
 let wheelWinId: number | null = null;
 /** 触发去抖：命令重放/系统连击不会开后又立刻关 */
 let lastToggleAt = 0;
 
+// 小窗/标签页模式的轮盘 URL
 function wheelPageUrl(host: string): string {
   const url = new URL(chrome.runtime.getURL(WHEEL_PAGE));
   if (host) {
@@ -1204,6 +1231,7 @@ chrome.windows.onRemoved.addListener((winId) => {
   }
 });
 
+// 浏览器授权变化时同步缓存
 function onBrowserPermissionsChanged(what: string): void {
   log.info('浏览器层授权变化（%s）⇒ 清授权健康缓存并重新门控', what);
   invalidateEnforcementCache();
@@ -1220,6 +1248,7 @@ chrome.permissions.onRemoved.addListener((perms) => {
   onBrowserPermissionsChanged(`removed ${(perms.origins ?? []).join(',') || '(无 origins)'}`);
 });
 
+// 取起始盒子：当前页站点关联盒
 async function wheelContextFor(
   hostHint: string,
   tab?: chrome.tabs.Tab,
@@ -1380,6 +1409,7 @@ chrome.commands.onCommand.addListener((command) => {
   }
 });
 
+// 把翻译命令转给当前页签
 async function runTranslateHotkey(): Promise<void> {
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -1394,6 +1424,7 @@ async function runTranslateHotkey(): Promise<void> {
   }
 }
 
+// 取翻译命令当前键位
 async function currentTranslateShortcut(): Promise<string> {
   try {
     const commands = await chrome.commands.getAll();
@@ -1403,6 +1434,7 @@ async function currentTranslateShortcut(): Promise<string> {
   }
 }
 
+// 常用页面书签轮盘的状态戳
 let lastFavToggleAt = 0;
 async function toggleFavoritesOverlay(): Promise<void> {
   const now = Date.now();
@@ -1427,6 +1459,7 @@ async function toggleFavoritesOverlay(): Promise<void> {
   }
 }
 
+// 调试跳转轮盘的状态戳
 let lastDebugToggleAt = 0;
 async function toggleDebugOverlay(): Promise<void> {
   const now = Date.now();
@@ -1450,6 +1483,7 @@ async function toggleDebugOverlay(): Promise<void> {
   }
 }
 
+// 实例状态轮盘的状态戳
 let lastStatusToggleAt = 0;
 async function toggleStatusOverlay(): Promise<void> {
   const now = Date.now();
@@ -1458,6 +1492,7 @@ async function toggleStatusOverlay(): Promise<void> {
   }
   lastStatusToggleAt = now;
   try {
+    // 取当前活动页签
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (!tab?.id || !tab.url || !/^https?:/i.test(tab.url)) {
       void flashBadge('—');
@@ -1486,6 +1521,7 @@ async function flashBadge(text: string): Promise<void> {
   }
 }
 
+// 启动时记录实际生效的快捷键
 async function logCommandBindings(): Promise<void> {
   try {
     const cmds = await chrome.commands.getAll();

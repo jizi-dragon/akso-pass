@@ -48,6 +48,7 @@ function hideNotice(node: HTMLElement): void {
   node.classList.add('hidden');
 }
 
+// 全站读取授权文案
 const PERM_TEXT_DEFAULT =
   '还没有「在所有网站上读取数据」权限：每一个步骤都只会记文字、没有截图。';
 
@@ -58,6 +59,7 @@ async function refreshPermission(): Promise<void> {
 }
 
 function askPermission(): void {
+  // 请求全站读取授权
   const asked = chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
   void (async () => {
     const ok = await asked;

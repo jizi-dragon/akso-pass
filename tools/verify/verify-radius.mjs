@@ -9,13 +9,16 @@ const ROOT = resolve(HERE, '..', '..');
 const SRC = join(ROOT, 'packages', 'extension', 'src');
 const CLOUD_CSS = resolve(ROOT, '..', 'akso-cloud', 'app', 'web', 'static', 'site.css');
 
+// 四档圆角值
 const EXPECTED = {
   '--sb-radius-sm': '8px',
   '--sb-radius': '12px',
   '--sb-radius-lg': '16px',
   '--sb-radius-pill': '999px',
 };
+// 云端侧圆角变量名
 const CLOUD_NAMES = ['--r-s', '--r-m', '--r-l', '--r-full'];
+// 令牌→档号
 const EXPECTED_TIER = {
   '--sb-radius-sm': 0, '--sb-radius': 1, '--sb-radius-lg': 2, '--sb-radius-pill': 3,
 };
@@ -81,6 +84,7 @@ for (const p of files) {
   for (const m of text.matchAll(RX)) {
     total += 1;
     const body = m[1];
+    // 剩下的圆角值
     const rest = body.replace(/var\(\s*--sb-radius[\w-]*\s*(?:,\s*[\d.]+px\s*)?\)/g, 'VAR');
     for (const mm of rest.matchAll(/([\d.]+px)/g)) {
       naked.push(`${rel}  border-radius: ${body.trim().slice(0, 60)}  (${mm[1]})`);
@@ -120,6 +124,7 @@ const inShadow = strings.reduce((n, [, , b]) => n + (b.match(/var\(--sb-radius/g
 check('自证：Shadow DOM 那份里确实有圆角引用（否则上两条恒真）', inShadow > 0, `${inShadow} 处`);
 
 console.log('\n=== ⑥ 几个同名选择器必须停在指定档 ===');
+// 角色→档小名单
 const ROLES = {
   // 选择器                 期望档
   '.card': 2,                 // 卡片 → 16
@@ -158,6 +163,7 @@ check('自证：确实匹配到了名单里的选择器（否则上一条恒真�
 check('名单里的选择器都停在指定档', roleBad.length === 0,
   roleBad.slice(0, 5).join(' / ') || `${roleRows.length} 处全部就位`);
 
+// 失败断言数
 const bad = results.filter((r) => !r).length;
 console.log(`\n=== 汇总：${results.length - bad}/${results.length} 通过 ===`);
 console.log(bad === 0 ? 'RESULT: OK' : `RESULT: ${bad} 处不符`);

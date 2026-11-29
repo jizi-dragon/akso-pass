@@ -14,6 +14,7 @@ const LOG_TS = join(SRC, 'shared', 'log.ts');
 const SW_TS = join(SRC, 'background', 'service-worker.ts');
 const PANEL_TS = join(SRC, 'ui', 'parallel', 'parallel.ts');
 const PS_TS = join(SRC, 'background', 'core', 'parallel-session.ts');
+// parallel-store 源文件
 const PSTORE_TS = join(SRC, 'background', 'core', 'parallel-store.ts');
 const MSGS_TS = join(SRC, 'shared', 'messages.ts');
 const TABRULES_TS = join(SRC, 'background', 'core', 'tab-rules.ts');
@@ -23,6 +24,7 @@ const PH_TS = join(SRC, 'ui', 'parallel', 'parallel.html');
 const ACACHE_TS = join(SRC, 'background', 'core', 'account-cache.ts');
 const FAV_TS = join(SRC, 'background', 'core', 'favorites.ts');
 const SAUTH_TS = join(SRC, 'background', 'core', 'site-auth.ts');
+// 翻译页源文件
 const TRANSLATE_TS = join(SRC, 'ui', 'translate', 'translate.ts');
 const WHEEL_TS = join(SRC, 'ui', 'wheel', 'wheel.ts');
 
@@ -233,6 +235,7 @@ function runCheck() {
 
 const failures = [];
 
+// 待写回文件（退出即还原）
 let PENDING = null; // { file, content } | null
 
 function restorePending() {
@@ -261,6 +264,7 @@ for (const c of CASES) {
   const original = readFileSync(c.file, 'utf8');
   PENDING = { file: c.file, content: original };   // ★ 改动前登记，供中断时还原
   const short = c.file.slice(ROOT.length + 1);
+  // 是否 CRLF 文件
   const crlf = original.includes('\r\n');
   const norm = (s) => s.replace(/\r\n/g, '\n');
   const originalN = norm(original);

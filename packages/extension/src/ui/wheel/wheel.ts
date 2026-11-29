@@ -11,11 +11,13 @@ import {
 } from './wheel-core';
 import { buildAccountGrid } from './grid-core';
 
+// 小窗 logger
 const log = getForwardingLogger('wheel');
 installLogForwarding();
 
 const wheelEl = document.getElementById('wheel') as HTMLDivElement;
 const PARALLEL_PAGE = chrome.runtime.getURL('ui/parallel/parallel.html');
+// 小窗带过来的当前页 host
 const bootHost = new URLSearchParams(location.search).get('host') ?? '';
 
 /* 启动宽限后再武装失焦关闭（创建瞬间可能误触发 blur） */
@@ -41,6 +43,7 @@ async function fetchAccounts(): Promise<WheelAccount[]> {
   return res.result.data;
 }
 
+// 读盒子配置（不裸吞）
 async function readBoxConfig(): Promise<{
   boxList: string[]; defaultBox: string; disabledBoxes: string[];
 }> {
@@ -74,6 +77,7 @@ async function fetchPages(): Promise<{
   const defaultBoxStore = cfg.defaultBox || DEFAULT_BOX;
   const disabledStore = cfg.disabledBoxes;
   const disabled = new Set(disabledStore);
+  // 轮盘分页（滤掉禁用盒）
   const pages = groupPagesByBox(accounts, defaultBoxStore).filter((p) => !disabled.has(p.label));
   const seen = new Set(pages.map((p) => p.label));
   for (const name of remembered) {
@@ -127,7 +131,9 @@ function onKey(e: KeyboardEvent): void {
   window.close();
 }
 
+// 3s 轮询指纹
 let lastFingerprint = '';
+// 起始盒子只应用一次
 let preferredApplied = false;
 function fingerprint(grouped: { label: string; accounts: WheelAccount[] }[]): string {
   return JSON.stringify(grouped.map((p) => [p.label, p.accounts.map((a) => a.id)]));

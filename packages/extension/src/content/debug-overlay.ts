@@ -10,6 +10,7 @@ const WIN = window as typeof window & {
 };
 const HOST_ID = 'ql-debug-overlay-host';
 
+// 一页容量（复用内核常量）
 const PER_PAGE = GRID_SLOTS;
 
 const DEBUG_CSS = `
@@ -73,6 +74,7 @@ async function mount(): Promise<void> {
 
   const hintText = hint.querySelector('[data-el="hint-text"]') as HTMLElement | null;
 
+  // 页脚：复制按钮与消息
   const foot = document.createElement('div');
   foot.className = 'dbg-copies';
   const back = makeCopyButton('← 返回');
@@ -88,6 +90,7 @@ async function mount(): Promise<void> {
   let page = 0;
   let failText = '';
   let closing = false;
+  // 第二层视图：工作流/菜单
   let view: 'targets' | 'workflows' | 'menus' = 'targets';
   let workflows: DebugWorkflowRef[] | null = null;
   let wfFail = '';
@@ -115,6 +118,7 @@ async function mount(): Promise<void> {
   };
   WIN.__QL_DEBUG_CLEANUP__ = close;
 
+  // 页面隐藏时关闭调试浮层
   function onVisibilityChange(): void {
     if (document.visibilityState === 'hidden') {
       close();
@@ -188,6 +192,7 @@ async function mount(): Promise<void> {
     }
   };
 
+  // 进入工作流第二层
   const openWorkflows = async (): Promise<void> => {
     const objectId = links?.object.id;
     if (!objectId) {
@@ -229,6 +234,7 @@ async function mount(): Promise<void> {
     }
   };
 
+  // 进入业务菜单第二层
   const openMenus = (): void => {
     if (!links || links.menus.length === 0) {
       setMsg('该对象没有匹配的业务菜单', 'bad');
@@ -240,6 +246,7 @@ async function mount(): Promise<void> {
     draw();
   };
 
+  // 唯一绘制入口
   function draw(): void {
     const data = links;
     const wfMode = view === 'workflows';

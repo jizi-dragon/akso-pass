@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+// 仓库根（上两层）
 const ROOT = resolve(HERE, '..', '..');
 const COPY = join(ROOT, 'tmp', 'falsify-loglevel');
 const LOG_REL = join('packages', 'extension', 'src', 'shared', 'log.ts');
@@ -15,6 +16,7 @@ const check = (name, ok, extra = '') => {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`);
 };
 
+// 建可构建副本
 function buildCopy() {
   rmSync(COPY, { recursive: true, force: true });
   mkdirSync(COPY, { recursive: true });
@@ -66,9 +68,11 @@ if (b.code !== 0) {
 let g = gate();
 check('基线：第 16 节全绿', g.code === 0, fails(g.sec).join(' / ').slice(0, 110));
 
+// 副本里的日志文件
 const LOG_PATH = join(COPY, LOG_REL);
 const LOG_ORIGINAL = readFileSync(LOG_PATH, 'utf8');
 
+/** 在原文件上做一次替换（锚点必须恰好命中1次），返回是否成功。 */
 function pokeInPlace(oldStr, newStr) {
   const crlf = LOG_ORIGINAL.includes('\r\n');
   const n = LOG_ORIGINAL.replace(/\r\n/g, '\n');

@@ -13,7 +13,9 @@ import { getLogger } from '../../shared/log';
 
 const log = getLogger('cloud-device');
 
+// 设备自报名（批准页显示）
 export const DEVICE_CLIENT_NAME = 'Chrome 扩展 · Akso Pass';
+// 服务端 interval 缺省秒数
 const FALLBACK_INTERVAL_S = 3;
 
 interface DeviceSession {
@@ -27,6 +29,7 @@ interface DeviceSession {
   expiresAt: number;
 }
 
+// 当前设备授权会话（null=无）
 let session: DeviceSession | null = null;
 
 function asRecord(v: unknown): Record<string, unknown> {
@@ -37,12 +40,15 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v.trim() : '';
 }
 
+// 读秒数字段，非法回退
 function seconds(v: unknown, fallback: number): number {
   const n = typeof v === 'number' ? v : Number(v);
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
 }
 
+// 发起设备授权（弃旧会话）
 export async function startDeviceFlow(clientName: string = DEVICE_CLIENT_NAME): Promise<CloudDeviceStart> {
+  // 上一会话是否被顶掉
   const replaced = session !== null;
   session = null;
   log.debug('device-start 发起（clientName=%s，丢弃上一个会话=%s）', clientName, replaced);
@@ -90,6 +96,7 @@ export async function startDeviceFlow(clientName: string = DEVICE_CLIENT_NAME): 
   };
 }
 
+// 轮询一次授权状态
 export async function pollDeviceFlow(): Promise<CloudDevicePoll> {
   const current = session;
   if (!current) {
@@ -136,6 +143,7 @@ export async function pollDeviceFlow(): Promise<CloudDevicePoll> {
     const fernetKey = str(data.fernetKey) || str(asRecord(data.user).fernetKey);
     const user = asRecord(data.user);
     let email = str(data.email) || str(user.email);
+    // 记下展示名与头像
     const displayName = str(user.displayName);
     const avatar = str(user.avatar);
     const baseUrl = current.baseUrl;
@@ -176,6 +184,7 @@ export async function pollDeviceFlow(): Promise<CloudDevicePoll> {
   throw new Error(`设备授权返回了未知状态「${status || '(空)'}」：已停止轮询，请重新发起登录`);
 }
 
+// 放弃本次授权，返回是否取消
 export function cancelDeviceFlow(): boolean {
   const had = session !== null;
   session = null;

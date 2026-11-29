@@ -1,6 +1,7 @@
 // 翻译设置唯一定义处
 import { normalizeEngineId, type EngineId } from './engines';
 
+// 目标语言白名单
 export const TARGET_LANGUAGES = [
   { code: 'en', label: '英语 (English)' },
   { code: 'zh-CN', label: '中文简体' },
@@ -29,6 +30,7 @@ export interface TranslationSettings {
   translation_provider: EngineId;
 }
 
+// 翻译设置默认值
 export const TRANSLATION_DEFAULTS: TranslationSettings = {
   translate_enabled: true,
   floating_icon_enabled: true,
@@ -43,6 +45,7 @@ const SYNC_KEYS = Object.keys(TRANSLATION_DEFAULTS) as (keyof TranslationSetting
 /** 语言码白名单（防止把手改过的野值直接喂给引擎拼 URL） */
 const LANG_CODES = new Set<string>(TARGET_LANGUAGES.map((l) => l.code));
 
+// 把设置归一成可用形态
 export function normalizeTranslationSettings(raw: unknown): TranslationSettings {
   const r = (raw ?? {}) as Partial<Record<keyof TranslationSettings, unknown>>;
   const lang = String(r.target_language ?? '');
@@ -56,6 +59,7 @@ export function normalizeTranslationSettings(raw: unknown): TranslationSettings 
   };
 }
 
+// 读翻译设置（已归一）
 export async function loadTranslationSettings(
   area: chrome.storage.StorageArea = chrome.storage.sync,
 ): Promise<TranslationSettings> {
@@ -63,6 +67,7 @@ export async function loadTranslationSettings(
   return normalizeTranslationSettings(stored);
 }
 
+// 写翻译设置（只写白名单键）
 export async function saveTranslationSettings(
   patch: Partial<TranslationSettings>,
   area: chrome.storage.StorageArea = chrome.storage.sync,

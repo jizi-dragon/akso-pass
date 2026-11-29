@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+// 仓库根（上两层）
 const ROOT = resolve(HERE, '..', '..');
 const SRC = join(ROOT, 'packages', 'extension', 'src');
 
@@ -13,6 +14,7 @@ function check(label, ok, detail = '') {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${label}${detail ? `  ${detail}` : ''}`);
 }
 
+// storage 桩
 const store = {};
 const chromeStub = {
   storage: {
@@ -23,7 +25,9 @@ const chromeStub = {
   },
 };
 
+// 加载 esbuild
 const esbuild = await import('esbuild');
+// 打被测模块的 bundle
 const bundle = await esbuild.build({
   stdin: {
     contents: [
@@ -44,8 +48,10 @@ const bundle = await esbuild.build({
 });
 const code = bundle.outputFiles[0].text;
 
+// 取 bundle 导出
 const mod = new Function('chrome', `${code}\nreturn __qlPs;`)(chromeStub);
 const { forensics } = mod;
+// 取 ringIdle 导出
 const { ringIdle } = mod;
 
 check('模块能在最小 chrome 桩下求值', typeof forensics === 'function',
@@ -147,6 +153,7 @@ console.log('\n=== 4. 结构：`forensics`/`diag` 的落盘点必须过打码 ==
   check('`forensics` 用了 redact（值形状打码）', !!fBody && fBody.includes('redact('));
   check('`diag` 用了 redact', !!dBody && dBody.includes('redact('));
 
+  // 反向查裸写落点
   const suspicious = [];
   for (const key of ['ql:diag', 'ql:forensics']) {
     const re = new RegExp(`local\\.set\\(\\{[^}]*${key.replace(':', '\\:')}`, 'g');
@@ -182,6 +189,7 @@ console.log('\n=== 5. 打码代码绝不能抛（抛异常会终止 MV3 的 work
   check('BigInt 被安全串化', raw.includes('123n'));
 }
 
+// 通过断言数
 const passed = results.filter(Boolean).length;
 console.log(`\n=== 汇总：${passed}/${results.length} 通过 ===`);
 if (passed !== results.length) {

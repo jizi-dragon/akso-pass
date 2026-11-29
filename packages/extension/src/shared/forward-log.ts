@@ -5,6 +5,7 @@ import { setForwarder } from './log';
 /** 幂等标记：同一页面里重复调用只装一次 */
 let installed = false;
 
+// 装上跨环境日志转发器
 export function installLogForwarding(): void {
   if (installed) {
     return;

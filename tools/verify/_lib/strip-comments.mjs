@@ -1,9 +1,11 @@
 // 字符串感知的注释剥离器
 
+// 把注释换成空格（保留行号）
 export function stripComments(src) {
   let out = '';
   let i = 0;
   const n = src.length;
+  // 当前字符串定界符
   let quote = null;
 
   while (i < n) {

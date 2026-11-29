@@ -20,6 +20,7 @@ function buildCopy() {
   for (const rel of ['packages/extension/src', 'tools/verify']) {
     fs.cpSync(path.join(ROOT, rel), path.join(COPY, rel), { recursive: true, force: true });
   }
+  // akso-cloud 的 CSS 路径
   const cloudCss = path.resolve(ROOT, '..', 'akso-cloud', 'app', 'web', 'static', 'site.css');
   if (fs.existsSync(cloudCss)) {
     const dest = path.join(COPY, '..', 'akso-cloud', 'app', 'web', 'static');
@@ -34,6 +35,7 @@ function resetFiles() {
   }
 }
 
+/** 注入；返回false表示锚点没唯一命中（判据脚本本身该改） */
 function poke(rel, from, to) {
   const p = path.join(COPY, rel);
   const src = fs.readFileSync(p, 'utf8');
@@ -49,6 +51,7 @@ function poke(rel, from, to) {
   return true;
 }
 
+// 跑副本判据取退出码
 function runGate() {
   try {
     return { code: 0, out: execFileSync('node', [GATE], { cwd: COPY, encoding: 'utf8' }) };

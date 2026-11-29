@@ -68,6 +68,7 @@ for (let i = 0; i < 15; i++) {
 await tab1.evaluate(([t, u]) => { localStorage.setItem('__auth_token__', t); localStorage.setItem('__auth_user__', u); }, [JWT_A, USER_A]);
 await sleep(1200);
 
+// 平台新开子页签应继承
 const [tab2] = await Promise.all([
   ctx.waitForEvent('page'),
   tab1.evaluate(() => window.open('https://example.com/', '_blank')),

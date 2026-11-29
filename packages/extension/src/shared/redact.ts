@@ -1,7 +1,9 @@
 // 日志强制打码
 
+// 打码占位符
 export const REDACTED = '«已打码»';
 
+// 打码规则（顺序有意义）
 const RULES: Array<{ name: string; re: RegExp; to: string }> = [
   {
     name: '引号值',

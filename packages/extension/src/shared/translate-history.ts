@@ -53,6 +53,7 @@ export async function loadTranslationHistory(area: Area = chrome.storage.local):
   }
 }
 
+// 翻译历史写入串行链
 let writeChain: Promise<unknown> = Promise.resolve();
 
 export function appendTranslationHistory(

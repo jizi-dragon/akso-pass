@@ -5,10 +5,13 @@ import type { LlmSettings } from './llm-settings';
 
 export const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/chat/completions';
 
+// DeepSeek 请求超时（ms）
 export const DEEPSEEK_TIMEOUT_MS = 15_000;
 
+// 单次翻译输入上限
 export const DEEPSEEK_MAX_INPUT_CHARS = 8000;
 
+/** 给模型的输出上限；8K已能覆盖8K字符输入的大多数翻译。 */
 const DEEPSEEK_MAX_OUTPUT_TOKENS = 8192;
 
 const LANGUAGE_NAME: Record<string, string> = {
@@ -38,6 +41,7 @@ export interface DeepSeekMessage {
   content: string;
 }
 
+// 构造 DeepSeek 请求消息
 export function buildDeepSeekMessages(
   text: string,
   target: string,
@@ -111,6 +115,7 @@ export function deepSeekHttpError(status: number, body: string): Error {
   return new Error(`DeepSeek 请求失败（HTTP ${status}）${details ? `：${details}` : ''}`);
 }
 
+// 调 DeepSeek 翻译（不重试）
 export async function translateWithDeepSeek(
   text: string,
   target: string,

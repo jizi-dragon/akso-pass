@@ -11,6 +11,7 @@ import { getLogger } from '../../shared/log';
 import { stampLocal } from '../../shared/time';
 import { appendRing } from './ring-write';
 
+// 本模块 logger（热路径）
 const log = getLogger('parallel-session');
 
 interface ParBinding {
@@ -28,30 +29,41 @@ interface TokenSnapshot {
 }
 
 const bindings = new Map<number, ParBinding>();
+// 亲子继承候选（授权前不动作）
 const pendingAdoptions = new Map<number, { accountId: string; host: string; expires: number }>();
 const PENDING_ADOPT_TTL = 30_000;
+// 继承页签落登录页的重来额度
 const loginGrace = new Map<number, number>();
 const LOGIN_GRACE_LIMIT = 2;
+// 新页签亲缘待判窗口
 const adoptProbe = new Map<number, { openerId: number; at: number }>();
+// 站点开窗证据：新页签→来源
 const pageOpenTargets = new Map<number, number>();
+// 判断页签是否正在导航
 function isNavigating(tab: chrome.tabs.Tab): boolean {
   const pending = (tab.pendingUrl || '').trim();
   const current = (tab.url || '').trim();
   return Boolean(pending) && pending !== current;
 }
+// 亲缘待判窗口毫秒数
 const ADOPT_PROBE_DELAY = 40;
 /** 待判表兜底 TTL：页签被立刻关掉、或事件没来时靠它清 */
 const ADOPT_PROBE_TTL = 10_000;
+// 冷启动门：等 restore 完成
 let readyPromise: Promise<void> | undefined;
 const tokens = new Map<string, TokenSnapshot>();
+/** 授权健康缓存：host→是否可执行（已授权且未被手动停用） */
 const enforcement = new Map<string, boolean>();
+// MAIN 壳 Cookie 袋键名
 const COOKIE_BAG_KEY = '__ql_cookies__';
 
+// 诊断埋点写 ql:diag 环
 async function diag(msg: string): Promise<void> {
   // ★ 落盘前强制打码（见 `forensics` 的说明）。
   appendRing('ql:diag', 60, redact(`${stampLocal()} ${msg}`));
 }
 
+// 登录失败现场取证写 ql:forensics
 export async function forensics(ev: string, detail: Record<string, unknown> = {}): Promise<void> {
   appendRing(LOCAL_KEYS.forensics, 120, {
     t: Date.now(),
@@ -65,6 +77,7 @@ async function readBlockedHosts(): Promise<Set<string>> {
   return new Set((stored[LOCAL_KEYS.blockedHosts] as string[] | undefined) ?? []);
 }
 
+// 判断 host 网络平面是否可执行
 async function isEnforceable(host: string): Promise<boolean> {
   const cached = enforcement.get(host);
   if (cached !== undefined) {
@@ -111,6 +124,7 @@ export function invalidateEnforcementCache(): void {
   enforcement.clear();
 }
 
+// 预热授权健康缓存
 export async function warmEnforcementCache(hosts: string[]): Promise<void> {
   await Promise.all([...new Set(hosts)].map((h) => isEnforceable(h).catch(() => undefined)));
 }
@@ -160,6 +174,7 @@ async function applyTitle(tabId: number, tabName: string): Promise<void> {
   }
 }
 
+// 按 tabId 缓存待登录凭证
 async function setPendingAutoLogin(tabId: number, username: string, password: string): Promise<void> {
   await chrome.storage.session.set({
     [`${SESSION_KEYS.pendingAutoLogins}:${tabId}`]: { username, password, at: Date.now() },
@@ -209,6 +224,7 @@ async function captureToken(accountId: string, host: string, rawToken: string): 
   await syncAccountRules(accountId, host);
 }
 
+// JWT 载荷稳定标识（去时效字段）
 function jwtStableIdentity(token: string): string | null {
   try {
     const part = token.split('.')[1];
@@ -247,6 +263,7 @@ function jwtStableIdentity(token: string): string | null {
   }
 }
 
+// 键序无关的规范化序列化
 function sortedStringify(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map((v) => sortedStringify(v)).join(',')}]`;
@@ -258,6 +275,7 @@ function sortedStringify(value: unknown): string {
   return JSON.stringify(value);
 }
 
+// 从 auth_user 值取用户名主体
 function authUserIdentity(value: string): string | null {
   try {
     const obj = JSON.parse(value) as Record<string, unknown>;
@@ -276,6 +294,7 @@ function authUserIdentity(value: string): string | null {
   }
 }
 
+// 把叛逃页签转回原始页签
 async function defectTabToRaw(tabId: number, accountId: string, host: string, reason: string): Promise<void> {
   void diag(`defect(${tabId}) 账号=${accountId} @${host} 身份叛逃（${reason}）→ 转为原始页签`);
   void forensics('defect', { tabId, accountId, reason });
@@ -296,6 +315,7 @@ async function defectTabToRaw(tabId: number, accountId: string, host: string, re
   void chrome.tabs.reload(tabId).catch(() => undefined);
 }
 
+// 身份类 Cookie 黑名单
 const IDENTITY_COOKIE_BLACKLIST = new Set(['__auth_token__', '__auth_user__', '__device_fp__']);
 
 interface JarCookie {
@@ -306,8 +326,10 @@ interface JarCookie {
   secure: boolean;
 }
 
+// 登录前 jar 基线（按账号）
 const preJarMap = new Map<string, JarCookie[]>();
 
+// 取账号站点协议（缺省 https）
 async function schemeOfAccount(accountId: string): Promise<Scheme> {
   try {
     const account = await parallelStore.get(accountId);
@@ -333,6 +355,7 @@ function cookieUrl(c: { domain: string; path: string; secure: boolean }): string
   return `${c.secure ? 'https' : 'http'}://${host}${c.path || '/'}`;
 }
 
+// 从真实 jar 移除一枚 Cookie
 async function removeJarCookie(c: { name: string; domain: string; path: string; secure: boolean }): Promise<void> {
   try {
     await chrome.cookies.remove({ url: cookieUrl(c), name: c.name });
@@ -341,6 +364,7 @@ async function removeJarCookie(c: { name: string; domain: string; path: string; 
   }
 }
 
+// 按差集清扫本次登录新写的 Cookie
 async function sweepLoginCookiesFromJar(accountId: string, host: string, captured: Array<{ name: string; value: string }>): Promise<void> {
   const pre = preJarMap.get(accountId);
   if (!pre) {
@@ -367,6 +391,7 @@ async function sweepLoginCookiesFromJar(accountId: string, host: string, capture
   void diag(`sweep(${accountId}) 差集清扫 ${removed} 枚（jar 现存 ${jarNow.length}，原生保护 ${protectedCount}）`);
 }
 
+// Cookie 写入者归属表
 const cookieAttribution = new Map<string, { bound: boolean; at: number }>();
 const ATTRIBUTION_LIMIT = 800;
 
@@ -392,6 +417,7 @@ function trackCookieAttribution(details: { tabId: number; responseHeaders?: { na
   }
 }
 
+// 最后一个绑定页签关闭时终结登录态
 async function terminateLoginState(accountId: string, host: string): Promise<void> {
   const snap = tokens.get(accountId);
   if (!snap || (!snap.token && !snap.cookies?.length && !snap.authUser)) {
@@ -429,6 +455,7 @@ async function terminateLoginState(accountId: string, host: string): Promise<voi
   await persistTokens();
 }
 
+// 持续驱逐撞快照的 jar 写入
 async function evictJarCookie(change: chrome.cookies.CookieChangeInfo): Promise<void> {
   const c = change.cookie;
   if (!c.value) {
@@ -447,6 +474,7 @@ async function evictJarCookie(change: chrome.cookies.CookieChangeInfo): Promise<
   if (!known.has(key)) {
     return;
   }
+  // 原始页签写 jar 一律保留
   const attr = cookieAttribution.get(key);
   if (!attr || !attr.bound) {
     void diag(`evict 跳过 ${c.name}（写入者非绑定页签——原生会话受保护）`);
@@ -456,6 +484,7 @@ async function evictJarCookie(change: chrome.cookies.CookieChangeInfo): Promise<
   void diag(`evict jar cookie ${c.name}（命中账号快照·绑定页签写入）@ ${c.domain}`);
 }
 
+// 登录时点快照站内 Cookie
 async function snapshotLoginCookies(accountId: string, host: string): Promise<void> {
   const snap = tokens.get(accountId);
   if (!snap?.token) {
@@ -467,6 +496,7 @@ async function snapshotLoginCookies(accountId: string, host: string): Promise<vo
     const before = list.length;
     const jarCookies = list.filter((c) => !IDENTITY_COOKIE_BLACKLIST.has(c.name));
     if (snap.cookies?.length) {
+      // 合并登录时点 jar 与暂存袋值
       const merged = new Map(snap.cookies.map((c) => [c.name, c.value]));
       for (const c of jarCookies) {
         merged.set(c.name, c.value);
@@ -484,12 +514,14 @@ async function snapshotLoginCookies(accountId: string, host: string): Promise<vo
   }
 }
 
+// 合并 Cookie 快照（增删改）
 async function mergeCookieSnapshot(
   accountId: string,
   host: string,
   updates: { name: string; value: string }[],
   removals: Set<string>,
 ): Promise<boolean> {
+  // 取快照供登录请求回放
   const snap = tokens.get(accountId) ?? {};
   const next = new Map((snap.cookies ?? []).map((c) => [c.name, c.value]));
   let changed = false;
@@ -520,6 +552,7 @@ async function mergeCookieSnapshot(
   return true;
 }
 
+// 解析 Set-Cookie（含作废）
 function parseSetCookie(raw: string): { name: string; value: string; remove: boolean } | null {
   const first = raw.split(';')[0] ?? '';
   const eq = first.indexOf('=');
@@ -551,8 +584,10 @@ function parseSetCookie(raw: string): { name: string; value: string; remove: boo
 const FAIL_DIAG_WINDOW = 5_000;
 /** 分桶上限：host 再多也不会让这张表一直涨 */
 const FAIL_DIAG_BUCKETS_MAX = 64;
+// 失败取证限流计数表
 const failDiagBuckets = new Map<string, { at: number; skipped: number }>();
 
+// 绑定页签失败响应留痕
 async function reportFailureStatus(details: {
   tabId: number;
   url: string;
@@ -609,6 +644,7 @@ async function captureResponseCookies(
     accountId = binding?.accountId;
     bindHost = binding?.host;
   } else if (details.tabId <= 0) {
+    // 只有唯一归属账号才可判定
     const unique = new Set([...bindings.values()].map((b) => b.accountId));
     if (unique.size === 1) {
       const only = [...bindings.values()][0];
@@ -635,6 +671,7 @@ async function captureResponseCookies(
   const bindHostname = hostNoPortOf(bindHost);
   const parent = parentDomainOf(bindHostname);
   if (urlHostname !== bindHostname && !urlHostname.endsWith(`.${parent}`)) {
+    // 记录响应头供现场诊断
     const headers = details.responseHeaders ?? [];
     const cd = headers.find((h) => h.name.toLowerCase() === 'content-disposition');
     const ct = headers.find((h) => h.name.toLowerCase() === 'content-type');
@@ -673,6 +710,7 @@ async function captureResponseCookies(
   }
 }
 
+// 合法 Cookie 名字符集正则
 const COOKIE_NAME_RE = /^[!#$%&\x27*+\-.^_\x60|~0-9A-Za-z]+$/;
 const MAX_COOKIE_VALUE = 4096;
 const MAX_COOKIE_PAIRS = 200;
@@ -683,6 +721,7 @@ function saneCookiePair(name: string, value: string): boolean {
   return !/[\x00-\x1f\x7f;]/.test(value);
 }
 
+// 合并 MAIN 壳上报的 Cookie 袋
 async function mergeBagIntoSnapshot(accountId: string, host: string, bag: Record<string, string>): Promise<void> {
   const updates: { name: string; value: string }[] = [];
   let rejected = 0;
@@ -720,6 +759,7 @@ function cookieHeaderOf(accountId: string): string | null {
   return filtered.map((c) => `${c.name}=${c.value}`).join('; ');
 }
 
+// 同步账号 token 到各绑定页签
 async function syncAccountRules(accountId: string, host: string): Promise<void> {
   await ensureReady();
   const bound = boundTabsOf(accountId);
@@ -745,6 +785,7 @@ async function syncAccountRules(accountId: string, host: string): Promise<void> 
   }
 }
 
+// 冷启动门（复用同一 promise）
 function ensureReady(): Promise<void> {
   if (!readyPromise) {
     readyPromise = parallelSession.restore().catch(() => undefined);
@@ -786,6 +827,7 @@ export const parallelSession = {
         tabId = existing;
       }
     }
+    // 是否复用了已有页签
     const reused = tabId !== null;
     void forensics('open', {
       accountId,
@@ -795,6 +837,7 @@ export const parallelSession = {
       box: account.box ?? null,
     });
 
+    // 登录前 jar 基线只记一次
     const preJarDone = { v: false };
     const capturePreJarOnce = async (): Promise<void> => {
       if (preJarDone.v) {
@@ -804,6 +847,7 @@ export const parallelSession = {
       await capturePreJar(account.id, account.siteHost);
     };
 
+    // 绑定与待登录凭证先于导航落地
     const bindAndStage = async (
       targetTabId: number,
       withCredentials = true,
@@ -839,6 +883,7 @@ export const parallelSession = {
       }
     };
 
+    // 建页签并依次绑定、落凭证、导航
     const newTab = async (url: string): Promise<{ tab: chrome.tabs.Tab; staged: string }> => {
       await capturePreJarOnce();
       const tab = await chrome.tabs.create({ url: 'about:blank' });
@@ -892,6 +937,7 @@ export const parallelSession = {
         hadToken: Boolean(stale?.token),
       });
     } else {
+      // 等待凭证实际写入的标记
       const staged = await bindAndStage(tabId);
       await chrome.tabs.update(tabId, { active: true });
       void diag(`open(${accountId}) 复用 tab=${tabId} staged=${staged}`);
@@ -1126,6 +1172,7 @@ export const parallelSession = {
   statusOf(account: ParallelAccount): { tabIds: number[]; hasToken: boolean; enforcementOff: boolean } {
     const tabs = boundTabsOf(account.id);
     const host = tabs.length ? bindings.get(tabs[0])?.host : account.siteHost;
+    // 取 host 的授权暂停缓存值
     const enforcementOff = host ? enforcement.get(host) === false : true;
     return { tabIds: tabs, hasToken: Boolean(tokens.get(account.id)?.token), enforcementOff };
   },
@@ -1157,6 +1204,7 @@ export const parallelSession = {
   async onNavigation(tabId: number): Promise<void> {
     //   页签会被判成"未绑定"）。
     await ensureReady();
+    // 取该页签的继承候选
     const pending = pendingAdoptions.get(tabId);
     if (pending) {
       if (Date.now() > pending.expires) {
@@ -1190,6 +1238,7 @@ export const parallelSession = {
         void pushDown(tabId, { op: 'unbound' });
         return;
       }
+      // 判断候选 URL 是否同站
       const sameSite = ownedBy(url, pending.host);
       if (!sameSite) {
         void diag(`adopt-candidate tab=${tabId} 目标 ${urlHost} 非授权域：丢弃候选（根本原则）`);
@@ -1227,6 +1276,7 @@ export const parallelSession = {
         void forensics('adopt-failed', { tabId, accountId: pending.accountId, error: String(e) });
         return;
       }
+      // 取候选账号（不在了就解绑）
       const account = await parallelStore.get(pending.accountId).catch(() => undefined);
       if (!account) {
         void diag(`adopt tab=${tabId} 账号 ${pending.accountId} 已不存在：解绑转原始`);
@@ -1243,6 +1293,7 @@ export const parallelSession = {
     if (!binding) {
       return;
     }
+    // 记录待判 URL，防种子外流
     let url = '';
     try {
       url = (await chrome.tabs.get(tabId)).url ?? '';
@@ -1350,6 +1401,7 @@ async function tabStillAlive(tabId: number): Promise<boolean> {
   }
 }
 
+// 构造带种子快照的绑定载荷
 function buildBindPayload(accountId: string, tabId: number | undefined, host: string): BridgeDownPayload {
   const snap = tokens.get(accountId);
   const seed: Record<string, string> = {};
@@ -1362,6 +1414,7 @@ function buildBindPayload(accountId: string, tabId: number | undefined, host: st
   if (snap?.deviceFp) {
     seed['__device_fp__'] = snap.deviceFp;
   }
+  // 收集 Cookie 袋（清陈旧值）
   const bag: Record<string, string> = {};
   for (const c of snap?.cookies ?? []) {
     if (!IDENTITY_COOKIE_BLACKLIST.has(c.name)) {
@@ -1371,6 +1424,7 @@ function buildBindPayload(accountId: string, tabId: number | undefined, host: st
   return { op: 'bind', accountId, tabId, host, seed, bag };
 }
 
+// URL 是否属于账号站点自己的域
 function ownedBy(url: string, siteHost: string): boolean {
   let u: URL;
   try {
@@ -1394,6 +1448,7 @@ function ownedBy(url: string, siteHost: string): boolean {
   return actual === wantPort;
 }
 
+// host 去端口去方括号转小写
 function bareHostOf(host: string): string {
   const h = host.trim().toLowerCase();
   if (h.startsWith('[')) {
@@ -1404,6 +1459,7 @@ function bareHostOf(host: string): string {
   return idx >= 0 ? h.slice(0, idx) : h;
 }
 
+// 取 host 的显式端口
 function portOfHost(host: string): string | null {
   const idx = host.lastIndexOf(':');
   if (idx < 0) {
@@ -1413,6 +1469,7 @@ function portOfHost(host: string): string | null {
   return /^\d+$/.test(tail) ? tail : null;
 }
 
+// 桥消息是否来自绑定站点 frame
 function senderMatchesBinding(sender: BridgeSender, binding: ParBinding): boolean {
   const raw = sender.url ?? '';
   if (!raw) {
@@ -1438,6 +1495,7 @@ function senderMatchesBinding(sender: BridgeSender, binding: ParBinding): boolea
   return actual === wantPort;
 }
 
+// needsReload 限流窗口
 const RELOAD_WINDOW_MS = 60_000;
 const RELOAD_MAX_PER_WINDOW = 3;
 const RELOAD_MIN_GAP_MS = 4_000;
@@ -1456,11 +1514,13 @@ function allowReloadForRecover(tabId: number): boolean {
   return true;
 }
 
+// 比对文档时忽略 hash
 function stripHash(url: string): string {
   const i = url.indexOf('#');
   return (i >= 0 ? url.slice(0, i) : url).trim();
 }
 
+// 登记收编候选并立即结算
 function registerAdoptCandidate(tabId: number, accountId: string, host: string, via: string): void {
   if (bindings.has(tabId) || pendingAdoptions.has(tabId)) {
     return;
@@ -1477,6 +1537,7 @@ function registerAdoptCandidate(tabId: number, accountId: string, host: string, 
   })();
 }
 
+// 找复制页签的源页签
 async function findDuplicateSource(
   tab: chrome.tabs.Tab,
 ): Promise<{ tabId: number; binding: ParBinding } | undefined> {
@@ -1514,6 +1575,7 @@ async function findDuplicateSource(
   return undefined;
 }
 
+// 壳请求刷新时的唯一执行点
 async function reloadForRecover(tabId: number, reason: string): Promise<void> {
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   if (tab && isNavigating(tab)) {
@@ -1532,6 +1594,7 @@ async function reloadForRecover(tabId: number, reason: string): Promise<void> {
   await chrome.tabs.reload(tabId).catch(() => undefined);
 }
 
+// 待判页签的定夺
 async function decideAdoption(tabId: number): Promise<void> {
   const probe = adoptProbe.get(tabId);
   if (!probe) {
@@ -1565,6 +1628,7 @@ async function decideAdoption(tabId: number): Promise<void> {
     registerAdoptCandidate(tabId, parent.accountId, parent.host, `page-open←${sourceTabId}`);
     return;
   }
+  // 复制页签的源页签（别用 opener）
   const source = await findDuplicateSource(tab);
   if (!source) {
     void forensics('adopt-duplicate-unresolved', { tabId, openerId: probe.openerId });
@@ -1582,6 +1646,7 @@ async function decideAdoption(tabId: number): Promise<void> {
   registerAdoptCandidate(tabId, source.binding.accountId, source.binding.host, `duplicate←${source.tabId}`);
 }
 
+// 用 openerTabId 补登记候选
 async function ensureAdoptionCandidate(tabId: number): Promise<void> {
   const existing = pendingAdoptions.get(tabId);
   if (existing) {
@@ -1634,6 +1699,7 @@ async function ensureAdoptionCandidate(tabId: number): Promise<void> {
   reapCandidateLater(tabId, 0);
 }
 
+// 兜底候选的收尾（最多重试 3 次）
 function reapCandidateLater(tabId: number, attempt: number): void {
   setTimeout(() => {
     const pending = pendingAdoptions.get(tabId);
@@ -1754,6 +1820,7 @@ const SCHEME_FLIP_ERRORS = new Set([
 ]);
 const schemeFlipAt = new Map<string, number>();
 
+// 判断是否 scheme 类网络错误
 export function isSchemeFlipError(error: string): boolean {
   return SCHEME_FLIP_ERRORS.has(error);
 }

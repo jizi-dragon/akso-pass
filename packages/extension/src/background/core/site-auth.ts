@@ -4,6 +4,7 @@ import { LOCAL_KEYS } from '../../shared/constants';
 import { getLogger } from '../../shared/log';
 import type { SiteGrant } from '../../shared/types';
 
+// 本模块 logger
 const log = getLogger('site-auth');
 
 function siteKey(host: string): string {
@@ -15,6 +16,7 @@ async function readGrants(): Promise<SiteGrant[]> {
   return (stored[LOCAL_KEYS.siteGrants] as SiteGrant[] | undefined) ?? [];
 }
 
+// 授权痕迹读取入口
 export const siteAuth = {
   async list(): Promise<SiteGrant[]> {
     return readGrants();
@@ -25,6 +27,7 @@ export type Scheme = 'http' | 'https';
 
 const SCHEME_HINTS_KEY = LOCAL_KEYS.siteSchemes;
 
+// 取站点 scheme hint
 export async function getSchemeHint(host: string): Promise<Scheme | undefined> {
   const stored = await chrome.storage.local.get(SCHEME_HINTS_KEY);
   const map = (stored[SCHEME_HINTS_KEY] as Record<string, Scheme> | undefined) ?? {};
@@ -38,6 +41,7 @@ export async function setSchemeHint(host: string, scheme: Scheme): Promise<void>
   await chrome.storage.local.set({ [SCHEME_HINTS_KEY]: map });
 }
 
+// 从用户输入解析 host 与 scheme
 export function parseSiteInput(raw: string): { host: string; scheme?: Scheme } {
   const trimmed = raw.trim();
   const m = trimmed.match(/^(https?):\/\/([^/]+)(\/.*)?$/i);
@@ -53,6 +57,7 @@ async function probeOnce(url: string): Promise<boolean> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS);
+    // 探测可达性：HEAD 优先退 GET
     const res = await fetch(url, { method: 'HEAD', signal: ctrl.signal, credentials: 'omit' }).catch(() =>
       fetch(url, { method: 'GET', signal: ctrl.signal, credentials: 'omit' }),
     ).finally(() => clearTimeout(timer));
@@ -63,6 +68,7 @@ async function probeOnce(url: string): Promise<boolean> {
   }
 }
 
+// 探测站点可用协议（https 优先）
 export async function probeScheme(host: string): Promise<Scheme> {
   const hint = await getSchemeHint(host);
   if (hint) {

@@ -13,6 +13,7 @@ let bad = 0;
 const ok = (m) => console.log(`  ✓ ${m}`);
 const fail = (m) => { console.log(`  ✗ ${m}`); bad++; };
 
+// 复制可运行副本
 function buildCopy() {
   fs.rmSync(COPY, { recursive: true, force: true });
   fs.mkdirSync(COPY, { recursive: true });
@@ -22,6 +23,7 @@ function buildCopy() {
   fs.mkdirSync(path.join(COPY, 'packages', 'extension', 'src'), { recursive: true });
 }
 
+// 注入修复前写法
 function poke(rel, from, to) {
   const p = path.join(COPY, rel);
   //   "锚点没命中"，读起来像判据脚本写错了，实际是行尾差异。
@@ -42,6 +44,7 @@ function poke(rel, from, to) {
   return true;
 }
 
+/** 取出"某一节"的输出（从该节标题到下一个`===`标题） */
 function sectionOf(out, heading) {
   const at = out.indexOf(heading);
   if (at < 0) {
@@ -61,6 +64,7 @@ function runVerifier() {
   return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
+// 六个反证用例
 const CASES = [
   {
     name: 'A. 把 `reused` 改回字面量 false',
@@ -172,6 +176,7 @@ for (const c of CASES) {
     fail(`${c.name} —— 判据**没有变红**：这条断言是恒真的，它没在验任何东西`);
     continue;
   }
+  // 反证必须红在对应小节
   const after = sectionOf(out, c.section);
   if (after === null) {
     fail(`${c.name} —— 判据红了，但**不是在这一节**（找不到 ${c.section}）`);

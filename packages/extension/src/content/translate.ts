@@ -3,6 +3,7 @@ import { TRANSLATE_MESSAGE, TRANSLATE_UI_ID } from '../shared/constants';
 import { getForwardingLogger } from '../shared/log';
 import { installLogForwarding } from '../shared/forward-log';
 
+// 本模块转发 logger
 const log = getForwardingLogger('translate');
 installLogForwarding();
 
@@ -30,9 +31,11 @@ interface CachedSettings {
 const SETTINGS_TTL_MS = 3000;
 let settingsCache: CachedSettings | null = null;
 
+// 当前焦点可翻译元素
 let targetEl: HTMLElement | null = null;
 let hideTimer: number | undefined;
 
+// 不参与翻译的 input 类型
 const EXCLUDED_INPUT_TYPES = new Set([
   'checkbox', 'radio', 'file', 'submit', 'button', 'reset', 'image', 'range', 'color', 'hidden', 'number',
 ]);
@@ -57,6 +60,7 @@ function isEditableHost(el: HTMLElement): boolean {
   return el.isContentEditable;
 }
 
+// 取真正持有焦点的元素
 function deepActiveElement(): Element | null {
   let el: Element | null = document.activeElement;
   while (el && el.shadowRoot && el.shadowRoot.activeElement) {
@@ -65,6 +69,7 @@ function deepActiveElement(): Element | null {
   return el;
 }
 
+// 取焦点事件真实目标
 function focusEventTarget(e: Event): EventTarget | null {
   const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
   return path.length > 0 ? path[0] : e.target;
@@ -77,6 +82,7 @@ function readText(el: HTMLElement): string {
   return (el as HTMLInputElement | HTMLTextAreaElement).value || '';
 }
 
+// 回填文本（受控组件兼容）
 function writeText(el: HTMLElement, text: string): void {
   if (isEditableHost(el)) {
     el.focus();
@@ -85,6 +91,7 @@ function writeText(el: HTMLElement, text: string): void {
     range.selectNodeContents(el);
     sel?.removeAllRanges();
     sel?.addRange(range);
+    // 用 execCommand 插入文本
     const ok = document.execCommand('insertText', false, text);
     if (!ok || !el.innerText.includes(text.substring(0, 10))) {
       el.innerText = text;
@@ -107,6 +114,7 @@ function writeText(el: HTMLElement, text: string): void {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+// 写剪贴板（两级降级）
 async function writeClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
@@ -134,6 +142,7 @@ async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
+// 底部 Toast 反馈
 function showToast(message: string, type: 'success' | 'error' | 'warning' | 'info' = 'info'): void {
   let toast = document.getElementById(TRANSLATE_UI_ID.toast);
   if (!toast) {
@@ -157,6 +166,7 @@ async function getSettings(): Promise<CachedSettings> {
   if (settingsCache && now - settingsCache.ts < SETTINGS_TTL_MS) {
     return settingsCache;
   }
+  // 翻译设置默认值
   let out: CachedSettings = {
     translate_enabled: true,
     floating_icon_enabled: true,
@@ -236,6 +246,7 @@ function hideIcon(): void {
   }
 }
 
+// 发翻译请求（含冷启动重试）
 async function requestTranslation(text: string, maxRetries = 3): Promise<TranslateReply> {
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
@@ -261,6 +272,7 @@ async function requestTranslation(text: string, maxRetries = 3): Promise<Transla
   return { success: false, error: '翻译服务未响应' };
 }
 
+// 点图标：回填或复制译文
 async function onIconClick(e: MouseEvent): Promise<void> {
   e.preventDefault();
   e.stopPropagation();
@@ -292,6 +304,7 @@ async function onIconClick(e: MouseEvent): Promise<void> {
       return;
     }
 
+    // 复制译文到剪贴板
     const copied = await writeClipboard(reply.text ?? '');
     if (copied) {
       showToast('✅ 已翻译并复制到剪贴板（原输入未改动）', 'success');
@@ -303,6 +316,7 @@ async function onIconClick(e: MouseEvent): Promise<void> {
   }
 }
 
+// 翻译并只写剪贴板
 async function translateToClipboard(shortcutLabel = ''): Promise<void> {
   const settings = await getSettings();
   if (!settings.translate_enabled) {
@@ -345,6 +359,7 @@ function firstLine(s: string): string {
 }
 
 function onFocusIn(e: Event): void {
+  // 取焦点事件元素
   const el = focusEventTarget(e);
   if (!isTranslatable(el)) {
     return;
@@ -374,6 +389,7 @@ function onFocusOut(e: Event): void {
   }, 200);
 }
 
+// 按设置刷新图标显隐
 async function refreshIconVisibility(): Promise<void> {
   const settings = await getSettings();
   if (!settings.translate_enabled || !settings.floating_icon_enabled) {
@@ -389,6 +405,7 @@ function onKeyDown(e: KeyboardEvent): void {
   if (!(e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'KeyX')) {
     return;
   }
+  // 取当前真正焦点元素
   const live = deepActiveElement();
   //   而用户心里的对象是刚点的那个地方。清空后走下面的静默返回。
   targetEl = isTranslatable(live) ? live : null;

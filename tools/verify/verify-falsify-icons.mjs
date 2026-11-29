@@ -15,6 +15,7 @@ const MASTER = join(ASSETS, 'logo-master-422.png');
 const ICON16 = join(ASSETS, 'Icon16.png');
 const ICON32 = join(ASSETS, 'Icon32.png');
 
+/** 造一张纯色PNG（用node:zlib手写，避免引入依赖） */
 function makePng(w, h, [r, g, b, a]) {
   const raw = Buffer.alloc((w * 4 + 1) * h);
   for (let y = 0; y < h; y++) {

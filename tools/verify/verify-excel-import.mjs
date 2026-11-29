@@ -135,6 +135,7 @@ if (!/par\.createBox/.test(ui) || !/par\.bindBoxSite/.test(ui) || !/kind: 'par\.
   fail('导入没有建盒/关联/建账号的完整链路');
 } else ok('导入走建盒 → 关联站点 → 建账号');
 
+// Excel 导入先看提示
 const openExcel = ui.match(/function openExcelPanel\(\): void \{([\s\S]*?)\n\}/);
 if (!openExcel) {
   fail('parallel.ts 缺少 openExcelPanel()');

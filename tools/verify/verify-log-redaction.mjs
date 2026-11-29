@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+// 仓库根（上两层）
 const ROOT = resolve(HERE, '..', '..');
 const SRC = join(ROOT, 'packages', 'extension', 'src');
 
@@ -177,11 +178,13 @@ console.log('\n=== 6. 闭环：`shared/log.ts` 的产出必须有消费者 ===')
   check('`drain()` 至少有一个消费者（否则日志没人读）', consumers.length > 0,
     consumers.length ? consumers.join(', ') : '★ 零调用点');
 
+  // 读 SW 源码
   const sw = readFileSync(join(SRC, 'background', 'service-worker.ts'), 'utf8');
   const diagCase = /case 'ql\.diag'[\s\S]*?return \{ kind: 'ql\.diag'/.exec(sw);
   check('`ql.diag` handler 把日志缓冲带上（诊断包才拿得到）',
     !!diagCase && /out\.logs\s*=\s*drain\(\)/.test(diagCase[0]));
 
+  // 读平行管理页源码
   const panel = readFileSync(join(SRC, 'ui', 'parallel', 'parallel.ts'), 'utf8');
   const bundle = /const bundle = \{[\s\S]*?\n    \};/.exec(panel);
   check('诊断包的 bundle 里含 `appLogs`', !!bundle && /appLogs\s*:/.test(bundle[0]));
@@ -192,6 +195,7 @@ console.log('\n=== 6. 闭环：`shared/log.ts` 的产出必须有消费者 ===')
   check('判据前提：确实取到了诊断包的 bundle 块', !!bundle);
 }
 
+// 剥注释与字符串
 const stripLiterals = (code) => code
   .replace(/\/\*[\s\S]*?\*\//g, ' ')                       // ① 块注释
   .replace(/`(?:\\[\s\S]|[^`\\])*`/g, '``')                // ② 模板串
@@ -593,6 +597,7 @@ console.log('\n=== 12. DOM 一致性：HTML ↔ TS 双向 ===');
     'box-modal-title': '静态标题（当前只有一种用法）',
   };
 
+  // 剥 HTML 注释
   const stripHtmlComments = (s) => s.replace(/<!--[\s\S]*?-->/g, ' ');
 
   const htmlFiles = [];
@@ -605,6 +610,7 @@ console.log('\n=== 12. DOM 一致性：HTML ↔ TS 双向 ===');
   };
   walkHtml(SRC);
 
+  // 全部 TS 源码
   const tsAll = [];
   const walkTs = (dir) => {
     for (const name of readdirSync(dir)) {
@@ -971,6 +977,7 @@ console.log('\n=== 14. 日志落盘通道必须接线（接口摆着 ≠ 接上�
   check('SW 用的是 LOCAL_KEYS.logPersist 而不是裸字符串',
     /LOCAL_KEYS\.logPersist/.test(sw));
 
+  // 取 restoreToRing 函数体
   const restoreFn = /export function restoreToRing\([\s\S]*?\n\}/.exec(logSrc);
   check('前提：取到了 restoreToRing 的函数体', restoreFn !== null);
   if (restoreFn) {
@@ -998,7 +1005,9 @@ console.log('\n=== 15. 前端日志必须能到落盘通道（跨环境转发）
   const msgSrc = readFileSync(MSGS, 'utf8');
   const swRaw = readFileSync(SW, 'utf8');
   const panelRaw = readFileSync(PANEL, 'utf8');
+  // 剥注释后的 SW
   const sw = swRaw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+  // 剥注释后的面板
   const panel = panelRaw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
 
   // ① 契约里有这个 kind（两侧都要）
@@ -1034,6 +1043,7 @@ console.log('\n=== 15. 前端日志必须能到落盘通道（跨环境转发）
   for (const dir of [join(SRC, 'ui'), join(SRC, 'content')]) {
     for (const f of walkTs(dir)) {
       const raw = readFileSync(f, 'utf8');
+      // 剥注释后的源码
       const code = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
       if (!/getForwardingLogger\s*\(/.test(code)) continue;
       const rel = f.replace(ROOT + '\\', '').replace(ROOT + '/', '');
@@ -1048,6 +1058,7 @@ console.log('\n=== 15. 前端日志必须能到落盘通道（跨环境转发）
   check('parallel.ts 用的是 getForwardingLogger（不是 getLogger）',
     /getForwardingLogger\(/.test(panel) && !/\bgetLogger\(/.test(panel));
 
+  // 静默失败留痕用例
   const CASES = [
     { fn: 'sendSafe', minLevel: 'debug',
       why: '所有后台通信的收口 —— 静默 null 时设备流轮询会无声停住' },
@@ -1079,6 +1090,7 @@ console.log('\n=== 15. 前端日志必须能到落盘通道（跨环境转发）
 
 console.log('\n=== 16. 级别开关必须在**产物**里活着（摇树删掉 = 排障入口不存在）===');
 {
+  // dist 的 background.js
   const DIST_BG = join(ROOT, 'dist', 'background.js');
   const logSrc = readFileSync(LOG_TS, 'utf8');
   const distSrc = existsSync(DIST_BG) ? readFileSync(DIST_BG, 'utf8') : '';
@@ -1099,6 +1111,7 @@ console.log('\n=== 16. 级别开关必须在**产物**里活着（摇树删掉 =
   }
 }
 
+// 通过断言数
 const passed = results.filter(Boolean).length;
 console.log(`\n=== 汇总：${passed}/${results.length} 通过 ===`);
 if (passed !== results.length) {

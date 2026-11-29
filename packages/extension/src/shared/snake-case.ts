@@ -1,14 +1,18 @@
 // 字段名 snake_case 转换
 
+// 字段名长度上限
 export const SNAKE_MAX_LEN = 60;
+// 字段名长度下限
 export const SNAKE_MIN_LEN = 3;
 
+// 不拆分保留的缩写集合
 const KEEP_AS_IS = new Set([
   'gmp', 'sop', 'qa', 'qc', 'api', 'ui', 'ux', 'id', 'url', 'uri', 'http', 'https',
   'json', 'xml', 'sql', 'csv', 'pdf', 'html', 'css', 'js', 'ts', 'ip', 'os', 'db',
   'capa', 'dms', 'tms', 'erp', 'mes', 'lims', 'bom', 'sku', 'kpi', 'sla', 'rbac',
 ]);
 
+// 把翻译文本转成 snake_case
 export function toSnakeCase(text: string): string {
   if (!text || typeof text !== 'string') {
     return text;
@@ -62,10 +66,12 @@ export function toSnakeCase(text: string): string {
   return result;
 }
 
+// 汉字检测
 export function containsChinese(text: string): boolean {
   return /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/.test(text);
 }
 
+// 从站点地址推导显示名
 export function deriveSiteNameFromHost(host: string): string {
   const raw = (host ?? '').trim().toLowerCase();
   if (!raw) {
@@ -85,6 +91,7 @@ export function deriveSiteNameFromHost(host: string): string {
   return parts[0];
 }
 
+// 识别词典释义而非译文
 export function looksLikeDictionaryEntry(text: string): boolean {
   if (/ \/ |\/ /.test(text)) {
     return true;
@@ -95,6 +102,7 @@ export function looksLikeDictionaryEntry(text: string): boolean {
   return false;
 }
 
+// 校验译文是否有效
 export function validateTranslation(translated: string, targetLang: string): string | null {
   if (!translated || !translated.trim()) {
     return '翻译引擎返回空结果，请稍后重试';

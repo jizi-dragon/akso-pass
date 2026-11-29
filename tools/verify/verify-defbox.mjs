@@ -77,6 +77,7 @@ if (!LIVE) {
 } else if (!authorized) {
   skip('没有云端会话（先在管理页点「重新登录」）');
 } else {
+  /* ----D1（换向后）：**默认盒改名必须被拒**---- */
   const boxes = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.boxes' }).catch(() => null));
   const defName = boxes?.result?.ok ? boxes.result.data?.default : '';
   if (!defName) {
@@ -92,6 +93,7 @@ if (!LIVE) {
     }
   }
 
+  /* ----D2：新建账号（不带box）→落入默认盒---- */
   const created = await page.evaluate((idx) => chrome.runtime.sendMessage({
     kind: 'par.create', siteHost: 'example.com', tabName: `验收号${idx}`, username: `defbox${idx}`, password: 'p', open: false,
   }), Date.now() % 10000);

@@ -108,12 +108,14 @@ async function mount(): Promise<void> {
   }
   WIN.__QL_FAV_CLEANUP__ = close;
 
+  // 页面隐藏时关闭常用页面浮层
   function onVisibilityChange(): void {
     if (document.visibilityState === 'hidden') {
       close();
     }
   }
 
+  // 把路径补成新页签可开地址
   function absoluteTarget(path: string, baseOrigin: string): string | null {
     const raw = path.trim();
     if (!raw) {
@@ -129,6 +131,7 @@ async function mount(): Promise<void> {
     return baseOrigin ? baseOrigin + (raw.startsWith('/') ? raw : `/${raw}`) : null;
   }
 
+  // 找同路径且带 query 的菜单链接
   function findMenuHref(path: string): string {
     let want = '';
     try {
@@ -155,6 +158,7 @@ async function mount(): Promise<void> {
     return '';
   }
 
+  // 平台入口 bundle 文本（缓存）
   let bundleTextPromise: Promise<string> | null = null;
 
   function platformEntryUrl(): string {
@@ -233,6 +237,7 @@ async function mount(): Promise<void> {
       return;
     }
 
+    // 弹窗被拦时交给后台开页签
     const fallback = async (): Promise<void> => {
       const r = await ask<{ url: string }>({ kind: 'favorites.open', path: item.path, baseOrigin });
       if (closed) {
@@ -263,6 +268,7 @@ async function mount(): Promise<void> {
       return;
     }
 
+    // 先同步开空白页签保住手势
     const popup = window.open('about:blank', '_blank');
     if (!popup) {
       await fallback();
@@ -271,6 +277,7 @@ async function mount(): Promise<void> {
     showToast(`正在新标签页打开「${item.name}」…`, 'info');
     let resolved = target;
     try {
+      // 从 bundle 解析不到再问后台
       const fromBundle = await resolveFromBundle(item.path);
       if (fromBundle) {
         resolved = fromBundle;

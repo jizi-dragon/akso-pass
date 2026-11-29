@@ -6,8 +6,10 @@ import { translateWithDeepSeek } from './deepseek';
 
 export type EngineId = 'auto' | 'deepseek' | 'youdao' | 'mymemory';
 
+// 免费引擎超时（ms）
 export const TRANSLATE_TIMEOUT_MS = 8000;
 
+// 有道查词超时（ms）
 const YOUDAO_TIMEOUT_MS = 3000;
 
 const BROWSER_UA =
@@ -40,6 +42,7 @@ export const ENGINE_LABEL: Record<Exclude<EngineId, 'auto'>, string> = {
   mymemory: 'MyMemory',
 };
 
+// 有道查词翻译
 async function viaYoudao(text: string, _target: string, _source: string): Promise<string> {
   const url =
     `https://dict.youdao.com/jsonapi?q=${encodeURIComponent(text)}` +
@@ -62,6 +65,7 @@ async function viaYoudao(text: string, _target: string, _source: string): Promis
   }
 
   const raw = wt[0]?.trans?.[0]?.value;
+  // 去掉接口返回的 HTML 标签
   const result = String(raw ?? '')
     .replace(/<[^>]+>/g, '')
     .trim();
@@ -112,6 +116,7 @@ const IMPL: Record<FreeEngineId, (t: string, tg: string, s: string) => Promise<s
   mymemory: viaMyMemory,
 };
 
+// 免费引擎尝试顺序
 const FREE_ENGINES: readonly FreeEngineId[] = ['youdao', 'mymemory'];
 
 /** 每一路自己的超时：查词不该陪整句一起等满 8s */
@@ -119,6 +124,7 @@ function timeoutOf(id: FreeEngineId): number {
   return id === 'youdao' ? YOUDAO_TIMEOUT_MS : TRANSLATE_TIMEOUT_MS;
 }
 
+// 读本地 DeepSeek Key
 async function loadDeepSeekSettings(): Promise<LlmSettings | null> {
   try {
     return await loadLlmSettings();
@@ -136,9 +142,11 @@ export interface TranslateResult {
   engine: Exclude<EngineId, 'auto'>;
 }
 
+// 自动模式串行翻译
 async function translateAuto(text: string, target: string, source: string): Promise<TranslateResult> {
   const errors: string[] = [];
 
+  // 取 DeepSeek 设置并翻译
   const llm = await loadDeepSeekSettings();
   if (llm?.api_key) {
     try {
@@ -170,6 +178,7 @@ async function translateAuto(text: string, target: string, source: string): Prom
   throw new Error(`所有翻译引擎均不可用，请检查网络。\n详情: ${errors.join(' | ')}`);
 }
 
+// 按设置翻译
 export async function translate(
   text: string,
   target: string,
@@ -192,6 +201,7 @@ export async function translate(
   return { text: out, engine };
 }
 
+// 旧引擎值向后兼容
 export function normalizeEngineId(raw: unknown): EngineId {
   const legacy: Record<string, EngineId> = {
     tencent_web: 'auto',

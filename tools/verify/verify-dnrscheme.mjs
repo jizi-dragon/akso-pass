@@ -234,6 +234,7 @@ check('E http 请求不命中 `^https://`，回放 Cookie 不落明文',
   cookieHttp !== null && !(cookieHttp.cookie ?? '').includes('SID=HTTPS-ONLY'),
   `cookie=${cookieHttp?.cookie ?? '无'}`);
 
+// 子域 initiator 场景
 const subTabId = await page.evaluate(async () => {
   const t = await chrome.tabs.create({ url: 'http://sub.qllocal.test/subpage', active: true });
   return t.id;

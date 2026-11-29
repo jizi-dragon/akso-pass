@@ -16,8 +16,10 @@ const EXPECTED = {
   '--sp-8': '40px', '--sp-9': '48px', '--sp-10': '56px', '--sp-11': '64px',
   '--sp-12': '80px', '--sp-13': '88px',
 };
+// 描边档变量名
 const HAIR = '--sp-hair';
 const HAIR_PX = '1px';
+// 刻度覆盖率阈值
 const MIN_ON_SCALE_RATIO = 0.75;
 
 const results = [];
@@ -143,6 +145,7 @@ const spInShadow = strings.reduce(
 check('自证：Shadow DOM 那份里确实有间距令牌引用（否则上两条恒真）', spInShadow > 0,
   `${spInShadow} 处`);
 
+// 失败断言数
 const bad = results.filter((r) => !r).length;
 console.log(`\n=== 汇总：${results.length - bad}/${results.length} 通过 ===`);
 console.log(bad === 0 ? 'RESULT: OK' : `RESULT: ${bad} 处不符`);

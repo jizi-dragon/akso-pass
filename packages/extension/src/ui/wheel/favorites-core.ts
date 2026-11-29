@@ -3,6 +3,7 @@
 import { buildItemGrid } from './item-grid';
 import type { GridItem } from './item-grid';
 
+// 常用页面书签网格
 export interface FavoriteWheelItem {
   name: string;
   path: string;

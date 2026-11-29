@@ -22,6 +22,7 @@ function roundRectPath(
   ctx.closePath();
 }
 
+// 在截图上画出目标元素框
 export function drawFrame(
   ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
   p: Pick<ShotEventPayload, 'x' | 'y' | 'w' | 'h' | 'vw' | 'vh'>,

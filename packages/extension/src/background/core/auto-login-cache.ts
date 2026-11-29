@@ -3,6 +3,7 @@
 import { SESSION_KEYS } from '../../shared/constants';
 import { getLogger } from '../../shared/log';
 
+// 本模块 logger
 const log = getLogger('auto-login-cache');
 
 const AUTO_LOGIN_TTL = 60_000;
@@ -12,6 +13,7 @@ export function pendingAutoLoginKey(tabId: number): string {
   return `${SESSION_KEYS.pendingAutoLogins}:${tabId}`;
 }
 
+// 缓存待自动登录凭证
 export async function setPendingAutoLogin(
   tabId: number,
   username: string,
@@ -22,6 +24,7 @@ export async function setPendingAutoLogin(
   });
 }
 
+// 页面就绪后索取待登录凭证
 export async function getPendingAutoLogin(
   tabId: number,
 ): Promise<{ username: string; password: string } | null> {
@@ -38,10 +41,12 @@ export async function getPendingAutoLogin(
   return { username: entry.username, password: entry.password };
 }
 
+/** 标签关闭/登出时清掉，避免凭据在session里滞留到过期。 */
 export async function clearPendingAutoLogin(tabId: number): Promise<void> {
   await chrome.storage.session.remove(pendingAutoLoginKey(tabId));
 }
 
+// 清空扩展页签的 localStorage
 export async function clearPageLoginState(tabId: number): Promise<void> {
   try {
     await chrome.scripting.executeScript({
