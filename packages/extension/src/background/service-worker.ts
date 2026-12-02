@@ -325,7 +325,7 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     }
     case 'par.upsertSite': {
       const r = await tryRun(async () => {
-        await parallelStore.upsertSite(req.host, req.name, req.createBox !== false, req.scheme);
+        await parallelStore.upsertSite(req.host, req.name, req.createBox === true, req.scheme);
         const rows = await parallelStore.listSites(true);
         const hit = rows.find((s) => s.host === req.host.trim().toLowerCase());
         return { host: req.host, name: hit?.name ?? req.name, displayName: hit?.displayName ?? req.name };

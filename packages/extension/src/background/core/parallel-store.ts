@@ -185,7 +185,7 @@ export const parallelStore: ParallelStore = {
     return cloudStore.uiState();
   },
 
-  upsertSite(host: string, name: string, createBox = true, scheme?: 'http' | 'https'): Promise<void> {
+  upsertSite(host: string, name: string, createBox = false, scheme?: 'http' | 'https'): Promise<void> {
     return cloudStore.upsertSite(host, name, createBox, scheme);
   },
 

@@ -293,10 +293,10 @@
           <input id="s-name" placeholder="站点名称（留空则用地址）" autocomplete="off" maxlength="120" />
           <button class="btn-ghost" type="submit">添加站点</button>
         </form>
-        <!-- ★★★ 2026-10-19（用户要求 ⑤）：建站点时由用户选择要不要同步建同名盒。
-             默认勾选 = 原行为；取消勾选 ⇒ 只建站点，不建盒子。 -->
+        <!-- ★★★ 2026-12-02（用户要求）：添加站点默认不建同名盒；
+             勾选才建（默认只建站点）。 -->
         <label class="check-row" for="s-create-box">
-          <input type="checkbox" id="s-create-box" checked />
+          <input type="checkbox" id="s-create-box" />
           <span>同时创建一个同名盒子，并关联到这个站点</span>
         </label>
         <p class="hint">站点名称只影响显示；账号绑定的是<b>站点地址</b>。留空时自动用地址当名称。</p>

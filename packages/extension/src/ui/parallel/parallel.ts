@@ -2743,7 +2743,7 @@ siteForm.addEventListener('submit', (e) => {
       kind: 'par.upsertSite',
       host,
       name,
-      createBox: sCreateBox?.checked !== false,
+      createBox: sCreateBox?.checked === true,
     });
     if (res.kind === 'par.upsertSite' && !res.result.ok) {
       log.warn('站点未保存到云端：%s', res.result.error);

@@ -547,7 +547,7 @@ async function loadSiteNames(force = false): Promise<CloudSiteSummary[]> {
 async function upsertSiteOnCloud(
   host: string,
   name: string,
-  createBox = true,
+  createBox = false,
   scheme: 'http' | 'https' = 'https',
 ): Promise<void> {
   const wanted = host.trim().toLowerCase();
@@ -874,7 +874,7 @@ export const cloudStore = {
     return fetchUiState();
   },
 
-  async upsertSite(host: string, name: string, createBox = true, scheme: 'http' | 'https' = 'https'): Promise<void> {
+  async upsertSite(host: string, name: string, createBox = false, scheme: 'http' | 'https' = 'https'): Promise<void> {
     return upsertSiteOnCloud(host, name, createBox, scheme);
   },
 
