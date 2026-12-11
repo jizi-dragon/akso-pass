@@ -178,7 +178,8 @@
 .pf-trend-bar {
   flex: 1;
   min-width: 0;
-  background: var(--sb-brand-soft);
+  /* 0 次那天也要看得见：用边框色画一条基线，否则整块像没渲染 */
+  background: var(--sb-border);
   border-radius: var(--sp-0) var(--sp-0) 0 0;
 }
 

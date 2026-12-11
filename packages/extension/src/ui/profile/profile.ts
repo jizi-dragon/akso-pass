@@ -149,7 +149,7 @@ function renderStats(): void {
     def: f,
     stat: stats.features[f.id] ?? { total: 0, last: 0 },
   }))
-    .filter((row) => row.stat.total > 0)
+    // ★ 用过的排前面，没用过的也列出来（0 次）—— 页面要能回答「都统计了什么」
     .sort((a, b) => b.stat.total - a.stat.total);
   const top = Math.max(1, ...rows.map((r) => r.stat.total));
 
@@ -168,7 +168,8 @@ function renderStats(): void {
     const track = document.createElement('span');
     track.className = 'pf-feature-bar';
     const fill = document.createElement('i');
-    fill.style.width = `${Math.max(2, Math.round((row.stat.total / top) * 100))}%`;
+    const ratio = row.stat.total === 0 ? 0 : Math.max(3, Math.round((row.stat.total / top) * 100));
+    fill.style.width = `${ratio}%`;
     track.append(fill);
 
     const count = document.createElement('span');
@@ -184,7 +185,7 @@ function renderStats(): void {
     li.title = row.def.hint;
     featuresEl.append(li);
   }
-  emptyEl.hidden = rows.length > 0;
+  emptyEl.hidden = stats.total > 0;
 }
 
 /** 「刚刚 / N 分钟前 / N 小时前 / N 天前」 */
