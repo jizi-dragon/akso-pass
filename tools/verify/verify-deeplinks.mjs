@@ -112,14 +112,30 @@ eq('没有菜单时不占格', buildDebugTargets(BASE, object, lifecycle, [], []
 console.log('G. 视图设置候选（2026-12-11）');
 eq('视图编辑页形状', viewManagementUrl(BASE, 'v-1'), `${BASE}/admin/config/view-management/edit?id=v-1&__edit=2`);
 eq('视图 id 里的 & 被编码', viewManagementUrl(BASE, 'a&b=c'), `${BASE}/admin/config/view-management/edit?id=a%26b%3Dc&__edit=2`);
-const boundView = buildDebugTargets(BASE, object, lifecycle, [], [], { id: 'v-1', name: '待我审批', bound: true });
+const boundView = buildDebugTargets(BASE, object, lifecycle, [], [], {
+  id: 'v-1',
+  name: '待我审批',
+  bound: true,
+  source: 'page',
+});
 eq('视图格指向该视图的编辑页', boundView[2].href, `${BASE}/admin/config/view-management/edit?id=v-1&__edit=2`);
 eq('视图格标题是「视图设置」', boundView[2].title, '视图设置');
 eq('副标题用视图名（一眼看出改的是哪张视图）', boundView[2].subtitle, '待我审批');
-eq('绑定视图的说明点明「当前菜单使用的」', /当前菜单使用的表格视图/.test(boundView[2].hint ?? ''), true);
-const fallbackView = buildDebugTargets(BASE, object, lifecycle, [], [], { id: 'v-0', name: '所有变更控制单', bound: false });
+eq('页面来的视图说明点明「当前页面正在使用的」', /当前页面正在使用的表格视图/.test(boundView[2].hint ?? ''), true);
+const menuView = buildDebugTargets(BASE, object, lifecycle, [], [], {
+  id: 'v-2',
+  name: '菜单视图',
+  bound: true,
+  source: 'menu',
+});
+eq('菜单来的视图说明点明「当前菜单绑定的」', /当前菜单绑定的表格视图/.test(menuView[2].hint ?? ''), true);
+const fallbackView = buildDebugTargets(BASE, object, lifecycle, [], [], {
+  id: 'v-0',
+  name: '所有变更控制单',
+  bound: false,
+});
 eq('回落视图也能直接进编辑页', fallbackView[2].href, `${BASE}/admin/config/view-management/edit?id=v-0&__edit=2`);
-eq('回落视图的说明承认「没取到菜单绑定」', /没取到菜单绑定的视图/.test(fallbackView[2].hint ?? ''), true);
+eq('回落视图的说明承认「没取到页面/菜单的视图」', /没取到页面\/菜单的视图/.test(fallbackView[2].hint ?? ''), true);
 eq('没有视图 id 时落到视图列表页（不置灰）', baseTargets[2].href, `${BASE}/admin/config/view-management`);
 eq('没有视图 id 时副标题说明是按对象查找', baseTargets[2].subtitle, '按对象查找');
 

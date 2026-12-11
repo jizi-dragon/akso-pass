@@ -77,10 +77,12 @@ fs.writeFileSync(path.join(TESTDIST, 'manifest.json'), JSON.stringify(mf, null, 
 
 const OBJ = '3a1934a8-738a-dd93-dfb0-de2669ba0a11';
 const LIFE = '3a1934a8-738a-f302-f044-e3dd70e30e6a';
-const VIEW_BOUND = 'view-custom';
-const VIEW_DEFAULT = 'view-default';
+const VIEW_BOUND = '11111111-1111-4111-8111-111111111111';
+const VIEW_DEFAULT = '22222222-2222-4222-8222-222222222222';
+// 页面实际在用的那张视图：与菜单行不同 —— 2026-12-11 真机就是这个形状（菜单给错、页面给对）
+const VIEW_PAGE = '33333333-3333-4333-8333-333333333333';
 const TOKEN = 'tok-debugjump';
-const calls = { menu: 0, form: 0, workflows: 0, wfBasic: 0, allObjects: 0, views: 0, menuList: 0, formBodies: [] };
+const calls = { menu: 0, form: 0, workflows: 0, wfBasic: 0, allObjects: 0, views: 0, menuList: 0, viewCols: 0, formBodies: [] };
 
 function html(body, token) {
   return `<!doctype html><meta charset="utf-8"><title>probe</title>
@@ -129,8 +131,16 @@ const server = http.createServer((req, res) => {
       data: [
         { id: VIEW_DEFAULT, name: '所有变更控制单', code: 'demo__c_table__ak', source: 3 },
         { id: VIEW_BOUND, name: '待我审批', code: 'demo__c_pending__ak', source: 3 },
+        { id: VIEW_PAGE, name: '本月待办', code: 'demo__c_month__ak', source: 3 },
       ],
     }));
+    return;
+  }
+  // 业务页加载列表时会按 listlayoutId 拉列 —— 「页面实际在用哪张视图」的唯一硬证据
+  if (u.pathname === '/api/platform/Listlayout/Columns') {
+    calls.viewCols++;
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ code: 0, data: { listlayoutId: u.searchParams.get('listlayoutId'), listlayoutColumns: [] } }));
     return;
   }
   if (u.pathname === '/api/platform/Layout/GetFormInstance') {
@@ -192,6 +202,11 @@ const server = http.createServer((req, res) => {
     res.end(html('no token', ''));
   } else if (u.pathname === '/web/plain') {
     res.end(html('plain', TOKEN));
+  } else if (u.searchParams.get('pageview') === '1') {
+    // 模拟真实业务页：加载列表时按 listlayoutId 拉列（资源计时里会留下这个 id）
+    res.end(
+      `${html('view', TOKEN)}<script>fetch('/api/platform/Listlayout/Columns?listlayoutId=${VIEW_PAGE}')</script>`,
+    );
   } else {
     res.end(html('view', TOKEN));
   }
@@ -402,6 +417,30 @@ try {
     calls.menuList - menuListBefore === 1,
     `menuList ${menuListBefore}→${calls.menuList}`,
   );
+
+  /* W. 页面自己用的视图 ≠ 菜单行：以页面为准（2026-12-11 真机反例） */
+  const menuListBeforeW = calls.menuList;
+  const pw = await ctx.newPage();
+  await pw.goto(`${BASE}/web/view?mid=m-1&pageview=1`);
+  await pw.waitForFunction(
+    () => performance.getEntriesByType('resource').some((e) => e.name.includes('Listlayout/Columns')),
+    null,
+    { timeout: 5000 },
+  ).catch(() => {});
+  const w = await resolveFor(pw);
+  check(
+    'W 页面正在用的视图优先于菜单行（菜单给错也能打开）',
+    w.ok && w.data?.view?.id === VIEW_PAGE,
+    JSON.stringify(w.data?.view ?? null),
+  );
+  check('W 视图来源标记为「页面」', w.ok && w.data?.view?.source === 'page', JSON.stringify(w.data?.view ?? null));
+  check(
+    'W 视图格指向页面在用的那张视图',
+    w.data?.targets?.find((t) => t.kind === 'view')?.href ===
+      `${BASE}/admin/config/view-management/edit?id=${VIEW_PAGE}&__edit=2`,
+    w.data?.targets?.find((t) => t.kind === 'view')?.href ?? '',
+  );
+  check('W 页面已给视图时不再拉菜单总表', calls.menuList - menuListBeforeW === 0, `menuList ${menuListBeforeW}→${calls.menuList}`);
 
   /* C. 有 token、没有对象上下文 */
   const p3 = await ctx.newPage();

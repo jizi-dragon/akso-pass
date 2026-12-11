@@ -3226,6 +3226,41 @@ appendRing('ql:diag', 60, redact(`${new Date().toISOString().slice(11, 23)} ${ms
   所以靠近输入的那一层必须能说人话（哪个框、怎么填、给个例子）。
 - 与 #63 同一族：**"全都绿"不代表"用户不会撞上"** —— 这类缺陷长在"界面约定 vs 校验层"的缝里。
 
+## #65 【已修】菜单行上的 `listLayoutId` 不是「页面正在显示的那张视图」⇒ 链接能点、打开报错
+
+**症状**（2026-12-11 用户真机）：Alt+2 的「视图设置」给的是
+`/admin/config/view-management/edit?id=0c3c1806-…&__edit=2`，点开打不开；用户手里正确的 id 是
+`d3f36e92-…`。两个 id 都是合法 UUID、都能被 `Listlayout/List` 查到，**看不出哪个是错的**。
+
+**根因**：第一版把「业务页在显示哪张视图」当成「菜单行上那个 `listLayoutId`」。真机上两者不是一回事：
+菜单记录的是**菜单的**绑定，而业务页 `/web/view?mid=…&cid=…` 用的是**用户当下选中的**那张视图
+（`cid` 也不是视图 id —— 两个不同菜单的 `cid` 可以完全相同）。于是取到的 id 合法、但指错了对象。
+
+**判据**：
+
+- `verify-debugjump.mjs` **W 节**（真机，本地假平台）：假业务页先 `fetch('Listlayout/Columns?listlayoutId=VIEW_PAGE')`
+  制造资源计时，而菜单行给 `VIEW_BOUND`（≠ VIEW_PAGE）⇒ 视图格必须指向 **VIEW_PAGE**、
+  `source === 'page'`，且**不去拉菜单总表**。把"页面优先"那行改回空串，W 的三条立刻变红（已反证）。
+- 静态那一侧在 `verify-deeplinks.mjs` §G：`source='page'` 与 `source='menu'` 的说明文案必须不同
+  —— 文案一样就说明"到底从哪来"没有被记下来。
+
+**处置**（v4.7.5）：
+
+- `background/core/debug-links.ts`：新增 `pageViewId()` —— 在**页面主世界**读
+  `performance.getEntriesByType('resource')`，从 `Listlayout|view-management|viewlayout` 的请求里取
+  `id/listlayoutId/viewId` 参数（取**最后一条**，即最近一次）。这是"页面自己在用什么"的硬证据，
+  不需要猜。取到就用它，取不到才退回菜单行 → 菜单总表 → 默认视图。
+- `shared/messages.ts`：`DebugViewRef` 增加 `source: 'page' | 'menu' | 'default'`；
+  `shared/deeplinks.ts` 按来源写三种说明（"当前页面正在使用的" / "当前菜单绑定的" / "已落到对象默认视图"）。
+
+**推广**：
+
+- **"这个字段看起来就是那个 id"要当场验证**：能查到、形状对、能拼出合法 URL，都不能证明它指的是**同一张**视图。
+  这类错的签名是「链接能点、点开是 404/报错」。
+- **页面自己的证据优先于配置表**：组件已经加载过的东西（资源计时、状态快照）比"反查配置"可靠 ——
+  前者是事实，后者是推断。反查只配做兜底。
+- 与 #64 同族：**错误发生在"我以为这一层知道答案"的地方**，而真正的答案在另一层手里。
+
 ## 附：本文件的维护方式
 
 - **发现新的"看起来正常但其实是坏的"缺陷** ⇒ 追加一条，编号取当前最大值 +1。

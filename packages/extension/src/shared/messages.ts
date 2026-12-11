@@ -263,8 +263,10 @@ export interface DebugViewRef {
   id: string;
   name?: string;
   code?: string;
-  /** true = 由当前菜单绑定反查出来的；false = 回落到对象默认视图 */
+  /** true = 页面或菜单给出的视图；false = 回落到对象默认视图 */
   bound?: boolean;
+  /** 这个 id 从哪来：page=页面正在用、menu=菜单行、default=默认视图 */
+  source?: 'page' | 'menu' | 'default';
 }
 
 // 调试跳转的一个候选格

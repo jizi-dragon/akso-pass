@@ -1,3 +1,27 @@
+## 4.7.5（2026-12-11）
+
+**「视图设置」指错视图 ⇒ 能点、打开报错：取法改成「以页面正在用的为准」**
+
+- 现象（用户 2026-12-11 真机）：菜单 `/web/view?mid=ca79c1fa-…&cid=aa38c3b3-…` 上给的是
+  `edit?id=0c3c1806-…`，点开打不开；正确是 `d3f36e92-…`。
+- 根因：4.7.4 把「页面在显示哪张视图」当成了「菜单行上的 `listLayoutId`」。真机上两者不是一回事
+  —— 菜单记的是**菜单的**绑定，业务页用的是**用户当下选中的**那张；`cid` 也不是视图 id
+  （两个不同菜单的 `cid` 可以完全相同）。取到的 id 合法、只是指错了对象。
+- 改了什么：页面主世界新增 `pageViewId()`，从
+  `performance.getEntriesByType('resource')` 里取 `Listlayout|view-management|viewlayout` 请求上的
+  `id/listlayoutId/viewId`（取最后一条，即最近一次）—— 这是"页面自己在用什么"的硬证据。
+  优先级改成 **页面 → 菜单行 → 菜单总表 → 默认视图**；`DebugViewRef` 增加
+  `source: 'page'|'menu'|'default'`，三种来源写三种说明，不再让"来源"藏在心里。
+- 判据：`verify-debugjump.mjs` 新增 **W**（假业务页先拉一次 `Listlayout/Columns?listlayoutId=VIEW_PAGE`，
+  菜单行故意给 `VIEW_BOUND`，视图格必须指向 VIEW_PAGE 且 `source==='page'`，并且不拉菜单总表），
+  共 **52/52**；`verify-deeplinks.mjs` §G 按来源分别断言文案。反证：把"页面优先"改回空串，
+  W 的三条立即变红。
+- 教训：`docs/PITFALLS.md` **#65**（"这个字段看起来就是那个 id"必须当场验证）。
+- 验证：`npm run typecheck` 绿、`npm run build` 绿、`run-all --static` 见下、`verify-deeplinks` OK。
+- 诚实边界：平台若用**资源计时以外的**方式取视图（例如整包配置），`pageViewId()` 取不到就会退回菜单行
+  —— 那时仍可能指错。判据里的 W 是"页面按 id 拉列"这一形状，真机第一次用请核对副标题的视图名。
+- 版本：4.7.4 → 4.7.5（patch，未打包 release）。
+
 ## 4.7.4（2026-12-11）
 
 **Alt+2 调试跳转补上「视图设置」：在业务列表页就能直接改这张表的视图**

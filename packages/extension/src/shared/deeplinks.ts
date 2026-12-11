@@ -79,9 +79,12 @@ export function buildDebugTargets(
           kind: 'view',
           title: '视图设置',
           subtitle: view.name || (view.bound ? '该菜单的视图' : '对象默认视图'),
-          hint: view.bound
-            ? `当前菜单使用的表格视图${view.name ? `「${view.name}」` : ''}（视图设置）`
-            : `没取到菜单绑定的视图，已落到对象默认视图${view.name ? `「${view.name}」` : ''}；换视图请点开视图列表`,
+          hint:
+            view.source === 'page'
+              ? `当前页面正在使用的表格视图${view.name ? `「${view.name}」` : ''}（视图设置）`
+              : view.bound
+                ? `当前菜单绑定的表格视图${view.name ? `「${view.name}」` : ''}（视图设置）`
+                : `没取到页面/菜单的视图，已落到对象默认视图${view.name ? `「${view.name}」` : ''}；换视图请点开视图列表`,
           href: viewManagementUrl(origin, view.id),
           accent: '#e11d48',
         }

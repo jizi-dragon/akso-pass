@@ -28,6 +28,27 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
   };
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
+  // 业务页正在显示的那张表格视图：页面加载列表时必须按 listlayoutId 拉列，
+  // 资源计时（performance）里留着这次请求 —— 比菜单行上的 listLayoutId 可信。
+  // ★ 2026-12-11 用户真机反例：菜单行给 0c3c1806…，页面实际用的是 d3f36e92…，
+  //   用菜单那个 id 打开视图设置直接报错。所以先问页面自己。
+  const pageViewId = (): string => {
+    try {
+      const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+      // 平台可能用 listlayoutId / id / viewId 中的任一个（列配置、详情、保存各有各的写法）
+      const key = /[?&](?:listlayoutid|list_layout_id|viewid|id)=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        const name = entries[i].name || '';
+        if (!/listlayout|view-management|viewlayout/i.test(name)) continue;
+        const m = key.exec(name);
+        if (m) return m[1];
+      }
+    } catch {
+      // 拿不到资源计时就交给菜单反查
+    }
+    return '';
+  };
+
   let token = '';
   try {
     token = sessionStorage.getItem('__auth_token__') || localStorage.getItem('__auth_token__') || '';
@@ -211,26 +232,38 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
       if (menus.length >= 12) break;
     }
 
-    // 表格视图（「视图设置」编辑的就是它）：先按菜单反查，拿不到就落对象默认视图。
+    // 表格视图（「视图设置」编辑的就是它）：**先问页面自己，再问菜单，最后才回落默认视图**。
     // ★ 2026-12-11（用户口径）：业务页 `/web/view?mid=..&cid=..` 上想改视图，原来只能手敲
-    //   `/admin/config/view-management/edit?id=..`。cid 未必是视图 id，所以这里按
-    //   ① 菜单行 listLayoutId ② Menu/GetMenuList 同名字段 ③ 能与视图列表对上的 cid ④ 默认视图
-    //   的顺序取，`bound` 记录它到底是「菜单绑定的」还是「回落的」。
-    let view: { id: string; name?: string; code?: string; bound?: boolean } | null = null;
+    //   `/admin/config/view-management/edit?id=..`。cid 未必是视图 id。
+    // ★★ 同日真机实测的教训：**菜单行的 listLayoutId 不等于页面正在显示的视图**
+    //   （菜单给 0c3c1806…，页面用的是 d3f36e92…，拿菜单那个 id 打开直接报错）。
+    //   所以顺序改成：① 页面资源计时里那个 listlayoutId（页面实际在用）② 菜单行
+    //   ③ 能与视图列表对上的 cid ④ 对象默认视图。`source` 记录到底是哪一个，界面按它说人话。
+    let view: {
+      id: string;
+      name?: string;
+      code?: string;
+      bound?: boolean;
+      source?: 'page' | 'menu' | 'default';
+    } | null = null;
     try {
-      const menuRow = menuId
-        ? allMenus.find((m) => str(m.menuId) === menuId || str(m.id) === menuId)
-        : undefined;
-      let boundId = str(menuRow?.listLayoutId) || str(menuRow?.viewId);
+      let boundId = str(pageViewId());
+      let source: 'page' | 'menu' | 'default' = boundId ? 'page' : 'default';
+
       if (!boundId && menuId) {
-        try {
-          const raw = (await call('/api/platform/Menu/GetMenuList?menuType=1')) as unknown;
-          const rows = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
-          const hit = rows.find((m) => str(m.id) === menuId || str(m.menuId) === menuId);
-          boundId = str(hit?.listLayoutId) || str(hit?.viewId);
-        } catch {
-          // 读不到菜单总表就继续往下回落，不影响其它入口
+        const menuRow = allMenus.find((m) => str(m.menuId) === menuId || str(m.id) === menuId);
+        boundId = str(menuRow?.listLayoutId) || str(menuRow?.viewId);
+        if (!boundId) {
+          try {
+            const raw = (await call('/api/platform/Menu/GetMenuList?menuType=1')) as unknown;
+            const rows = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
+            const hit = rows.find((m) => str(m.id) === menuId || str(m.menuId) === menuId);
+            boundId = str(hit?.listLayoutId) || str(hit?.viewId);
+          } catch {
+            // 读不到菜单总表就继续往下回落，不影响其它入口
+          }
         }
+        if (boundId) source = 'menu';
       }
 
       const views: Array<{ id: string; name?: string; code?: string }> = [];
@@ -254,19 +287,20 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
         const cid = read('cid');
         if (cid && views.some((v) => v.id.toLowerCase() === cid.toLowerCase())) {
           boundId = cid;
+          source = 'page';
         }
       }
 
-      const boundHit = boundId
+      const hit = boundId
         ? views.find((v) => v.id.toLowerCase() === boundId.toLowerCase())
         : undefined;
-      if (boundHit) {
-        view = { ...boundHit, bound: true };
+      if (hit) {
+        view = { ...hit, bound: true, source };
       } else if (boundId) {
-        view = { id: boundId, bound: true };
+        view = { id: boundId, bound: true, source };
       } else if (views.length > 0) {
         const def = views.find((v) => /_table__ak$/i.test(v.code ?? '')) ?? views[0];
-        view = { ...def, bound: false };
+        view = { ...def, bound: false, source: 'default' };
       }
     } catch {
       view = null;
