@@ -78,6 +78,7 @@ import { loadTranslationSettings } from '../shared/translate-settings';
 import { loadLlmSettings } from '../shared/llm-settings';
 import { translateWithDeepSeek } from '../shared/deepseek';
 import { incrementStats } from '../shared/translate-stats';
+import { recordUsage } from '../shared/usage-stats';
 import { appendTranslationHistory } from '../shared/translate-history';
 import { toSnakeCase, validateTranslation, looksLikeDictionaryEntry } from '../shared/snake-case';
 import {
@@ -1069,6 +1070,7 @@ async function handleTranslateRequest(rawText: string): Promise<{
     });
 
     await incrementStats();
+    await recordUsage('translate');
     log.info('翻译成功 engine=%s snake=always len=%d', result.engine, finalText.length);
     return { success: true, text: finalText, engine: result.engine };
   } catch (e) {

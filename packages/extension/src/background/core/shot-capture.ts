@@ -5,6 +5,7 @@ import {
   SHOT_MAX_STEPS,
   SHOT_MESSAGE,
 } from '../../shared/constants';
+import { recordUsage } from '../../shared/usage-stats';
 import type {
   ShotEventPayload,
   ShotProgressPayload,
@@ -324,6 +325,7 @@ async function captureAndAnnotate(
     throw e;
   });
   if (dataUrl === null) return null;
+  void recordUsage('screenshot');
   const bmp = await createImageBitmap(dataUrlToBlob(dataUrl));
   const scale = Math.min(1, SHOT_MAX_EDGE / Math.max(bmp.width, bmp.height));
   const w = Math.max(1, Math.round(bmp.width * scale));

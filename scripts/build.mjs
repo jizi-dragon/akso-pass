@@ -108,6 +108,8 @@ const extensionOptions = {
     'ui/wheel/wheel': path.join(extDir, 'src', 'ui', 'wheel', 'wheel.ts'),
     // v4.5.1：自动截图控制台（侧栏导航的第三个页面）
     'ui/shot/shot': path.join(extDir, 'src', 'ui', 'shot', 'shot.ts'),
+    // 4.7.9：个人中心（侧栏导航的第四个页面）
+    'ui/profile/profile': path.join(extDir, 'src', 'ui', 'profile', 'profile.ts'),
   },
 };
 

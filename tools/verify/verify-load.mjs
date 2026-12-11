@@ -132,6 +132,8 @@ try {
     'ui/wheel/wheel.html',
     // v4.5.1：自动截图控制台
     'ui/shot/shot.html',
+    // 4.7.9：个人中心
+    'ui/profile/profile.html',
   ];
   // 源码里的 html 清单
   const htmlOnDisk = readdirSync(path.join(root, 'packages', 'extension', 'src', 'ui'), { recursive: true })

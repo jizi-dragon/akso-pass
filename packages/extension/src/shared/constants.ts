@@ -1,5 +1,5 @@
 // 版本号与存储键常量
-export const EXT_VERSION = '4.7.8';
+export const EXT_VERSION = '4.7.9';
 export const IDB_NAME = 'sessionbox-reborn';
 export const IDB_VERSION = 2;
 export const IDB_STORE_SESSIONS = 'sessions';
@@ -33,6 +33,7 @@ export const LOCAL_KEYS = {
   logPersist: 'ql:log',
   cloudAuth: 'ql:cloudAuth',
   updateState: 'ql:updateState',
+  usageStats: 'ql:usageStats',
 } as const;
 
 //      这次漏的是**源码注释**里的说明文字，第四处的变体。
