@@ -282,7 +282,7 @@ export interface DebugTarget {
   accent: string;
   /** href 为 null 时展示的原因 */
   disabledReason?: string;
-  subview?: 'workflows' | 'menus';
+  subview?: 'workflows';
 }
 
 // 当前业务页可跳转目标
@@ -290,7 +290,6 @@ export interface DebugLinks {
   object: DebugObjectRef;
   lifecycle: DebugLifecycleRef | null;
   targets: DebugTarget[];
-  menus: DebugMenuRef[];
   /** 当前菜单的表格视图；拿不到视图 id 时为 null */
   view: DebugViewRef | null;
   /** 当前页所在的菜单（菜单设置定位用）；管理端页面没有 mid 时为 null */

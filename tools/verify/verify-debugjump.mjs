@@ -404,12 +404,12 @@ try {
     calls.viewList === 1 && calls.views === 0,
     `viewList=${calls.viewList} listlayout=${calls.views}`,
   );
-  check('A 业务菜单回到业务页', targetOf('menu')?.href === `${BASE}/web/view?mid=m-1&bid=${OBJ}`, targetOf('menu')?.href ?? '');
-  check('A 菜单名透传', a.data?.menus?.[0]?.name === '变更控制单', JSON.stringify(a.data?.menus ?? []));
+  check('A 不再出业务菜单格', !targetOf('menu'), targetOf('menu')?.href ?? '无');
+  check('A 不再返回业务菜单列表', a.data?.menus === undefined, JSON.stringify(a.data?.menus ?? null));
   check(
     'A 候选是数据数组（顺序 + 每格自带标题/说明）',
-    a.data?.targets?.length === 9 &&
-      a.data.targets.map((t) => t.kind).join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menu,menuSettings' &&
+    a.data?.targets?.length === 8 &&
+      a.data.targets.map((t) => t.kind).join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menuSettings' &&
       a.data.targets.every((t) => t.title && typeof t.accent === 'string'),
     JSON.stringify(a.data?.targets ?? []).slice(0, 160),
   );
@@ -433,9 +433,9 @@ try {
   check('E Alt+2 能打开调试浮层', overlay.host);
   check('E 浮层里显示对象名', /演示对象/.test(overlay.title), overlay.title);
   check(
-    'E 候选矩阵由数据渲染（9 格，顺序与后台 targets 一致）',
-    overlay.kinds.join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menu,menuSettings' &&
-      overlay.names.join(',') === '对象配置,列表布局,视图设置,表单布局,对象关系,对象生命周期,工作流,业务菜单,菜单设置' &&
+    'E 候选矩阵由数据渲染（8 格，顺序与后台 targets 一致）',
+    overlay.kinds.join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menuSettings' &&
+      overlay.names.join(',') === '对象配置,列表布局,视图设置,表单布局,对象关系,对象生命周期,工作流,菜单设置' &&
       overlay.hint,
     `${overlay.kinds.join(',')} / ${overlay.names.join(',')}`,
   );
@@ -562,7 +562,7 @@ try {
     })(),
     calls.formBodies[calls.formBodies.length - 1] ?? '(no body)',
   );
-  check('H 反查后仍有业务菜单', h.ok && h.data?.menus?.[0]?.name === '变更控制单', JSON.stringify(h.data?.menus ?? []));
+  check('H 反查到对象后也不出业务菜单', h.ok && h.data?.menus === undefined, JSON.stringify(h.data?.menus ?? null));
 
   await p5.goto(`${BASE}/admin/config/basic-objects/edit/relation?id=${OBJ}`);
   await p5.waitForTimeout(500);
@@ -574,7 +574,7 @@ try {
   const k = await resolveFor(p5);
   const kTargets = k.ok ? k.data?.targets ?? [] : [];
   check('K 表单实例失败仍能解析出对象 id', k.ok && k.data?.object?.id === OBJ, JSON.stringify(k).slice(0, 160));
-  check('K 没有菜单就不出业务菜单格', k.ok && kTargets.every((t) => t.kind !== 'menu'), kTargets.map((t) => t.kind).join(','));
+  check('K 没有任何菜单格（业务菜单已下线）', k.ok && kTargets.every((t) => t.kind !== 'menu'), kTargets.map((t) => t.kind).join(','));
   check(
     'K 生命周期从启用对象表兜底出来（不置灰）',
     k.ok && kTargets.find((t) => t.kind === 'lifecycle')?.href !== null && kTargets.length === 7,

@@ -1,3 +1,11 @@
+## 4.7.8（2026-12-11）
+
+**Alt+2 去掉「业务菜单」格；定位提示条改到中下方**
+
+- 用户口径（2026-12-11）：①「去掉功能，业务菜单」②「将显示在浏览器右下角的提示，以后显示在浏览器中下方」。
+- 去掉「业务菜单」：这一格只做「跳回业务页面」，与 Alt+2「去后台改配置」的用途不是一类，多菜单时还要再进一层选；删掉后候选矩阵回到 7 格，「菜单设置」仍是第 8 格（有 mid 才出现）。连带删除：`buildDebugTargets` 的 `menus` 参数与 `subview:'menus'`、`DebugLinks.menus`、浮层的菜单二级视图（`openMenus` / `menuMode` 全部分支）。**保留** `Menu/GetUserMenuPermission` 的读取 —— 它还在做 `mid → objectId` 反查。
+- 提示条位置：`content/menu-locator.ts` 的浮层从 `right:20px;bottom:20px` 改到 `left:50%;bottom:28px;transform:translateX(-50%)`（原来会被平台自己的浮层和滚动条挡）。
+- 判据：`verify-debugjump.mjs` **57/57**（A 断言不再出菜单格且不返回菜单列表、E 断言 8 格、H/K 断言任何情况下都没有菜单格）；`verify-deeplinks.mjs` 的 §F 改为「业务菜单已下线」；静态 **37/37**；typecheck / build 通过。
 ## 4.7.7（2026-12-11）
 
 **Alt+2 新增「菜单设置」：跳过去自动展开菜单树并选中那一行**

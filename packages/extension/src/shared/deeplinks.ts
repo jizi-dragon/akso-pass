@@ -70,7 +70,6 @@ export function buildDebugTargets(
   object: DebugObjectRef,
   lifecycle: DebugLifecycleRef | null,
   extra: readonly DebugTarget[] = [],
-  menus: readonly DebugMenuRef[] = [],
   view: DebugViewRef | null = null,
   menu: DebugMenuRef | null = null,
 ): DebugTarget[] {
@@ -148,19 +147,6 @@ export function buildDebugTargets(
       subview: 'workflows',
     },
   ];
-
-  if (menus.length > 0) {
-    const many = menus.length > 1;
-    targets.push({
-      kind: 'menu',
-      title: '业务菜单',
-      subtitle: many ? `${menus.length} 个入口` : '回业务页面',
-      hint: many ? '该对象挂在多个菜单下，点开选一个' : `回业务菜单：${menus[0].name}`,
-      href: many ? null : `${origin}${menus[0].path}`,
-      accent: '#0f766e',
-      subview: many ? 'menus' : undefined,
-    });
-  }
 
   // 菜单设置：只有知道「当前是哪个菜单」（mid）时才给入口 —— 管理端页面没有 mid，
   // 不猜任何一个菜单，宁可整格不出现（规则同 #65：取不到宁可不给）。

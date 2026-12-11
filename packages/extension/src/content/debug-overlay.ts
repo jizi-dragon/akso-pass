@@ -91,7 +91,7 @@ async function mount(): Promise<void> {
   let failText = '';
   let closing = false;
   // 第二层视图：工作流/菜单
-  let view: 'targets' | 'workflows' | 'menus' = 'targets';
+  let view: 'targets' | 'workflows' = 'targets';
   let workflows: DebugWorkflowRef[] | null = null;
   let wfFail = '';
   let wfLoading = false;
@@ -127,11 +127,7 @@ async function mount(): Promise<void> {
 
   function onKey(e: KeyboardEvent): void {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      const total = view === 'workflows'
-        ? (workflows?.length ?? 0)
-        : view === 'menus'
-          ? (links?.menus.length ?? 0)
-          : (links?.targets.length ?? 0);
+      const total = view === 'workflows' ? (workflows?.length ?? 0) : (links?.targets.length ?? 0);
       const pages = Math.max(1, Math.ceil(total / PER_PAGE));
       if (pages <= 1) {
         return;
@@ -234,35 +230,16 @@ async function mount(): Promise<void> {
     }
   };
 
-  // 进入业务菜单第二层
-  const openMenus = (): void => {
-    if (!links || links.menus.length === 0) {
-      setMsg('该对象没有匹配的业务菜单', 'bad');
-      return;
-    }
-    view = 'menus';
-    page = 0;
-    setMsg('');
-    draw();
-  };
-
   // 唯一绘制入口
   function draw(): void {
     const data = links;
     const wfMode = view === 'workflows';
-    const menuMode = view === 'menus';
-    const total = wfMode
-      ? (workflows?.length ?? 0)
-      : menuMode
-        ? (data?.menus.length ?? 0)
-        : (data?.targets.length ?? 0);
+    const total = wfMode ? (workflows?.length ?? 0) : (data?.targets.length ?? 0);
     const pages = Math.max(1, Math.ceil(total / PER_PAGE));
     page = Math.min(Math.max(page, 0), pages - 1);
     const slice = wfMode
       ? (workflows ?? []).slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE)
-      : menuMode
-        ? (data?.menus ?? []).slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE)
-        : (data?.targets ?? []).slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
+      : (data?.targets ?? []).slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
 
     const items: GridItem[] = wfMode
       ? (slice as DebugWorkflowRef[]).map((wf) => ({
@@ -273,14 +250,6 @@ async function mount(): Promise<void> {
           disabled: !wf.configId,
           title: wf.configId ? `打开工作流编辑器：${wf.name}` : '该工作流没有可编辑的当前版本',
         }))
-      : menuMode
-        ? (slice as DebugLinks['menus']).map((menu) => ({
-            key: menu.id,
-            label: menu.name,
-            sub: menu.code ?? '业务菜单',
-            accent: '#0f766e',
-            title: `回业务菜单：${menu.name}`,
-          }))
         : (slice as DebugLinks['targets']).map((target) => ({
             key: target.kind,
             label: target.title,
@@ -311,15 +280,7 @@ async function mount(): Promise<void> {
           ]
             .filter(Boolean)
             .join(' · ')
-        : menuMode
-          ? [
-              '业务菜单',
-              `${data?.menus.length ?? 0} 个入口`,
-              pages > 1 ? `第 ${page + 1}/${pages} 页` : '',
-            ]
-              .filter(Boolean)
-              .join(' · ')
-          : data
+        : data
             ? [
                 data.object.code,
                 data.lifecycle ? `生命周期：${data.lifecycle.name || data.lifecycle.id}` : '未启用生命周期',
@@ -345,21 +306,9 @@ async function mount(): Promise<void> {
           void openTarget(workflowEditUrl(location.origin, wf.configId));
           return;
         }
-        if (menuMode) {
-          const menu = data?.menus.find((m) => m.id === key);
-          if (!menu) {
-            return;
-          }
-          void openTarget(`${location.origin}${menu.path}`);
-          return;
-        }
         const target = data?.targets.find((t) => t.kind === key);
         if (target?.subview === 'workflows') {
           void openWorkflows();
-          return;
-        }
-        if (target?.subview === 'menus') {
-          openMenus();
           return;
         }
         void openTarget(target?.href ?? null);
@@ -370,8 +319,6 @@ async function mount(): Promise<void> {
           : wfFail
             ? { line1: '读取工作流失败', line2: wfFail }
             : { line1: '该对象没有启用的工作流', line2: '未启用 / 禁用 / 编辑中的工作流不在这里显示' }
-        : menuMode
-          ? { line1: '没有匹配的业务菜单', line2: '该对象没有挂在任何菜单下' }
           : data
             ? { line1: '没有可跳转的目标', line2: '当前对象没有可用的管理端入口' }
             : failText
@@ -381,10 +328,6 @@ async function mount(): Promise<void> {
         ? pages > 1
           ? '点击进入编辑器 · 滚轮 / ← → 翻页'
           : '点击进入编辑器'
-        : menuMode
-          ? pages > 1
-            ? '点击回业务页面 · 滚轮 / ← → 翻页'
-            : '点击回业务页面'
           : pages > 1
             ? '点击跳转 · 滚轮 / ← → 翻页'
             : '点击跳转',
@@ -409,10 +352,6 @@ async function mount(): Promise<void> {
         ? pages > 1
           ? '工作流 · 滚轮 / ← → / 点页码翻页'
           : '工作流 · 点击进入编辑器'
-        : menuMode
-          ? pages > 1
-            ? '业务菜单 · 滚轮 / ← → / 点页码翻页'
-            : '业务菜单 · 点击回业务页面'
           : pages > 1
             ? '滚轮 / ← → / 点页码翻页'
             : '点击格子跳转';

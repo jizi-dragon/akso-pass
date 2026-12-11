@@ -52,7 +52,9 @@ function toast(text: string, kind: 'run' | 'ok' | 'bad' = 'run'): void {
     const host = document.createElement('div');
     host.id = TOAST_ID;
     // 固定右下角、最高层；不含任何业务类名
-    host.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;pointer-events:none;';
+    host.style.cssText =
+    // 提示条固定在**中下方**（2026-12-11 用户口径：原来的右下角会被平台自己的浮层和滚动条挡）
+    'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;';
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML =
       '<style>'

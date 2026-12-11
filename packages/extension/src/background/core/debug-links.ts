@@ -9,7 +9,6 @@ const log = getLogger('debug-links');
 interface PageDebugContext {
   object?: { id: string; code?: string; name?: string };
   lifecycle?: { id: string; name?: string } | null;
-  menus?: DebugMenuRef[];
   view?: { id: string; name?: string; code?: string; bound?: boolean } | null;
   /** 当前页所在的菜单（菜单设置定位用） */
   menu?: DebugMenuRef | null;
@@ -232,23 +231,6 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
     const lifeId = str(basic.lifeCycleId) || str(lifeRaw?.id) || lifecycleId;
     const enabled = basic.enableLifeCycle !== false;
 
-    // 按 objectId 过滤业务菜单
-    const menus: DebugMenuRef[] = [];
-    const seen = new Set<string>();
-    for (const m of allMenus) {
-      if (str(m.objectId).toLowerCase() !== id.toLowerCase()) continue;
-      const mid = str(m.menuId) || str(m.id);
-      const name = str(m.name);
-      const link = str(m.linkurl);
-      const path = link.startsWith('/') && !link.startsWith('//') && !link.includes('\\')
-        ? link
-        : `/web/view?mid=${encodeURIComponent(mid)}`;
-      if (!mid || !name || !path || seen.has(path)) continue;
-      seen.add(path);
-      menus.push({ id: mid, name, code: str(m.code) || undefined, path });
-      if (menus.length >= 12) break;
-    }
-
     // 表格视图（「视图设置」编辑的是 **UserView**，不是 Listlayout —— 用户口径「视图不同于列表布局」）：
     // ★ 2026-12-11 业务页 `/web/view?mid=..&cid=..` 上想改视图，原来只能手敲
     //   `/admin/config/view-management/edit?id=..`；cid 也不是视图 id。
@@ -368,7 +350,6 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
       lifecycle: enabled && lifeId
         ? { id: lifeId, name: str(lifeRaw?.name) || undefined }
         : null,
-      menus,
       view,
       menu,
     };
@@ -480,7 +461,6 @@ export async function resolveDebugLinks(
       return { ok: false, error: '当前页没有对象上下文' };
     }
     const lifecycle = ctx.lifecycle ?? null;
-    const menus = ctx.menus ?? [];
     const view = ctx.view ?? null;
     const menu = ctx.menu ?? null;
     return {
@@ -488,8 +468,7 @@ export async function resolveDebugLinks(
       data: {
         object: ctx.object,
         lifecycle,
-        targets: buildDebugTargets(origin, ctx.object, lifecycle, [], menus, view, menu),
-        menus,
+        targets: buildDebugTargets(origin, ctx.object, lifecycle, [], view, menu),
         view,
         menu,
       },

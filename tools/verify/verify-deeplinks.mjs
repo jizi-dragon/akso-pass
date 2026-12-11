@@ -96,23 +96,13 @@ eq('没有生命周期时该格仍占位', noLife.length, 7);
 eq('没有生命周期时该格不可跳', noLife[5].href === null, true);
 eq('置灰格带原因', noLife[5].disabledReason === '该对象未启用生命周期', true);
 
-console.log('F. 业务菜单候选');
-const oneMenu = [{ id: 'm-1', name: '变更控制单', path: '/web/view?mid=m-1' }];
-const withOne = buildDebugTargets(BASE, object, lifecycle, [], oneMenu);
-eq('有菜单时多一格', withOne.length, 8);
-eq('最后一格是业务菜单', withOne[7].kind, 'menu');
-eq('单个菜单直接指业务页', withOne[7].href, `${BASE}/web/view?mid=m-1`);
-const twoMenus = [oneMenu[0], { id: 'm-2', name: '变更台账', path: '/web/view?mid=m-2' }];
-const withTwo = buildDebugTargets(BASE, object, lifecycle, [], twoMenus);
-eq('多个菜单不直接跳（先展开列表）', withTwo[7].href, null);
-eq('多个菜单标记 menus 二级视图', withTwo[7].subview, 'menus');
-eq('多个菜单副标题给数量', withTwo[7].subtitle, '2 个入口');
-eq('没有菜单时不占格', buildDebugTargets(BASE, object, lifecycle, [], []).length, 7);
+console.log('F. 业务菜单已下线（2026-12-11 用户口径）');
+eq('不传视图时仍是 7 格', buildDebugTargets(BASE, object, lifecycle, []).length, 7);
 
 console.log('G. 视图设置候选（2026-12-11）');
 eq('视图编辑页形状', viewManagementUrl(BASE, 'v-1'), `${BASE}/admin/config/view-management/edit?id=v-1&__edit=2`);
 eq('视图 id 里的 & 被编码', viewManagementUrl(BASE, 'a&b=c'), `${BASE}/admin/config/view-management/edit?id=a%26b%3Dc&__edit=2`);
-const boundView = buildDebugTargets(BASE, object, lifecycle, [], [], {
+const boundView = buildDebugTargets(BASE, object, lifecycle, [], {
   id: 'v-1',
   name: '待我审批',
   bound: true,
@@ -122,14 +112,14 @@ eq('视图格指向该视图的编辑页', boundView[2].href, `${BASE}/admin/con
 eq('视图格标题是「视图设置」', boundView[2].title, '视图设置');
 eq('副标题用视图名（一眼看出改的是哪张视图）', boundView[2].subtitle, '待我审批');
 eq('页面来的视图说明点明「当前页面正在使用的」', /当前页面正在使用的表格视图/.test(boundView[2].hint ?? ''), true);
-const menuView = buildDebugTargets(BASE, object, lifecycle, [], [], {
+const menuView = buildDebugTargets(BASE, object, lifecycle, [], {
   id: 'v-2',
   name: '菜单视图',
   bound: true,
   source: 'menu',
 });
 eq('菜单来的视图说明点明「当前菜单绑定的」', /当前菜单绑定的表格视图/.test(menuView[2].hint ?? ''), true);
-const fallbackView = buildDebugTargets(BASE, object, lifecycle, [], [], {
+const fallbackView = buildDebugTargets(BASE, object, lifecycle, [], {
   id: 'v-0',
   name: '所有变更控制单',
   bound: false,
