@@ -1,17 +1,13 @@
-// 个人中心：云端身份 + 账号规模 + 功能使用统计
+// 个人中心：云端身份 + 账号规模 + 四个快捷键功能的累计次数 + 本机日志
 //
-// 数据来源只有三处，全都不落第二份：
+// 数据来源，全都不落第二份：
 //   ① `cloud.state`（云端登录态 / 邮箱 / 昵称 / 头像 / 云端地址）
-//   ② `par.list`（账号、站点、盒子、在线页签）—— 与账号中心同一份数据
-//   ③ `shared/usage-stats.ts`（本机 chrome.storage.local）
+//   ② `par.list` / `par.sites` / `par.boxes`（与账号中心同一份数据）
+//   ③ `shared/usage-stats.ts`（本机 chrome.storage.local，只有次数）
+//   ④ `ql.logs`（SW 证据环的**只读**快照：200 条，已打码；不 drain，看日志不会把现场证据吃掉）
 import { EXT_VERSION, LOCAL_KEYS } from '../../shared/constants';
-import {
-  clearUsage,
-  readUsage,
-  recentDays,
-  USAGE_FEATURES,
-  type UsageStats,
-} from '../../shared/usage-stats';
+import type { LogLevel, LogRecord } from '../../shared/log';
+import { clearUsage, readUsage, USAGE_FEATURES, type UsageStats } from '../../shared/usage-stats';
 import { send } from '../send';
 
 function el<T extends HTMLElement>(id: string): T {
@@ -30,18 +26,21 @@ const accountsEl = el('pf-accounts');
 const sitesEl = el('pf-sites');
 const boxesEl = el('pf-boxes');
 const onlineEl = el('pf-online');
+const usageEl = el<HTMLUListElement>('pf-usage');
 const totalEl = el('pf-total');
-const todayEl = el('pf-today');
-const weekEl = el('pf-week');
-const trendEl = el('pf-trend');
-const featuresEl = el<HTMLUListElement>('pf-features');
-const emptyEl = el('pf-empty');
 const refreshEl = el<HTMLButtonElement>('pf-refresh');
 const clearEl = el<HTMLButtonElement>('pf-clear');
+const logEl = el<HTMLDivElement>('pf-log');
+const logEmptyEl = el('pf-log-empty');
+const logLevelEl = el('pf-log-level');
+const logRefreshEl = el<HTMLButtonElement>('pf-log-refresh');
+const logExportEl = el<HTMLButtonElement>('pf-log-export');
 
 verChip.textContent = `v${EXT_VERSION}`;
 
-let stats: UsageStats = { total: 0, days: {}, features: {} };
+let stats: UsageStats = { total: 0, features: {} };
+let logs: LogRecord[] = [];
+let logLevel: LogLevel | 'unknown' = 'unknown';
 
 /** 云端身份 */
 async function loadIdentity(): Promise<void> {
@@ -111,90 +110,30 @@ async function loadScale(): Promise<void> {
   }
 }
 
-function dayKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-/** 统计：总数 / 今天 / 近 7 天 / 30 天趋势 / 按功能 */
+/** 统计：只列四个功能的累计次数（用户口径：不要图表） */
 function renderStats(): void {
-  const now = new Date();
-  totalEl.textContent = String(stats.total);
-  todayEl.textContent = String(stats.days[dayKey(now)] ?? 0);
-  let week = 0;
-  for (let i = 0; i < 7; i += 1) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-    week += stats.days[dayKey(d)] ?? 0;
-  }
-  weekEl.textContent = String(week);
-
-  // 30 天条形
-  const series = recentDays(stats, 30, now);
-  const max = Math.max(1, ...series.map((p) => p.count));
-  trendEl.textContent = '';
-  for (const point of series) {
-    const bar = document.createElement('span');
-    bar.className = point.count > 0 ? 'pf-trend-bar is-on' : 'pf-trend-bar';
-    const height = point.count === 0 ? 2 : Math.max(4, Math.round((point.count / max) * 52));
-    bar.style.height = `${height}px`;
-    bar.title = `${point.day}：${point.count} 次`;
-    trendEl.append(bar);
-  }
-
-  // 按功能（只列真正用过的；全没用过时给一句引导）
-  featuresEl.textContent = '';
-  const rows = USAGE_FEATURES.map((f) => ({
-    def: f,
-    stat: stats.features[f.id] ?? { total: 0, last: 0 },
-  }))
-    // ★ 用过的排前面，没用过的也列出来（0 次）—— 页面要能回答「都统计了什么」
-    .sort((a, b) => b.stat.total - a.stat.total);
-  const top = Math.max(1, ...rows.map((r) => r.stat.total));
-
-  for (const row of rows) {
+  usageEl.textContent = '';
+  for (const feature of USAGE_FEATURES) {
     const li = document.createElement('li');
-    li.className = 'pf-feature';
+    li.className = 'pf-usage-row';
 
     const name = document.createElement('span');
-    name.className = 'pf-feature-name';
-    name.textContent = row.def.name;
-    const group = document.createElement('span');
-    group.className = 'pf-feature-group';
-    group.textContent = row.def.group;
-    name.append(group);
-
-    const track = document.createElement('span');
-    track.className = 'pf-feature-bar';
-    const fill = document.createElement('i');
-    const ratio = row.stat.total === 0 ? 0 : Math.max(3, Math.round((row.stat.total / top) * 100));
-    fill.style.width = `${ratio}%`;
-    track.append(fill);
+    name.className = 'pf-usage-name';
+    name.textContent = feature.name;
+    const shortcut = document.createElement('kbd');
+    shortcut.className = 'pf-kbd';
+    shortcut.textContent = feature.shortcut;
+    name.append(shortcut);
 
     const count = document.createElement('span');
-    count.className = 'pf-feature-count';
-    count.textContent = String(row.stat.total);
-    if (row.stat.last > 0) {
-      const last = document.createElement('small');
-      last.textContent = lastUsedText(row.stat.last);
-      count.append(last);
-    }
+    count.className = 'pf-usage-count';
+    count.textContent = String(stats.features[feature.id] ?? 0);
 
-    li.append(name, track, count);
-    li.title = row.def.hint;
-    featuresEl.append(li);
+    li.append(name, count);
+    li.title = feature.hint;
+    usageEl.append(li);
   }
-  emptyEl.hidden = stats.total > 0;
-}
-
-/** 「刚刚 / N 分钟前 / N 小时前 / N 天前」 */
-function lastUsedText(at: number): string {
-  const diff = Date.now() - at;
-  if (diff < 60_000) return '刚刚';
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
-  return `${Math.floor(diff / 86_400_000)} 天前`;
+  totalEl.textContent = String(stats.total);
 }
 
 async function refreshStats(): Promise<void> {
@@ -202,10 +141,122 @@ async function refreshStats(): Promise<void> {
   renderStats();
 }
 
+function pad(value: number, width = 2): string {
+  return String(value).padStart(width, '0');
+}
+
+/** `2026-12-11 17:21:01.123`（日志抬头与导出行都用这一个格式） */
+function fmtTime(t: number): string {
+  const d = new Date(t);
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`
+  );
+}
+
+/** 日志行：`时间 [级别] 命名空间 消息` */
+function fmtLogLine(record: LogRecord): string {
+  return `${fmtTime(record.t)} [${record.level.padEnd(5)}] ${record.ns} ${record.msg}`;
+}
+
+function renderLogs(): void {
+  logLevelEl.textContent = `级别 ${logLevel}`;
+  if (!logs.length) {
+    logEl.hidden = true;
+    logEl.textContent = '';
+    logEmptyEl.hidden = false;
+    return;
+  }
+  logEmptyEl.hidden = true;
+  logEl.hidden = false;
+  // 按时间顺序，最新在最下面；渲染完滚到底（和看终端一个习惯）
+  logEl.textContent = '';
+  for (const record of logs) {
+    const row = document.createElement('div');
+    row.className = `pf-log-row is-${record.level}`;
+
+    const time = document.createElement('span');
+    time.className = 'pf-log-time';
+    time.textContent = fmtTime(record.t);
+
+    const level = document.createElement('span');
+    level.className = 'pf-log-lv';
+    level.textContent = record.level;
+
+    const ns = document.createElement('span');
+    ns.className = 'pf-log-ns';
+    ns.textContent = record.ns;
+
+    const msg = document.createElement('span');
+    msg.className = 'pf-log-msg';
+    msg.textContent = record.msg;
+
+    row.append(time, level, ns, msg);
+    logEl.append(row);
+  }
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+/** 取 SW 证据环的只读快照（`ql.logs`，不 drain） */
+async function refreshLogs(): Promise<void> {
+  try {
+    const res = await send({ kind: 'ql.logs' });
+    if (!res || res.kind !== 'ql.logs' || !res.result.ok) {
+      throw new Error('取不到日志');
+    }
+    logs = res.result.data.records ?? [];
+    logLevel = res.result.data.level ?? 'unknown';
+  } catch {
+    logs = [];
+    logLevel = 'unknown';
+  }
+  renderLogs();
+}
+
+let exportBusy = false;
+
+function exportLogs(): void {
+  if (exportBusy) return;
+  exportBusy = true;
+  void (async () => {
+    await refreshLogs();
+    const header = [
+      '# Akso Pass 日志导出',
+      `版本: ${EXT_VERSION}`,
+      `导出时间: ${fmtTime(Date.now())}`,
+      `日志级别: ${logLevel}`,
+      `记录条数: ${logs.length}`,
+      '# 说明：日志在写入时已打码（不含口令与令牌）；只有最近 200 条。',
+      '',
+    ].join('\n');
+    const text = header + logs.map(fmtLogLine).join('\n') + (logs.length ? '\n' : '');
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // 剪贴板不可用（无焦点等）：仍会下载文件
+    }
+    const stamp = fmtTime(Date.now()).replace(/[-: ]/g, '').slice(0, 14);
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `akso-pass-log-${stamp}.log`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+    const label = logExportEl.textContent;
+    logExportEl.textContent = '已导出 ✓';
+    setTimeout(() => {
+      logExportEl.textContent = label;
+      exportBusy = false;
+    }, 2000);
+  })();
+}
+
 refreshEl.addEventListener('click', () => {
   refreshEl.disabled = true;
   void (async () => {
-    await Promise.all([loadIdentity(), loadScale(), refreshStats()]);
+    await Promise.all([loadIdentity(), loadScale(), refreshStats(), refreshLogs()]);
     refreshEl.disabled = false;
   })();
 });
@@ -219,6 +270,14 @@ clearEl.addEventListener('click', () => {
   })();
 });
 
+logRefreshEl.addEventListener('click', () => {
+  void refreshLogs();
+});
+
+logExportEl.addEventListener('click', () => {
+  exportLogs();
+});
+
 // 别的标签页在用功能时，这里立即跟着变（同一个 storage.local）
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || !changes[LOCAL_KEYS.usageStats]) return;
@@ -228,3 +287,4 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 void loadIdentity();
 void loadScale();
 void refreshStats();
+void refreshLogs();

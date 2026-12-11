@@ -61,6 +61,12 @@ export function drain(): LogRecord[] {
   return ring.slice(ringCursor).concat(ring.slice(0, ringCursor));
 }
 
+// 只读快照（按时间顺序）。**不清空**证据环 —— 个人中心的「日志信息」用它，
+// 不能因为它看过一次就把「导出诊断」的证据吃掉。
+export function peek(): LogRecord[] {
+  return ring.slice(ringCursor).concat(ring.slice(0, ringCursor));
+}
+
 export function clearBuffer(): void {
   ring.length = 0;
   ringCursor = 0;

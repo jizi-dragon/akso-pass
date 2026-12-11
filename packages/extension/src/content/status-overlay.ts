@@ -1,5 +1,6 @@
 // 状态轮盘页内浮层
 import type { StatusContext, StatusList } from '../shared/messages';
+import { recordUsage } from '../shared/usage-stats';
 import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
 import { buildStatusWheel, type StatusWheelItem } from '../ui/wheel/status-core';
 
@@ -173,6 +174,7 @@ async function mount(): Promise<void> {
       return;
     }
     if (r.ok) {
+      void recordUsage('quickStatus');
       showToast(`已切换为「${item.name}」，正在刷新页面…`, 'ok');
       window.setTimeout(() => close(), RELOAD_GRACE_MS);
       return;

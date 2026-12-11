@@ -1,6 +1,6 @@
 // 消息协议的请求响应类型
 
-import type { LogRecord } from './log';
+import type { LogLevel, LogRecord } from './log';
 import type { CloudDeleteSiteResult, CloudSiteSummary, CloudUiState, ParallelAccount, ParallelAccountStatus, ParBox } from './types';
 import type { ShotRunningState, ShotSessionMeta, ShotStepMeta } from './types';
 import type { UpdateState } from './update-logic';
@@ -58,6 +58,7 @@ export type RuntimeRequest =
   | { kind: 'shot.rename'; id: string; name: string }
   | { kind: 'ql.diag' }
   | { kind: 'ql.log'; records: LogRecord[] }
+  | { kind: 'ql.logs' }
   | { kind: 'data.export' }
   | { kind: 'data.import'; data: DataBackup }
   /* ---- 数据源（本地 ↔ 云端，v3.14）---- */
@@ -138,6 +139,7 @@ export type RuntimeResponse =
   | { kind: 'shot.rename'; result: Result<ShotSessionMeta> }
   | { kind: 'ql.diag'; result: Result<Record<string, unknown>> }
   | { kind: 'ql.log'; result: Result<{ accepted: number }> }
+  | { kind: 'ql.logs'; result: Result<{ records: LogRecord[]; level: LogLevel }> }
   | { kind: 'data.export'; result: Result<DataBackup> }
   | { kind: 'data.import'; result: Result<{ created: number; skipped: number; hosts: string[] }> }
   /* ---- 数据源（本地 ↔ 云端，v3.14）---- */

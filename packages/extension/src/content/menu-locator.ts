@@ -15,8 +15,6 @@
 // ★ 判据：点中后该行必须同时出现 `ant-tree-node-selected`（选中态）与右侧详情里出现 Code；
 //   两者任一不成立都算没定位成功 —— 只「点了一下」不算数（同名节点会点错行）。
 
-import { recordUsage } from '../shared/usage-stats';
-
 interface LocatePayload {
   /** 从根到叶的菜单名序列（用来消歧：树里只显示名称，名称在不同父级下会重复） */
   names: string[];
@@ -241,7 +239,6 @@ async function main(): Promise<void> {
     const result = await locate(payload);
     clearTimeout(deadline);
     if (result.ok) {
-      void recordUsage('menuLocate');
       toast(`已定位并选中：${payload.names.join(' › ')}`, 'ok');
       hideToast(2600);
     } else {

@@ -169,7 +169,7 @@ async function mount(): Promise<void> {
       if (!r?.ok) {
         setMsg(r?.error ?? '打开失败', 'bad');
       } else {
-        void recordUsage('debugJump');
+        void recordUsage('quickJump');
         close();
       }
     } catch (e) {

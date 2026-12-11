@@ -3,7 +3,7 @@
 import type { RuntimeRequest, RuntimeResponse, Result, StatusContext, StatusList } from '../shared/messages';
 import type { BridgeUpPayload, ShotEventPayload } from '../shared/types';
 import { CONTENT_MESSAGE, DEBUG_HOTKEY_MESSAGE, EXT_VERSION, LOCAL_KEYS, SHOT_MESSAGE, TRANSLATE_COMMAND, TRANSLATE_MESSAGE } from '../shared/constants';
-import { drain, getLogLevel, getLogger, restoreToRing, setSink } from '../shared/log';
+import { drain, getLogLevel, getLogger, peek, restoreToRing, setSink } from '../shared/log';
 import { stampLocal } from '../shared/time';
 import type { LogRecord } from '../shared/log';
 import { checkForUpdate, dismissUpdate, getUpdateState, openReleasePage, registerUpdateCheck } from './update-check';
@@ -262,6 +262,11 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
         return out;
       });
       return { kind: 'ql.diag', result: r };
+    }
+
+    case 'ql.logs': {
+      // 个人中心「日志信息」：只读快照，**不 drain**（否则看一次就把现场证据吃掉了）
+      return { kind: 'ql.logs', result: ok({ records: peek(), level: getLogLevel() }) };
     }
 
     case 'ql.log': {

@@ -1,10 +1,13 @@
-// 功能使用统计判据（个人中心「数据统计」的数据层）
+// 功能使用统计判据（个人中心「数据统计」+「日志信息」的数据层）
 //
 // ★ 这条判据治的是「统计错了但没人发现」：
-//   ① 计数错（少记/多记/丢天）——页面上的数字看起来正常，只是不对；
-//   ② 统计把功能拖挂 —— recordUsage 在业务路径上被 await/void，抛一次就影响功能；
-//   ③ 统计变成留痕 —— 只要多记一个字段（页面地址/账号/结果），它就从「计数」变成「记录」。
-//   ⇒ 所以这里既验「记对了」，也验「坏盘不抛」「表里没有内容字段」。
+//   ① 计数错（少记/多记/串功能）——页面上的数字看起来正常，只是不对；
+//   ② 统计把功能拖挂 —— recordUsage 在业务路径上被 void，抛一次就影响功能；
+//   ③ 统计变成留痕 —— 只要多记一个字段（页面地址/账号/结果），它就从「计数」变成「记录」；
+//   ④ 看日志把现场证据吃掉 —— 日志面板必须走只读的 `ql.logs`，不能复用会 drain 的 `ql.diag`。
+//   ⇒ 所以这里既验「记对了」，也验「坏盘不抛」「表里没有内容字段」「日志面板是只读的」。
+//
+// 口径（2026-12-11 用户口径）：**只要次数，不要图表**；只统计四个走快捷键的功能。
 //
 // 做法：esbuild 把 shared/usage-stats.ts 打成 CJS，用假的 StorageArea 驱动纯逻辑；
 //      不真起浏览器（与 verify-deeplinks 同一套路），秒级。
@@ -48,18 +51,10 @@ await build({
 });
 
 const mod = await import(pathToFileURL(OUT).href + `?t=${Date.now()}`);
-const {
-  USAGE_FEATURES,
-  USAGE_KEEP_DAYS,
-  usageDayKey,
-  readUsage,
-  recordUsage,
-  clearUsage,
-  recentDays,
-} = mod;
+const { USAGE_FEATURES, readUsage, recordUsage, clearUsage } = mod;
 
 const KEY = 'ql:usageStats';
-const day = (y, m, d) => new Date(y, m - 1, d, 10, 0, 0);
+const EMPTY = { total: 0, features: {} };
 
 /** 假 StorageArea：get(defaults) 语义与 chrome.storage 一致（缺键回落默认） */
 function makeArea(seed = {}) {
@@ -82,73 +77,62 @@ function makeArea(seed = {}) {
   return area;
 }
 
-console.log('\n=== ① 功能登记表 ===');
+console.log('\n=== ① 登记表：恰好四个快捷键功能 ===');
 {
   const ids = USAGE_FEATURES.map((f) => f.id);
+  is('登记的功能数 = 4', ids.length, 4);
   is('id 无重复', ids.length, new Set(ids).size);
+  is('id 集合被钉死（用户口径的四个）', [...ids].sort(), [
+    'quickJump',
+    'quickLogin',
+    'quickStatus',
+    'translate',
+  ]);
   truthy('id 全是 camelCase 标识符', ids.every((id) => /^[a-z][A-Za-z0-9]*$/.test(id)));
   truthy(
-    '每条都有 name / group / hint',
-    USAGE_FEATURES.every((f) => f.name && f.group && f.hint),
+    '每条都有 name / shortcut / hint',
+    USAGE_FEATURES.every((f) => f.name && f.shortcut && f.hint),
   );
-  truthy('至少登记了 5 个功能（页面要能画出分组）', USAGE_FEATURES.length >= 5);
+  truthy(
+    '快捷键文案是 Alt+Q / Alt+W / Alt+2 / Ctrl+X',
+    JSON.stringify(USAGE_FEATURES.map((f) => f.shortcut)),
+    JSON.stringify(['Alt+Q', 'Alt+W', 'Alt+2', 'Ctrl+X']),
+  );
+  truthy('没有 group 字段（只要次数，不分组画图）', USAGE_FEATURES.every((f) => f.group === undefined));
 }
 
-console.log('\n=== ② 计数与时间 ===');
+console.log('\n=== ② 计数：只累加次数，不记时间 ===');
 {
   const area = makeArea();
-  const t1 = day(2026, 12, 11).getTime();
-  const t2 = t1 + 60_000;
-  await recordUsage('translate', area, new Date(t1));
+  await recordUsage('translate', area);
   const after1 = await readUsage(area);
   is('第一次：total=1', after1.total, 1);
-  is('第一次：feature.total=1', after1.features.translate?.total, 1);
-  is('第一次：last=时间戳', after1.features.translate?.last, t1);
-  is('第一次：当天 days=1', after1.days['2026-12-11'], 1);
+  is('第一次：features.translate=1', after1.features.translate, 1);
+  is('第一次：没有 days 字段', Object.prototype.hasOwnProperty.call(after1, 'days'), false);
 
-  await recordUsage('translate', area, new Date(t2));
+  await recordUsage('translate', area);
   const after2 = await readUsage(area);
   is('第二次：total=2', after2.total, 2);
-  is('第二次：last 更新为后一次', after2.features.translate?.last, t2);
-  is('第二次：当天累加为 2', after2.days['2026-12-11'], 2);
+  is('第二次：features.translate=2', after2.features.translate, 2);
 
-  await recordUsage('screenshot', area, new Date(t2));
+  await recordUsage('quickLogin', area);
   const after3 = await readUsage(area);
-  is('另一功能只加自己那一格', after3.features.screenshot?.total, 1);
-  is('总计数按功能累加', after3.total, 3);
-
-  await recordUsage('screenshot', area, day(2026, 12, 12));
-  const after4 = await readUsage(area);
-  is('跨天：新的一天独立记', after4.days['2026-12-12'], 1);
-  is('跨天：前一天不受影响（两次翻译 + 一次截图）', after4.days['2026-12-11'], 3);
-  is('跨天：总计数继续累加', after4.total, 4);
+  is('另一功能只加自己那一格', after3.features.quickLogin, 1);
+  is('另一功能不串到 translate', after3.features.translate, 2);
+  is('总计数 = 各功能之和', after3.total, 3);
 }
 
 console.log('\n=== ③ 未登记的 id 不计（功能下线后不留幽灵行）===');
 {
   const area = makeArea();
-  await recordUsage('translate', area, day(2026, 12, 11));
+  await recordUsage('translate', area);
   const before = await readUsage(area);
-  const after = await recordUsage('noSuchFeature', area, day(2026, 12, 11));
+  const after = await recordUsage('noSuchFeature', area);
   is('未登记 id：total 不变', after.total, before.total);
   is('未登记 id：不产生 features 行', Object.keys(after.features), ['translate']);
 }
 
-console.log('\n=== ④ 90 天窗口（字典序截断，留最近的）===');
-{
-  const days = {};
-  for (let i = 0; i < USAGE_KEEP_DAYS + 5; i += 1) {
-    const d = new Date(2026, 0, 1 + i);
-    days[usageDayKey(d)] = 1;
-  }
-  const area = makeArea({ [KEY]: { total: 100, days, features: {} } });
-  const stats = await recordUsage('translate', area, day(2027, 1, 1));
-  is('裁剪后天数 = 上限', Object.keys(stats.days).length, USAGE_KEEP_DAYS);
-  truthy('最旧的那几天被丢掉', !('2026-01-01' in stats.days) && !('2026-01-05' in stats.days));
-  truthy('最新的一天还在', '2027-01-01' in stats.days);
-}
-
-console.log('\n=== ⑤ 坏盘：读/写失败都不抛，功能不受影响 ===');
+console.log('\n=== ④ 坏盘：读/写失败都不抛，功能不受影响 ===');
 {
   const area = makeArea();
   area.failGet = true;
@@ -160,14 +144,14 @@ console.log('\n=== ⑤ 坏盘：读/写失败都不抛，功能不受影响 ==='
     threw = true;
   }
   truthy('get 抛错时 readUsage 不抛', !threw);
-  is('get 抛错时回落空结构', value, { total: 0, days: {}, features: {} });
+  is('get 抛错时回落空结构', value, EMPTY);
 
   const area2 = makeArea();
   area2.failSet = true;
   threw = false;
   let snapshot = null;
   try {
-    snapshot = await recordUsage('translate', area2, day(2026, 12, 11));
+    snapshot = await recordUsage('translate', area2);
   } catch {
     threw = true;
   }
@@ -176,53 +160,34 @@ console.log('\n=== ⑤ 坏盘：读/写失败都不抛，功能不受影响 ==='
 
   const area3 = makeArea({ [KEY]: 'not-an-object' });
   const tolerated = await readUsage(area3);
-  is('盘上是字符串时回落空结构', tolerated, { total: 0, days: {}, features: {} });
+  is('盘上是字符串时回落空结构', tolerated, EMPTY);
 }
 
-console.log('\n=== ⑥ 落盘结构的清洗（非法日期键 / 负数 / 未登记功能）===');
+console.log('\n=== ⑤ 落盘结构的清洗（负数 / 0 / 浮点 / 未登记功能）===');
 {
   const area = makeArea({
     [KEY]: {
       total: 7,
-      days: { '2026-12-11': 3, '2026-13-99x': 2, bad: 1, '2026-12-10': -2, '2026-12-09': 0 },
-      features: { translate: { total: 3, last: 1 }, ghost: { total: 9, last: 9 } },
+      features: { translate: 3, quickLogin: -2, quickStatus: 0, ghost: 9, quickJump: 2.7 },
     },
   });
   const stats = await readUsage(area);
-  is('非法日期键被丢', Object.keys(stats.days).sort(), ['2026-12-11']);
-  is('非正值被丢', stats.days['2026-12-11'], 3);
-  is('未登记功能被丢', Object.keys(stats.features), ['translate']);
+  is('未登记功能被丢', Object.keys(stats.features).sort(), ['quickJump', 'translate']);
+  is('非正值被丢', stats.features.quickLogin, undefined);
+  is('0 次不落库', stats.features.quickStatus, undefined);
+  is('浮点被取整', stats.features.quickJump, 2);
 }
 
-console.log('\n=== ⑦ 近 N 天序列（补 0、连续、末项是今天）===');
-{
-  const now = day(2026, 12, 11);
-  const stats = { total: 3, days: { '2026-12-11': 2, '2026-12-09': 1 }, features: {} };
-  const series = recentDays(stats, 30, now);
-  is('长度 = 请求天数', series.length, 30);
-  is('末项是今天', series[series.length - 1], { day: '2026-12-11', count: 2 });
-  is('缺的那天补 0', series[series.length - 3], { day: '2026-12-09', count: 1 });
-  is('再往前一天是 0', series[series.length - 4], { day: '2026-12-08', count: 0 });
-  truthy(
-    '日期连续无洞（相邻两天差 1 天）',
-    series.every((row, i) => {
-      if (i === 0) return true;
-      const prev = new Date(`${series[i - 1].day}T00:00:00`);
-      const cur = new Date(`${row.day}T00:00:00`);
-      return Math.round((cur - prev) / 86_400_000) === 1;
-    }),
-  );
-}
-
-console.log('\n=== ⑧ 清空 ===');
+console.log('\n=== ⑥ 清空 ===');
 {
   const area = makeArea();
-  await recordUsage('translate', area, day(2026, 12, 11));
+  await recordUsage('translate', area);
+  await recordUsage('quickJump', area);
   await clearUsage(area);
-  is('清空后归零', await readUsage(area), { total: 0, days: {}, features: {} });
+  is('清空后归零', await readUsage(area), EMPTY);
 }
 
-console.log('\n=== ⑨ 调用点的 id 都登记过（拼错会在生成期就红）===');
+console.log('\n=== ⑦ 调用点：四个功能都真的接了，且只接在成功分支 ===');
 {
   const files = [];
   const walk = (dir) => {
@@ -233,21 +198,31 @@ console.log('\n=== ⑨ 调用点的 id 都登记过（拼错会在生成期就�
     }
   };
   walk(EXT);
+
   const known = new Set(USAGE_FEATURES.map((f) => f.id));
-  const used = new Set();
+  const calls = [];
   for (const file of files) {
     if (file.endsWith(path.join('shared', 'usage-stats.ts'))) continue;
     const text = fs.readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/\brecordUsage\(\s*'([^']+)'/g)) used.add(m[1]);
+    for (const m of text.matchAll(/\brecordUsage\(\s*'([^']+)'/g)) {
+      calls.push({ id: m[1], file: path.relative(EXT, file).replace(/\\/g, '/') });
+    }
   }
-  truthy('源码里确实有调用点（否则这条恒真）', used.size >= 4);
-  const unknown = [...used].filter((id) => !known.has(id));
-  is('调用点用的 id 全在登记表里', unknown, []);
-  const unusedInPage = [...known].filter((id) => !used.has(id));
-  console.log(`  · 已登记但暂无调用点：${unusedInPage.length ? unusedInPage.join('、') : '无'}`);
+  const used = new Set(calls.map((c) => c.id));
+  is('调用点用的 id 全在登记表里', [...used].filter((id) => !known.has(id)), []);
+  is('四个功能都有调用点', [...known].filter((id) => !used.has(id)), []);
+  is('每个功能恰好一处调用（多一处就是重复计数）', [
+    ...known,
+  ].map((id) => `${id}:${calls.filter((c) => c.id === id).length}`).sort(), [
+    'quickJump:1',
+    'quickLogin:1',
+    'quickStatus:1',
+    'translate:1',
+  ].sort());
+  console.log(`  · 调用点：${calls.map((c) => `${c.id}@${c.file}`).join('、')}`);
 }
 
-console.log('\n=== ⑩ 统计不是留痕：数据层不出现内容字段 ===');
+console.log('\n=== ⑧ 统计不是留痕：数据层不出现内容字段 ===');
 {
   const text = fs.readFileSync(SRC, 'utf8');
   // 去掉注释再断言（注释里会解释「不记账号」，那是反话，不能把它算成痕迹）
@@ -257,6 +232,25 @@ console.log('\n=== ⑩ 统计不是留痕：数据层不出现内容字段 ===')
   const forbidden = ['password', 'token', 'url', 'href', 'title', 'email', 'account'];
   const hit = forbidden.filter((word) => new RegExp(`\\b${word}\\b`, 'i').test(stripped));
   is('interface / 逻辑里没有内容字段', hit, []);
+}
+
+console.log('\n=== ⑨ 日志面板：只读快照，不能 drain 现场证据 ===');
+{
+  const profileTs = fs.readFileSync(path.join(EXT, 'ui', 'profile', 'profile.ts'), 'utf8');
+  const profileHtml = fs.readFileSync(path.join(EXT, 'ui', 'profile', 'profile.html'), 'utf8');
+  const messages = fs.readFileSync(path.join(EXT, 'shared', 'messages.ts'), 'utf8');
+  const worker = fs.readFileSync(path.join(EXT, 'background', 'service-worker.ts'), 'utf8');
+  const logTs = fs.readFileSync(path.join(EXT, 'shared', 'log.ts'), 'utf8');
+
+  truthy('页面有日志区（#pf-log）', profileHtml.includes('id="pf-log"'));
+  truthy('页面有导出日志按钮（#pf-log-export）', profileHtml.includes('id="pf-log-export"'));
+  truthy('页面用只读的 ql.logs', profileTs.includes("'ql.logs'"));
+  truthy('页面不再用会 drain 的 ql.diag', !profileTs.includes("'ql.diag'"));
+  truthy('协议里有 ql.logs 请求', /\{\s*kind:\s*'ql\.logs'\s*\}/.test(messages));
+  truthy('协议里有 ql.logs 响应', /kind:\s*'ql\.logs';\s*result:\s*Result</.test(messages));
+  truthy('SW 处理 ql.logs', worker.includes("case 'ql.logs'"));
+  truthy('SW 的 ql.logs 用 peek() 而不是 drain()', /case 'ql\.logs'[\s\S]{0,400}peek\(\)/.test(worker));
+  truthy('log.ts 提供 peek()', logTs.includes('export function peek'));
 }
 
 console.log(`\n=== 汇总：${bad === 0 ? '全部通过' : `${bad} 条不通过`} ===`);

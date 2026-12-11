@@ -15,7 +15,6 @@ import { stampLocal } from '../../shared/time';
 import { installLogForwarding } from '../../shared/forward-log';
 import { send } from '../send';
 import { reconcileBoxes } from '../../shared/box-reconcile';
-import { recordUsage } from '../../shared/usage-stats';
 import { extensionsPageText } from '../../shared/browser-env';
 import {
   buildExcelTemplate,
@@ -1685,7 +1684,6 @@ importRun.addEventListener('click', () => {
         });
         if (res.result.ok) {
           okCount += 1;
-          void recordUsage('addAccount');
         } else {
           failCount += 1;
         }
@@ -2152,7 +2150,6 @@ async function openAccount(id: string, forceNewTab: boolean): Promise<void> {
     alert(`打开失败：${res.result.error}`);
     return;
   }
-  void recordUsage('openTabs');
   await refreshAll();
 }
 

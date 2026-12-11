@@ -47,7 +47,7 @@
     <main class="wrap sb-main">
       <header class="pf-head">
         <h2>个人中心</h2>
-        <p class="pf-sub">这里只看属于你自己的东西：云端身份、账号规模、以及各个功能被用了多少次。</p>
+        <p class="pf-sub">云端身份、账号规模、各功能用了多少次，以及本机日志。</p>
       </header>
 
       <section class="pf-card pf-identity">
@@ -88,36 +88,36 @@
       <section class="pf-card">
         <div class="pf-card-head">
           <h3>数据统计</h3>
-          <div class="pf-stats-actions">
+          <div class="pf-actions">
             <button id="pf-refresh" class="pf-btn" type="button">刷新</button>
             <button id="pf-clear" class="pf-btn pf-btn-danger" type="button">清空统计</button>
           </div>
         </div>
         <p class="pf-note">
-          只统计「用得多少次」，不记页面内容、不记账号、不记翻译文本。统计存在本机浏览器里，换电脑不会带走。
+          四个走快捷键的功能各用了多少次。只在<strong>用成功之后</strong>记一次（失败、取消都不计）；不记页面、不记账号、不记翻译文本。
         </p>
+        <ul class="pf-usage" id="pf-usage"></ul>
+        <p class="pf-usage-total">
+          累计 <strong id="pf-total">0</strong> 次
+        </p>
+      </section>
 
-        <div class="pf-grid pf-grid-3">
-          <div class="pf-metric">
-            <span class="pf-metric-value" id="pf-total">0</span>
-            <span class="pf-metric-label">累计使用</span>
-          </div>
-          <div class="pf-metric">
-            <span class="pf-metric-value" id="pf-today">0</span>
-            <span class="pf-metric-label">今天</span>
-          </div>
-          <div class="pf-metric">
-            <span class="pf-metric-value" id="pf-week">0</span>
-            <span class="pf-metric-label">近 7 天</span>
+      <section class="pf-card">
+        <div class="pf-card-head">
+          <h3>日志信息</h3>
+          <div class="pf-actions">
+            <span class="pf-log-level" id="pf-log-level">级别 —</span>
+            <button id="pf-log-refresh" class="pf-btn" type="button">刷新日志</button>
+            <button id="pf-log-export" class="pf-btn pf-btn-primary" type="button">导出日志</button>
           </div>
         </div>
-
-        <h4 class="pf-subhead">近 30 天</h4>
-        <div class="pf-trend" id="pf-trend" role="img" aria-label="近 30 天使用次数"></div>
-
-        <h4 class="pf-subhead">按功能</h4>
-        <ul class="pf-features" id="pf-features"></ul>
-        <p class="pf-empty" id="pf-empty" hidden>还没有使用记录：去翻译一句话、截一张图，这里就会有数。</p>
+        <p class="pf-note">
+          最近 200 条扩展日志（已打码：不含口令与令牌）。导出为 <code>.log</code> 文本，可直接发给维护人员。
+        </p>
+        <div class="pf-log" id="pf-log" role="log" tabindex="0">加载中…</div>
+        <p class="pf-log-empty" id="pf-log-empty" hidden>
+          还没有日志：用一次功能，或把日志级别调到 debug 再试。
+        </p>
       </section>
     </main>
 

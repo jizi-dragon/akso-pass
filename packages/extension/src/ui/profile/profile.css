@@ -45,8 +45,9 @@
   margin: 0;
 }
 
-.pf-stats-actions {
+.pf-actions {
   display: flex;
+  align-items: center;
   gap: var(--sp-2);
 }
 
@@ -68,6 +69,18 @@
 .pf-btn-danger:hover {
   border-color: var(--sb-danger);
   color: var(--sb-danger);
+}
+
+.pf-btn-primary {
+  border-color: var(--sb-brand);
+  background: var(--sb-brand);
+  color: #fff;
+}
+
+.pf-btn-primary:hover {
+  border-color: var(--sb-brand);
+  color: #fff;
+  filter: brightness(1.06);
 }
 
 .pf-id-body {
@@ -128,11 +141,6 @@
   gap: var(--sp-3);
 }
 
-.pf-grid-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-bottom: var(--sp-4);
-}
-
 .pf-metric {
   display: flex;
   flex-direction: column;
@@ -160,88 +168,129 @@
   color: var(--sb-text-secondary);
 }
 
-.pf-subhead {
-  margin: var(--sp-4) 0 var(--sp-2);
-  font-size: var(--fs-13);
-  color: var(--sb-text);
+.pf-note code {
+  font-size: var(--fs-11);
+  padding: 0 var(--sp-0);
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-brand-soft-2);
 }
 
-.pf-trend {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--sp-0);
-  height: 56px;
-  padding: var(--sp-1) 0;
-  border-bottom: var(--sp-hair) solid var(--sb-border);
-}
-
-.pf-trend-bar {
-  flex: 1;
-  min-width: 0;
-  /* 0 次那天也要看得见：用边框色画一条基线，否则整块像没渲染 */
-  background: var(--sb-border);
-  border-radius: var(--sp-0) var(--sp-0) 0 0;
-}
-
-.pf-trend-bar.is-on {
-  background: var(--sb-brand);
-}
-
-.pf-features {
+/* —— 数据统计：只有「功能 → 次数」，没有图表 —— */
+.pf-usage {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
 }
 
-.pf-feature {
-  display: grid;
-  grid-template-columns: 132px 1fr 72px;
+.pf-usage-row {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: var(--sp-hair) solid var(--sb-border);
 }
 
-.pf-feature-name {
+.pf-usage-row:last-child {
+  border-bottom: none;
+}
+
+.pf-usage-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
   font-size: var(--fs-13);
   color: var(--sb-text);
 }
 
-.pf-feature-group {
-  display: block;
+.pf-kbd {
+  font-family: var(--font-mono);
   font-size: var(--fs-11);
   color: var(--sb-text-secondary);
+  background: var(--sb-surface-2);
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius-sm);
+  padding: 0 var(--sp-1);
 }
 
-.pf-feature-bar {
-  height: 10px;
-  border-radius: var(--sb-radius-pill);
-  background: var(--sb-brand-soft);
-  overflow: hidden;
-}
-
-.pf-feature-bar > i {
-  display: block;
-  height: 100%;
-  border-radius: var(--sb-radius-pill);
-  background: var(--sb-brand);
-}
-
-.pf-feature-count {
-  text-align: right;
-  font-size: var(--fs-13);
+.pf-usage-count {
+  font-size: var(--fs-18);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--sb-text);
 }
 
-.pf-feature-count small {
-  display: block;
-  font-size: var(--fs-11);
+.pf-usage-total {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--fs-12);
   color: var(--sb-text-secondary);
 }
 
-.pf-empty {
+.pf-usage-total strong {
+  font-size: var(--fs-15);
+  color: var(--sb-text);
+}
+
+/* —— 日志信息 —— */
+.pf-log-level {
+  font-size: var(--fs-11);
+  color: var(--sb-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-log {
+  margin: 0;
+  max-height: 360px;
+  overflow: auto;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--sb-radius);
+  border: var(--sp-hair) solid var(--sb-border);
+  background: var(--sb-surface-2);
+  color: var(--sb-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  line-height: 1.55;
+}
+
+.pf-log-row {
+  display: grid;
+  grid-template-columns: auto 44px minmax(120px, max-content) 1fr;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-0) 0;
+}
+
+.pf-log-time {
+  color: var(--sb-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-log-lv {
+  text-transform: uppercase;
+  color: var(--sb-text-secondary);
+}
+
+.is-warn .pf-log-lv {
+  color: var(--sb-warning);
+}
+
+.is-error .pf-log-lv {
+  color: var(--sb-danger);
+}
+
+.pf-log-ns {
+  color: var(--sb-brand);
+  overflow-wrap: anywhere;
+}
+
+.pf-log-msg {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pf-log-empty {
   margin: var(--sp-3) 0 0;
   font-size: var(--fs-12);
   color: var(--sb-text-secondary);
@@ -250,9 +299,5 @@
 @media (max-width: 720px) {
   .pf-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .pf-feature {
-    grid-template-columns: 96px 1fr 56px;
   }
 }
