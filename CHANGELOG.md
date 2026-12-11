@@ -1,3 +1,29 @@
+## 4.7.3（2026-12-11）
+
+**站点地址框里填了中文名 ⇒ 直到云端才 400；http 站点的协议也没传给云端**
+
+- 现象（用户 2026-12-11 现场）：站点管理里新建「联邦制药本地配置环境」+ `http://192.168.59.20/login`，
+  弹窗报「站点「http://192.168.59.20/login」没能保存到云端：云端请求失败（HTTP 400）：不是有效的域名：联邦制药本地配置环境」。
+  实际是**两个框填反了** —— 左边那个是地址框。
+- 根因三层：① `site-grid` 的两个输入框只有 `placeholder` 当标签，填上字就分不出谁是谁；
+  ② `parseSiteInput()` 只剥 `http(s)://` 与 `/path`，中文名会**原样**当 host 返回，于是提交处的
+  `if (!host)` 放行（它问的是"解析得出吗"，不是"解析出来的是不是 host"）；③ 校验只在云端，
+  错误信息里出现的是**名称**，读起来像"名称不合法"。副线：`par.upsertSite` 没带 `scheme`，
+  而 `upsertSiteOnCloud()` 默认 `https` ⇒ **http 站点在云端被记成 https**。
+- 改了什么：`ui/parallel/parallel.ts` 新增 `SITE_HOST_RE`（与 `akso-cloud` 的 `HOST_RE` 逐字一致）与
+  `siteHostError()`，添加站点与编辑站点**共用**一处分校；提交前「地址解析不出 host 而名称解析得出」时
+  **按内容对调**并写回输入框；`par.upsertSite` 补 `scheme`（没写协议时回落本地 `readSchemeHint`）。
+  `ui/parallel/parallel.html` 两个输入框加 `title`，提示段写明「左边地址、右边名称」。
+- 判据：`verify-defectfix.mjs` 新增 **§I**（5/5）；`verify-falsify-defectfix.mjs` 新增 **G/H**
+  把「不校验 host 就发云端」与「不发协议」注回去，两条都必须变红且红在 §I（反证 8/8）。
+  `tools/verify/README.md` 条数同步（六组 → 八组）。教训记 `docs/PITFALLS.md` **#64**。
+- 验证：`npm run typecheck` 绿、`npm run build` 绿；`node tools/verify/run-all.mjs --static` 见下。
+- 诚实边界：`src/ui/**` 无自动化覆盖 ⇒ **必须在 `chrome://extensions` 点「重新加载」后手工走一遍**
+  （新建 http 站点 + 把两个框填反再提交，应看到对调与提示）。静态判据只钉"写法还在不在"。
+- 版本：4.7.2 → 4.7.3（patch，未打包 release）。
+
+> 4.7.0–4.7.2 未在本文件登记（当时只进了 `git log` 与用户手册），补记见 `git log v4.6.7..v4.7.2`。
+
 ## 4.6.7（2026-11-26）
 
 **把「Release 资产只装构建产物」写成规则**

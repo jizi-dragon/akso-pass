@@ -289,8 +289,10 @@
           <!-- ★ v4.2.1：添加站点时就能填名称；**留空 ⇒ 自动用站点地址填充**
                （用户要求："未填写站点名称时，自动从站点地址中填充"）。
                顺序按"先地址、后名称"——地址是必需的身份，名称是可选别名。 -->
-          <input id="s-host" placeholder="站点地址，例如 example.com" autocomplete="off" />
-          <input id="s-name" placeholder="站点名称（留空则用地址）" autocomplete="off" maxlength="120" />
+          <input id="s-host" placeholder="站点地址，例如 192.168.59.20" autocomplete="off"
+                 title="站点地址：IP 或域名，可带 http:// 与端口，例如 http://192.168.59.20/login" />
+          <input id="s-name" placeholder="站点名称（留空则用地址）" autocomplete="off" maxlength="120"
+                 title="站点名称：只影响显示，留空则用地址" />
           <button class="btn-ghost" type="submit">添加站点</button>
         </form>
         <!-- ★★★ 2026-12-02（用户要求）：添加站点默认不建同名盒；
@@ -299,7 +301,11 @@
           <input type="checkbox" id="s-create-box" />
           <span>同时创建一个同名盒子，并关联到这个站点</span>
         </label>
-        <p class="hint">站点名称只影响显示；账号绑定的是<b>站点地址</b>。留空时自动用地址当名称。</p>
+        <!-- ★ 2026-12-11（用户现场）：两个输入框只有 placeholder 当标签，填上字就分不出谁是谁，
+             用户把名称填进了地址框，被云端 400 挡回。 ⇒ 提示写明「左地址、右名称」；
+             `parallel.ts` 同时加了「填反按内容对调」与发送前的 host 校验。 -->
+        <p class="hint">左边是<b>站点地址</b>（IP 或域名，可带 http:// 与端口），右边是<b>站点名称</b>
+          （只影响显示，留空则用地址）。地址里不能有中文、空格或路径；账号绑定的是<b>站点地址</b>。</p>
         <ul id="site-list" class="plain site-list"></ul>
       </section>
 

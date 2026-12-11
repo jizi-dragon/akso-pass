@@ -400,5 +400,46 @@ console.log('\n=== H. 授权判定不得被扩展自己的通配声明弄真（v
   }
 }
 
+console.log('\n=== I. 站点地址先做 host 校验再发云端（2026-12-11 用户现场：中文名填进地址框）===');
+{
+  // 症状：把「联邦制药本地配置环境」填进**地址**框，客户端 `parseSiteInput` 原样把它当 host，
+  // `if (!host)` 那道判据放行 ⇒ 一路到云端才 400「不是有效的域名」。
+  // 判据：① 有与云端逐字一致的 host 正则；② `par.upsertSite` 之前必须走 `siteHostError()`；
+  //       ③ 协议要一起发出去（否则 http 站点在云端被记成 https）。
+  const pc = stripComments(readFileSync(path.join(SRC, 'ui', 'parallel', 'parallel.ts'), 'utf8'));
+  if (!/const SITE_HOST_RE = \/\^\[a-z0-9\]/.test(pc)) {
+    fail('没有 `SITE_HOST_RE` —— 地址栏里的中文名/带路径的串会一路发到云端才被 400');
+  } else {
+    ok('有 host 正则 `SITE_HOST_RE`');
+  }
+  if (!/function siteHostError\(/.test(pc)) {
+    fail('没有 `siteHostError()` —— 添加站点与编辑站点各写一份校验就会漂');
+  } else {
+    ok('校验收敛在 `siteHostError()` 一处');
+  }
+  const formAt = pc.indexOf("siteForm.addEventListener('submit'");
+  const sendAt = pc.indexOf("kind: 'par.upsertSite'", formAt < 0 ? 0 : formAt);
+  if (formAt < 0 || sendAt < 0) {
+    fail('找不到添加站点的提交流程（`siteForm` / `par.upsertSite`）⇒ 这条判据失去锚点，先修判据');
+  } else {
+    const scope = pc.slice(formAt, sendAt);
+    if (!/siteHostError\(/.test(scope)) {
+      fail('`par.upsertSite` 之前没有 `siteHostError()` ⇒ 非法 host 会直接打到云端');
+    } else {
+      ok('发云端之前先校验 host');
+    }
+    if (!/hostLike\(/.test(scope) || !/\[rawHost,\s*rawName\]\s*=\s*\[rawName,\s*rawHost\]/.test(scope)) {
+      fail('没有「地址/名称填反了就按内容对调」—— 两个输入框只有 placeholder 当标签，填上字就分不出谁是谁');
+    } else {
+      ok('地址与名称填反时按内容对调');
+    }
+    if (!/scheme:\s*parsed\.scheme/.test(pc.slice(sendAt, sendAt + 600))) {
+      fail('`par.upsertSite` 没带 `scheme` ⇒ http 站点在云端被记成 https（`upsertSiteOnCloud` 默认 https）');
+    } else {
+      ok('协议随站点一起发给云端');
+    }
+  }
+}
+
 console.log(`\n${bad === 0 ? 'RESULT: OK' : `RESULT: ${bad} 处不符`}`);
 process.exit(bad === 0 ? 0 : 1);

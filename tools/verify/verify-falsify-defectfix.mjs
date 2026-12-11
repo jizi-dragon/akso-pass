@@ -64,7 +64,7 @@ function runVerifier() {
   return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-// 六个反证用例
+// 八个反证用例
 const CASES = [
   {
     name: 'A. 把 `reused` 改回字面量 false',
@@ -136,6 +136,25 @@ const CASES = [
   return new Promise((resolve) => { chrome.runtime.sendMessage(req, resolve); });
 }
 function sendFixedBody(req: RuntimeRequest): Promise<RuntimeResponse> {`),
+  },
+  {
+    name: 'G. 站点地址改回「不校验 host 就直接发云端」',
+    section: '=== I.',
+    file: 'packages/extension/src/ui/parallel/parallel.ts',
+    probe: 'siteHostError',
+    // 修复前的写法就是 `const host = parsed.host; if (!host) { … }` —— 中文名照样放行。
+    apply: () => poke('packages/extension/src/ui/parallel/parallel.ts',
+      '  const invalid = siteHostError(rawHost);',
+      '  const invalid = null as string | null; // 反证注入：修复前没有 host 校验'),
+  },
+  {
+    name: 'H. 站点提交改回不发协议（http 站点在云端被记成 https）',
+    section: '=== I.',
+    file: 'packages/extension/src/ui/parallel/parallel.ts',
+    probe: 'scheme: parsed.scheme',
+    apply: () => poke('packages/extension/src/ui/parallel/parallel.ts',
+      '      scheme: parsed.scheme ?? (await readSchemeHint(host)),',
+      '      // 反证注入：修复前这里没有 scheme'),
   },
 ];
 

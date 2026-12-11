@@ -2059,6 +2059,34 @@ function requestWideHostPermission(): Promise<boolean> {
 
 type Scheme = 'http' | 'https';
 
+/**
+ * host 的形状：字母数字与 `.-`，可选端口。
+ * ★ 与云端 `akso-cloud/src/domain/sites-write.ts` 的 `HOST_RE` **逐字一致** —— 客户端先拦一道，
+ *   用户就不用等一次 HTTP 往返才看到「不是有效的域名」。
+ * ★ 2026-12-11（用户现场）：中文站点名被填进了地址框。`parseSiteInput` 只剥 `http(s)://` 与
+ *   `/path`，中文名会**原样**当 host 返回，于是旧代码 `if (!host)` 那道判据放行，一路走到云端才
+ *   400 —— 报错里那句「不是有效的域名：联邦制药本地配置环境」就是这么来的。
+ *   ⇒ 判据从这里往下：`send({kind:'par.upsertSite'})` 之前 host 必须过 `SITE_HOST_RE`。
+ */
+const SITE_HOST_RE = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i;
+
+// 添加站点与编辑站点共用这句提示（改一处就要改另一处）
+const SITE_HOST_HINT =
+  '地址只填 host：IP 或域名，可带端口、可带 http:// 或 https://；'
+  + '不要带中文、空格或路径。\n例如：192.168.59.20、http://192.168.59.20/login';
+
+/** 地址栏内容的校验：null = 通过，否则是给人看的那句话 */
+function siteHostError(rawHost: string): string | null {
+  const parsed = parseSiteInput(rawHost);
+  if (!parsed.host) {
+    return '请填写站点地址。';
+  }
+  if (!SITE_HOST_RE.test(parsed.host)) {
+    return `站点地址「${parsed.host}」不是有效的域名或 IP。\n\n${SITE_HOST_HINT}`;
+  }
+  return null;
+}
+
 // 从用户输入解析 host 与 scheme
 function parseSiteInput(raw: string): { host: string; scheme?: Scheme } {
   const trimmed = raw.trim();
@@ -2564,9 +2592,11 @@ function openSiteEditor(row: SiteRow): void {
         return;
       }
       const parsedUrl = parseSiteInput(baseUrl);
-      if (!parsedUrl.host) {
-        alert('站点地址解析不出来。请填成 example.com 或 https://example.com 这样的形式。');
+      const invalid = siteHostError(baseUrl);
+      if (invalid) {
+        alert(invalid);
         urlInput.focus();
+        urlInput.select();
         return;
       }
       if (parsedUrl.host !== row.host) {
@@ -2726,14 +2756,29 @@ boxForm.addEventListener('submit', (e) => {
 
 siteForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  const parsed = parseSiteInput(sHost.value);
-  const host = parsed.host;
-  if (!host) {
-    alert('站点地址解析不出来。请填成 example.com 或 https://example.com 这样的形式。');
+  // ★ 2026-12-11（用户现场）：两个输入框只有 placeholder 当标签，一旦填了字就分不出哪个是地址。
+  //   用户把「站点名称」填进了地址框 ⇒ 云端 400。这里按**内容**判：地址栏解析不出 host、
+  //   而名称栏解析得出时，直接对调，并把对调后的值写回输入框让人看见。
+  let rawHost = sHost.value;
+  let rawName = sName.value;
+  const hostLike = (raw: string): boolean => SITE_HOST_RE.test(parseSiteInput(raw).host);
+  if (!hostLike(rawHost) && hostLike(rawName)) {
+    [rawHost, rawName] = [rawName, rawHost];
+    sHost.value = rawHost;
+    sName.value = rawName;
+    log.info('站点地址与站点名称填反了，已按内容对调');
+  }
+  const invalid = siteHostError(rawHost);
+  if (invalid) {
+    alert(invalid);
+    sHost.focus();
+    sHost.select();
     return;
   }
+  const parsed = parseSiteInput(rawHost);
+  const host = parsed.host;
   // 站点默认名取 host
-  const name = sName.value.trim() || host;
+  const name = rawName.trim() || host;
 
   void ensureHostPermission(host);
 
@@ -2744,6 +2789,9 @@ siteForm.addEventListener('submit', (e) => {
       host,
       name,
       createBox: sCreateBox?.checked === true,
+      // ★ 协议要一起给云端，否则 http 站点在云端被记成 https（`upsertSiteOnCloud` 默认 https）。
+      //   没写协议时用本地记过的 hint（同一个 host 上次用的那个）。
+      scheme: parsed.scheme ?? (await readSchemeHint(host)),
     });
     if (res.kind === 'par.upsertSite' && !res.result.ok) {
       log.warn('站点未保存到云端：%s', res.result.error);
