@@ -29,7 +29,7 @@ await build({
   format: 'cjs',
   logLevel: 'silent',
 });
-const { objectConfigUrl, lifecycleConfigUrl, workflowListUrl, workflowEditUrl, objectListLayoutUrl, objectFormLayoutUrl, objectRelationUrl, buildDebugTargets } = await import(
+const { objectConfigUrl, lifecycleConfigUrl, workflowListUrl, workflowEditUrl, objectListLayoutUrl, objectFormLayoutUrl, objectRelationUrl, viewManagementUrl, buildDebugTargets } = await import(
   pathToFileURL(OUT).href + `?t=${Date.now()}`
 );
 
@@ -76,38 +76,52 @@ console.log('E. 候选矩阵可扩展（加一条就多一格）');
 const object = { id: OBJ, code: 'change_control__c', name: '变更控制' };
 const lifecycle = { id: LIFE, name: '变更控制生命周期' };
 const baseTargets = buildDebugTargets(BASE, object, lifecycle);
-eq('默认六条候选', baseTargets.length, 6);
-eq('候选顺序稳定', baseTargets.map((t) => t.kind).join(','), 'object,listLayout,formLayout,relation,lifecycle,workflow');
+eq('默认七条候选', baseTargets.length, 7);
+eq('候选顺序稳定', baseTargets.map((t) => t.kind).join(','), 'object,listLayout,view,formLayout,relation,lifecycle,workflow');
 eq('第一格指向对象配置', baseTargets[0].href, objectConfigUrl(BASE, OBJ));
 eq('第二格指向列表布局', baseTargets[1].href, objectListLayoutUrl(BASE, OBJ));
-eq('第三格指向表单布局', baseTargets[2].href, objectFormLayoutUrl(BASE, OBJ));
-eq('第四格指向对象关系', baseTargets[3].href, objectRelationUrl(BASE, OBJ));
-eq('第五格指向生命周期', baseTargets[4].href, lifecycleConfigUrl(BASE, LIFE));
-eq('第六格指向工作流列表', baseTargets[5].href, workflowListUrl(BASE));
-eq('第六格是浮层内二级视图（不落平台列表页）', baseTargets[5].subview === 'workflows', true);
+eq('第四格指向表单布局', baseTargets[3].href, objectFormLayoutUrl(BASE, OBJ));
+eq('第五格指向对象关系', baseTargets[4].href, objectRelationUrl(BASE, OBJ));
+eq('第六格指向生命周期', baseTargets[5].href, lifecycleConfigUrl(BASE, LIFE));
+eq('第七格指向工作流列表', baseTargets[6].href, workflowListUrl(BASE));
+eq('第七格是浮层内二级视图（不落平台列表页）', baseTargets[6].subview === 'workflows', true);
 
 const extra = [{ kind: 'fields', title: '对象字段', subtitle: '预留的扩展位', href: `${BASE}/admin/config/x`, accent: '#d97706' }];
 const withExtra = buildDebugTargets(BASE, object, lifecycle, extra);
-eq('额外候选被追加（不是替换）', withExtra.length, 7);
-eq('额外候选保留自己的地址', withExtra[6].href, `${BASE}/admin/config/x`);
+eq('额外候选被追加（不是替换）', withExtra.length, 8);
+eq('额外候选保留自己的地址', withExtra[7].href, `${BASE}/admin/config/x`);
 
 const noLife = buildDebugTargets(BASE, object, null);
-eq('没有生命周期时该格仍占位', noLife.length, 6);
-eq('没有生命周期时该格不可跳', noLife[4].href === null, true);
-eq('置灰格带原因', noLife[4].disabledReason === '该对象未启用生命周期', true);
+eq('没有生命周期时该格仍占位', noLife.length, 7);
+eq('没有生命周期时该格不可跳', noLife[5].href === null, true);
+eq('置灰格带原因', noLife[5].disabledReason === '该对象未启用生命周期', true);
 
 console.log('F. 业务菜单候选');
 const oneMenu = [{ id: 'm-1', name: '变更控制单', path: '/web/view?mid=m-1' }];
 const withOne = buildDebugTargets(BASE, object, lifecycle, [], oneMenu);
-eq('有菜单时多一格', withOne.length, 7);
-eq('第七格是业务菜单', withOne[6].kind, 'menu');
-eq('单个菜单直接指业务页', withOne[6].href, `${BASE}/web/view?mid=m-1`);
+eq('有菜单时多一格', withOne.length, 8);
+eq('最后一格是业务菜单', withOne[7].kind, 'menu');
+eq('单个菜单直接指业务页', withOne[7].href, `${BASE}/web/view?mid=m-1`);
 const twoMenus = [oneMenu[0], { id: 'm-2', name: '变更台账', path: '/web/view?mid=m-2' }];
 const withTwo = buildDebugTargets(BASE, object, lifecycle, [], twoMenus);
-eq('多个菜单不直接跳（先展开列表）', withTwo[6].href, null);
-eq('多个菜单标记 menus 二级视图', withTwo[6].subview, 'menus');
-eq('多个菜单副标题给数量', withTwo[6].subtitle, '2 个入口');
-eq('没有菜单时不占格', buildDebugTargets(BASE, object, lifecycle, [], []).length, 6);
+eq('多个菜单不直接跳（先展开列表）', withTwo[7].href, null);
+eq('多个菜单标记 menus 二级视图', withTwo[7].subview, 'menus');
+eq('多个菜单副标题给数量', withTwo[7].subtitle, '2 个入口');
+eq('没有菜单时不占格', buildDebugTargets(BASE, object, lifecycle, [], []).length, 7);
+
+console.log('G. 视图设置候选（2026-12-11）');
+eq('视图编辑页形状', viewManagementUrl(BASE, 'v-1'), `${BASE}/admin/config/view-management/edit?id=v-1&__edit=2`);
+eq('视图 id 里的 & 被编码', viewManagementUrl(BASE, 'a&b=c'), `${BASE}/admin/config/view-management/edit?id=a%26b%3Dc&__edit=2`);
+const boundView = buildDebugTargets(BASE, object, lifecycle, [], [], { id: 'v-1', name: '待我审批', bound: true });
+eq('视图格指向该视图的编辑页', boundView[2].href, `${BASE}/admin/config/view-management/edit?id=v-1&__edit=2`);
+eq('视图格标题是「视图设置」', boundView[2].title, '视图设置');
+eq('副标题用视图名（一眼看出改的是哪张视图）', boundView[2].subtitle, '待我审批');
+eq('绑定视图的说明点明「当前菜单使用的」', /当前菜单使用的表格视图/.test(boundView[2].hint ?? ''), true);
+const fallbackView = buildDebugTargets(BASE, object, lifecycle, [], [], { id: 'v-0', name: '所有变更控制单', bound: false });
+eq('回落视图也能直接进编辑页', fallbackView[2].href, `${BASE}/admin/config/view-management/edit?id=v-0&__edit=2`);
+eq('回落视图的说明承认「没取到菜单绑定」', /没取到菜单绑定的视图/.test(fallbackView[2].hint ?? ''), true);
+eq('没有视图 id 时落到视图列表页（不置灰）', baseTargets[2].href, `${BASE}/admin/config/view-management`);
+eq('没有视图 id 时副标题说明是按对象查找', baseTargets[2].subtitle, '按对象查找');
 
 console.log(bad === 0 ? '\nRESULT: OK' : `\nRESULT: FAIL（${bad} 项）`);
 process.exit(bad === 0 ? 0 : 1);

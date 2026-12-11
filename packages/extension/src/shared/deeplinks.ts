@@ -1,6 +1,12 @@
 // 平台管理端深链拼装
 
-import type { DebugLifecycleRef, DebugMenuRef, DebugObjectRef, DebugTarget } from './messages';
+import type {
+  DebugLifecycleRef,
+  DebugMenuRef,
+  DebugObjectRef,
+  DebugTarget,
+  DebugViewRef,
+} from './messages';
 
 // 对象配置页地址
 export function objectConfigUrl(origin: string, objectId: string): string {
@@ -37,6 +43,11 @@ export function workflowEditUrl(origin: string, configId: string): string {
   return `${origin}/admin/config/workflow/edit?__edit=2&id=${encodeURIComponent(configId)}`;
 }
 
+// 视图设置（表格视图）编辑页地址
+export function viewManagementUrl(origin: string, viewId: string): string {
+  return `${origin}/admin/config/view-management/edit?id=${encodeURIComponent(viewId)}&__edit=2`;
+}
+
 // 组装调试候选矩阵
 export function buildDebugTargets(
   origin: string,
@@ -44,6 +55,7 @@ export function buildDebugTargets(
   lifecycle: DebugLifecycleRef | null,
   extra: readonly DebugTarget[] = [],
   menus: readonly DebugMenuRef[] = [],
+  view: DebugViewRef | null = null,
 ): DebugTarget[] {
   const targets: DebugTarget[] = [
     {
@@ -62,6 +74,25 @@ export function buildDebugTargets(
       href: objectListLayoutUrl(origin, object.id),
       accent: '#0ea5e9',
     },
+    view
+      ? {
+          kind: 'view',
+          title: '视图设置',
+          subtitle: view.name || (view.bound ? '该菜单的视图' : '对象默认视图'),
+          hint: view.bound
+            ? `当前菜单使用的表格视图${view.name ? `「${view.name}」` : ''}（视图设置）`
+            : `没取到菜单绑定的视图，已落到对象默认视图${view.name ? `「${view.name}」` : ''}；换视图请点开视图列表`,
+          href: viewManagementUrl(origin, view.id),
+          accent: '#e11d48',
+        }
+      : {
+          kind: 'view',
+          title: '视图设置',
+          subtitle: '按对象查找',
+          hint: '没解析到该菜单的表格视图 id；点开视图列表，按对象筛选后编辑',
+          href: `${origin}/admin/config/view-management`,
+          accent: '#e11d48',
+        },
     {
       kind: 'formLayout',
       title: '表单布局',

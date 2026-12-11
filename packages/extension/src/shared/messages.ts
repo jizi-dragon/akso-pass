@@ -258,6 +258,15 @@ export interface DebugMenuRef {
   path: string;
 }
 
+// 表格视图（平台的「视图设置」编辑的就是它）
+export interface DebugViewRef {
+  id: string;
+  name?: string;
+  code?: string;
+  /** true = 由当前菜单绑定反查出来的；false = 回落到对象默认视图 */
+  bound?: boolean;
+}
+
 // 调试跳转的一个候选格
 export interface DebugTarget {
   kind: string;
@@ -278,6 +287,8 @@ export interface DebugLinks {
   lifecycle: DebugLifecycleRef | null;
   targets: DebugTarget[];
   menus: DebugMenuRef[];
+  /** 当前菜单的表格视图；拿不到视图 id 时为 null */
+  view: DebugViewRef | null;
 }
 
 // 保存结果（含被丢弃原因）

@@ -10,6 +10,7 @@ interface PageDebugContext {
   object?: { id: string; code?: string; name?: string };
   lifecycle?: { id: string; name?: string } | null;
   menus?: DebugMenuRef[];
+  view?: { id: string; name?: string; code?: string; bound?: boolean } | null;
   error?: string;
 }
 
@@ -210,6 +211,67 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
       if (menus.length >= 12) break;
     }
 
+    // 表格视图（「视图设置」编辑的就是它）：先按菜单反查，拿不到就落对象默认视图。
+    // ★ 2026-12-11（用户口径）：业务页 `/web/view?mid=..&cid=..` 上想改视图，原来只能手敲
+    //   `/admin/config/view-management/edit?id=..`。cid 未必是视图 id，所以这里按
+    //   ① 菜单行 listLayoutId ② Menu/GetMenuList 同名字段 ③ 能与视图列表对上的 cid ④ 默认视图
+    //   的顺序取，`bound` 记录它到底是「菜单绑定的」还是「回落的」。
+    let view: { id: string; name?: string; code?: string; bound?: boolean } | null = null;
+    try {
+      const menuRow = menuId
+        ? allMenus.find((m) => str(m.menuId) === menuId || str(m.id) === menuId)
+        : undefined;
+      let boundId = str(menuRow?.listLayoutId) || str(menuRow?.viewId);
+      if (!boundId && menuId) {
+        try {
+          const raw = (await call('/api/platform/Menu/GetMenuList?menuType=1')) as unknown;
+          const rows = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
+          const hit = rows.find((m) => str(m.id) === menuId || str(m.menuId) === menuId);
+          boundId = str(hit?.listLayoutId) || str(hit?.viewId);
+        } catch {
+          // 读不到菜单总表就继续往下回落，不影响其它入口
+        }
+      }
+
+      const views: Array<{ id: string; name?: string; code?: string }> = [];
+      try {
+        const raw = (await call(
+          `/api/platform/Listlayout/List?objectId=${encodeURIComponent(objectId)}`,
+        )) as unknown;
+        const rows = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
+        for (const r of rows) {
+          const vid = str(r.id);
+          if (!vid) continue;
+          views.push({ id: vid, name: str(r.name) || undefined, code: str(r.code) || undefined });
+          if (views.length >= 20) break;
+        }
+      } catch {
+        // 视图列表读不到：下面只用菜单里拿到的 id
+      }
+
+      if (!boundId) {
+        // 业务页的 cid 有时就是视图 id —— 只有能被视图列表印证时才采用
+        const cid = read('cid');
+        if (cid && views.some((v) => v.id.toLowerCase() === cid.toLowerCase())) {
+          boundId = cid;
+        }
+      }
+
+      const boundHit = boundId
+        ? views.find((v) => v.id.toLowerCase() === boundId.toLowerCase())
+        : undefined;
+      if (boundHit) {
+        view = { ...boundHit, bound: true };
+      } else if (boundId) {
+        view = { id: boundId, bound: true };
+      } else if (views.length > 0) {
+        const def = views.find((v) => /_table__ak$/i.test(v.code ?? '')) ?? views[0];
+        view = { ...def, bound: false };
+      }
+    } catch {
+      view = null;
+    }
+
     return {
       object: {
         id,
@@ -220,6 +282,7 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
         ? { id: lifeId, name: str(lifeRaw?.name) || undefined }
         : null,
       menus,
+      view,
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
@@ -330,13 +393,15 @@ export async function resolveDebugLinks(
     }
     const lifecycle = ctx.lifecycle ?? null;
     const menus = ctx.menus ?? [];
+    const view = ctx.view ?? null;
     return {
       ok: true,
       data: {
         object: ctx.object,
         lifecycle,
-        targets: buildDebugTargets(origin, ctx.object, lifecycle, [], menus),
+        targets: buildDebugTargets(origin, ctx.object, lifecycle, [], menus, view),
         menus,
+        view,
       },
     };
   } catch (e) {

@@ -1,3 +1,28 @@
+## 4.7.4（2026-12-11）
+
+**Alt+2 调试跳转补上「视图设置」：在业务列表页就能直接改这张表的视图**
+
+- 需求（用户 2026-12-11）：在业务菜单页 `…/web/view?mid=<菜单>&cid=<…>` 上想把这张列表的视图调一下，
+  原来得自己切到 `…/admin/config/view-management/edit?id=<视图>&__edit=2`——地址里的 `id` 无法从业务页
+  看出来，`cid` 也**不是**视图 id。
+- 做了什么：`background/core/debug-links.ts` 的页面主世界新增视图反查，取 id 的顺序是
+  ① 菜单权限表（`Menu/GetUserMenuPermission`）里该 `mid` 的 `listLayoutId`
+  ② 权限表没带时查一次 `Menu/GetMenuList` 同字段
+  ③ 业务页 `cid` —— **只有能被该对象的视图列表印证时才采用**
+  ④ 都没有就落对象默认视图（`code` 以 `_table__ak` 结尾的那条）。
+  `bound` 记录它是「菜单绑定」还是「回落」，界面按它说人话。
+- 界面：`shared/deeplinks.ts` 新增 `viewManagementUrl()` 与第 3 格「视图设置」（指向
+  `/admin/config/view-management/edit?id=…&__edit=2`，副标题是**视图名**）；一个 id 都取不到时落到
+  视图列表页并按对象筛，**不给空链接**。`shared/messages.ts` 的 `DebugLinks` 增加 `view`。
+- 代价控制：权限表带 `listLayoutId` 时**不**拉菜单总表（1050 条）；只在缺失时才拉一次，判据里钉住了。
+- 判据：`verify-deeplinks.mjs` 新增 **§G**（10 条，含编码与三种回落文案），E/F 两节的格数 6→7、7→8
+  同步；`verify-debugjump.mjs` 真机新增 **V**（权限表缺 `listLayoutId` 时用菜单总表补齐、且只拉一次）
+  与 B 的默认视图断言，共 **48/48**。
+- 验证：`npm run typecheck` 绿、`npm run build` 绿、`verify-debugjump` 48/48、`verify-deeplinks` OK。
+- 诚实边界：平台真实菜单行的 `listLayoutId` 是否总在权限表里，本机没有可登录的平台账号 ⇒ 只按
+  "两种形状都处理"写，真机第一次用请顺手看一眼副标题是否等于你在视图设置里看到的那个视图名。
+- 版本：4.7.3 → 4.7.4（patch，未打包 release）。
+
 ## 4.7.3（2026-12-11）
 
 **站点地址框里填了中文名 ⇒ 直到云端才 400；http 站点的协议也没传给云端**

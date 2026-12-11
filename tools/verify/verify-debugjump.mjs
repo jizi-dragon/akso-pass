@@ -77,8 +77,10 @@ fs.writeFileSync(path.join(TESTDIST, 'manifest.json'), JSON.stringify(mf, null, 
 
 const OBJ = '3a1934a8-738a-dd93-dfb0-de2669ba0a11';
 const LIFE = '3a1934a8-738a-f302-f044-e3dd70e30e6a';
+const VIEW_BOUND = 'view-custom';
+const VIEW_DEFAULT = 'view-default';
 const TOKEN = 'tok-debugjump';
-const calls = { menu: 0, form: 0, workflows: 0, wfBasic: 0, allObjects: 0, formBodies: [] };
+const calls = { menu: 0, form: 0, workflows: 0, wfBasic: 0, allObjects: 0, views: 0, menuList: 0, formBodies: [] };
 
 function html(body, token) {
   return `<!doctype html><meta charset="utf-8"><title>probe</title>
@@ -90,9 +92,45 @@ const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname === '/api/platform/Menu/GetUserMenuPermission') {
     calls.menu++;
-    const noMenu = (req.headers.referer ?? '').includes('noform=1');
+    const ref = req.headers.referer ?? '';
+    const noMenu = ref.includes('noform=1');
+    const nobind = ref.includes('nobind=1');
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ code: 0, data: noMenu ? [] : [{ menuId: 'm-1', name: '变更控制单', code: 'dc_menu__c', objectId: OBJ, linkurl: `/web/view?mid=m-1&bid=${OBJ}` }] }));
+    res.end(JSON.stringify({
+      code: 0,
+      data: noMenu
+        ? []
+        : [{
+            menuId: 'm-1',
+            name: '变更控制单',
+            code: 'dc_menu__c',
+            objectId: OBJ,
+            // nobind=1：走「菜单权限表没带 listLayoutId」那条回落链路
+            ...(nobind ? {} : { listLayoutId: VIEW_BOUND }),
+            linkurl: `/web/view?mid=m-1&bid=${OBJ}`,
+          }],
+    }));
+    return;
+  }
+  if (u.pathname === '/api/platform/Menu/GetMenuList') {
+    calls.menuList++;
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({
+      code: 0,
+      data: [{ id: 'm-1', name: '变更控制单', objectId: OBJ, listLayoutId: VIEW_BOUND, layoutId: 'layout-1' }],
+    }));
+    return;
+  }
+  if (u.pathname === '/api/platform/Listlayout/List') {
+    calls.views++;
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({
+      code: 0,
+      data: [
+        { id: VIEW_DEFAULT, name: '所有变更控制单', code: 'demo__c_table__ak', source: 3 },
+        { id: VIEW_BOUND, name: '待我审批', code: 'demo__c_pending__ak', source: 3 },
+      ],
+    }));
     return;
   }
   if (u.pathname === '/api/platform/Layout/GetFormInstance') {
@@ -240,12 +278,28 @@ try {
     targetOf('lifecycle')?.href ?? '',
   );
   check('A 工作流列表地址', targetOf('workflow')?.href === `${BASE}/admin/config/workflow`, targetOf('workflow')?.href ?? '');
+  check(
+    'A 视图设置指向菜单绑定的那个视图（不是列表页、不是默认视图）',
+    targetOf('view')?.href === `${BASE}/admin/config/view-management/edit?id=${VIEW_BOUND}&__edit=2`
+      && targetOf('view')?.subtitle === '待我审批',
+    `${targetOf('view')?.href ?? ''} / ${targetOf('view')?.subtitle ?? ''}`,
+  );
+  check(
+    'A 视图来源标记为「菜单绑定」',
+    a.data?.view?.id === VIEW_BOUND && a.data?.view?.bound === true && a.data?.view?.name === '待我审批',
+    JSON.stringify(a.data?.view ?? null),
+  );
+  check(
+    'A 菜单权限表已带 listLayoutId 时不再拉菜单总表',
+    calls.menuList === 0 && calls.views === 1,
+    `menuList=${calls.menuList} views=${calls.views}`,
+  );
   check('A 业务菜单回到业务页', targetOf('menu')?.href === `${BASE}/web/view?mid=m-1&bid=${OBJ}`, targetOf('menu')?.href ?? '');
   check('A 菜单名透传', a.data?.menus?.[0]?.name === '变更控制单', JSON.stringify(a.data?.menus ?? []));
   check(
     'A 候选是数据数组（顺序 + 每格自带标题/说明）',
-    a.data?.targets?.length === 7 &&
-      a.data.targets.map((t) => t.kind).join(',') === 'object,listLayout,formLayout,relation,lifecycle,workflow,menu' &&
+    a.data?.targets?.length === 8 &&
+      a.data.targets.map((t) => t.kind).join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menu' &&
       a.data.targets.every((t) => t.title && typeof t.accent === 'string'),
     JSON.stringify(a.data?.targets ?? []).slice(0, 160),
   );
@@ -269,9 +323,9 @@ try {
   check('E Alt+2 能打开调试浮层', overlay.host);
   check('E 浮层里显示对象名', /演示对象/.test(overlay.title), overlay.title);
   check(
-    'E 候选矩阵由数据渲染（7 格，顺序与后台 targets 一致）',
-    overlay.kinds.join(',') === 'object,listLayout,formLayout,relation,lifecycle,workflow,menu' &&
-      overlay.names.join(',') === '对象配置,列表布局,表单布局,对象关系,对象生命周期,工作流,业务菜单' &&
+    'E 候选矩阵由数据渲染（8 格，顺序与后台 targets 一致）',
+    overlay.kinds.join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menu' &&
+      overlay.names.join(',') === '对象配置,列表布局,视图设置,表单布局,对象关系,对象生命周期,工作流,业务菜单' &&
       overlay.hint,
     `${overlay.kinds.join(',')} / ${overlay.names.join(',')}`,
   );
@@ -326,6 +380,28 @@ try {
   const b = await resolveFor(p2);
   check('B 带 bid 时直接解析', b.ok && b.data?.object?.id === OBJ);
   check('B 每页只取一次菜单权限表', calls.menu - menuBefore === 1, `menu ${menuBefore}→${calls.menu}`);
+  check(
+    'B 没有 mid 时视图回落到对象默认视图（并标明是回落）',
+    b.ok && b.data?.view?.id === VIEW_DEFAULT && b.data?.view?.bound === false,
+    JSON.stringify(b.data?.view ?? null),
+  );
+
+  /* V. 菜单权限表没带 listLayoutId：走菜单总表那条回落链路 */
+  const menuListBefore = calls.menuList;
+  const pv = await ctx.newPage();
+  await pv.goto(`${BASE}/web/view?mid=m-1&nobind=1`);
+  await pv.waitForTimeout(600);
+  const v = await resolveFor(pv);
+  check(
+    'V 权限表缺 listLayoutId 时用菜单总表补齐，仍指向菜单视图',
+    v.ok && v.data?.view?.id === VIEW_BOUND && v.data?.view?.bound === true,
+    JSON.stringify(v.data?.view ?? null),
+  );
+  check(
+    'V 只在这条回落链路上拉一次菜单总表',
+    calls.menuList - menuListBefore === 1,
+    `menuList ${menuListBefore}→${calls.menuList}`,
+  );
 
   /* C. 有 token、没有对象上下文 */
   const p3 = await ctx.newPage();
@@ -369,7 +445,7 @@ try {
   check('K 没有菜单就不出业务菜单格', k.ok && kTargets.every((t) => t.kind !== 'menu'), kTargets.map((t) => t.kind).join(','));
   check(
     'K 生命周期从启用对象表兜底出来（不置灰）',
-    k.ok && kTargets.find((t) => t.kind === 'lifecycle')?.href !== null && kTargets.length === 6,
+    k.ok && kTargets.find((t) => t.kind === 'lifecycle')?.href !== null && kTargets.length === 7,
     `${kTargets.length} 格 / ${kTargets.map((t) => t.kind).join(',')}`,
   );
 
@@ -379,7 +455,7 @@ try {
   const k2Targets = k2.ok ? k2.data?.targets ?? [] : [];
   check(
     'K2 两处都拿不到时生命周期置灰、不整次报错',
-    k2.ok && k2Targets.find((t) => t.kind === 'lifecycle')?.href === null && k2Targets.length === 6,
+    k2.ok && k2Targets.find((t) => t.kind === 'lifecycle')?.href === null && k2Targets.length === 7,
     `${k2Targets.length} 格 / ${k2Targets.map((t) => t.kind).join(',')}`,
   );
 
