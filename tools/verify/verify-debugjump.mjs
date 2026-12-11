@@ -81,8 +81,11 @@ const VIEW_BOUND = '11111111-1111-4111-8111-111111111111';
 const VIEW_DEFAULT = '22222222-2222-4222-8222-222222222222';
 // 页面实际在用的那张视图：与菜单行不同 —— 2026-12-11 真机就是这个形状（菜单给错、页面给对）
 const VIEW_PAGE = '33333333-3333-4333-8333-333333333333';
+// 列表布局 id：**故意与视图 id 不同** —— 谁把它当视图 id 用，A/B 两节立刻红
+const LIST_LAYOUT_ID = '44444444-4444-4444-8444-444444444444';
+const VIEW_NAMES = { [VIEW_BOUND]: '待我审批', [VIEW_DEFAULT]: '所有变更控制单', [VIEW_PAGE]: '本月待办' };
 const TOKEN = 'tok-debugjump';
-const calls = { menu: 0, form: 0, workflows: 0, wfBasic: 0, allObjects: 0, views: 0, menuList: 0, viewCols: 0, formBodies: [] };
+const calls = { menu: 0, form: 0, workflows: 0, wfBasic: 0, allObjects: 0, views: 0, menuList: 0, viewList: 0, viewGet: 0, formBodies: [] };
 
 function html(body, token) {
   return `<!doctype html><meta charset="utf-8"><title>probe</title>
@@ -96,7 +99,7 @@ const server = http.createServer((req, res) => {
     calls.menu++;
     const ref = req.headers.referer ?? '';
     const noMenu = ref.includes('noform=1');
-    const nobind = ref.includes('nobind=1');
+
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({
       code: 0,
@@ -107,8 +110,8 @@ const server = http.createServer((req, res) => {
             name: '变更控制单',
             code: 'dc_menu__c',
             objectId: OBJ,
-            // nobind=1：走「菜单权限表没带 listLayoutId」那条回落链路
-            ...(nobind ? {} : { listLayoutId: VIEW_BOUND }),
+            // 保留 listLayoutId：解析器不该再拿它当视图 id（判据在 A 节）
+            listLayoutId: LIST_LAYOUT_ID,
             linkurl: `/web/view?mid=m-1&bid=${OBJ}`,
           }],
     }));
@@ -119,7 +122,36 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({
       code: 0,
-      data: [{ id: 'm-1', name: '变更控制单', objectId: OBJ, listLayoutId: VIEW_BOUND, layoutId: 'layout-1' }],
+      data: [{ id: 'm-1', name: '变更控制单', objectId: OBJ, listLayoutId: LIST_LAYOUT_ID, layoutId: 'layout-1' }],
+    }));
+    return;
+  }
+  // 视图 = UserView（≠ Listlayout）。菜单的视图列表：nodflt=1 时给两张都没有默认标记
+  if (u.pathname === '/api/platform/UserView/GetViewList') {
+    calls.viewList++;
+    const ref = req.headers.referer ?? '';
+    const two = ref.includes('nodflt=1');
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({
+      code: 0,
+      data: two
+        ? [
+            { id: VIEW_DEFAULT, name: '所有变更控制单', code: 'demo__c_all__ak', objectId: OBJ },
+            { id: VIEW_BOUND, name: '待我审批', code: 'demo__c_pending__ak', objectId: OBJ, isDefault: true },
+          ]
+        : [{ id: VIEW_BOUND, name: '待我审批', code: 'demo__c_pending__ak', objectId: OBJ, isDefault: true }],
+    }));
+    return;
+  }
+  // 视图详情：页面按 id 取视图（也是「页面正在用哪张」的硬证据）
+  if (u.pathname === '/api/platform/UserView/GetView') {
+    calls.viewGet++;
+    const id = u.searchParams.get('id') ?? '';
+    const found = VIEW_NAMES[id];
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({
+      code: 0,
+      data: found ? { id, name: found, code: 'demo__c_view__ak' } : null,
     }));
     return;
   }
@@ -134,13 +166,6 @@ const server = http.createServer((req, res) => {
         { id: VIEW_PAGE, name: '本月待办', code: 'demo__c_month__ak', source: 3 },
       ],
     }));
-    return;
-  }
-  // 业务页加载列表时会按 listlayoutId 拉列 —— 「页面实际在用哪张视图」的唯一硬证据
-  if (u.pathname === '/api/platform/Listlayout/Columns') {
-    calls.viewCols++;
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ code: 0, data: { listlayoutId: u.searchParams.get('listlayoutId'), listlayoutColumns: [] } }));
     return;
   }
   if (u.pathname === '/api/platform/Layout/GetFormInstance') {
@@ -203,9 +228,9 @@ const server = http.createServer((req, res) => {
   } else if (u.pathname === '/web/plain') {
     res.end(html('plain', TOKEN));
   } else if (u.searchParams.get('pageview') === '1') {
-    // 模拟真实业务页：加载列表时按 listlayoutId 拉列（资源计时里会留下这个 id）
+    // 模拟真实业务页：渲染列表时按视图 id 取一次视图（资源计时里会留下 UserView/GetView?id=…）
     res.end(
-      `${html('view', TOKEN)}<script>fetch('/api/platform/Listlayout/Columns?listlayoutId=${VIEW_PAGE}')</script>`,
+      `${html('view', TOKEN)}<script>fetch('/api/platform/UserView/GetView?id=${VIEW_PAGE}')</script>`,
     );
   } else {
     res.end(html('view', TOKEN));
@@ -294,20 +319,20 @@ try {
   );
   check('A 工作流列表地址', targetOf('workflow')?.href === `${BASE}/admin/config/workflow`, targetOf('workflow')?.href ?? '');
   check(
-    'A 视图设置指向菜单绑定的那个视图（不是列表页、不是默认视图）',
+    'A 视图设置指向菜单的 UserView（不是列表布局、不是列表页）',
     targetOf('view')?.href === `${BASE}/admin/config/view-management/edit?id=${VIEW_BOUND}&__edit=2`
       && targetOf('view')?.subtitle === '待我审批',
     `${targetOf('view')?.href ?? ''} / ${targetOf('view')?.subtitle ?? ''}`,
   );
   check(
-    'A 视图来源标记为「菜单绑定」',
-    a.data?.view?.id === VIEW_BOUND && a.data?.view?.bound === true && a.data?.view?.name === '待我审批',
+    'A 视图来源标记为「菜单」',
+    a.data?.view?.id === VIEW_BOUND && a.data?.view?.bound === true && a.data?.view?.source === 'menu',
     JSON.stringify(a.data?.view ?? null),
   );
   check(
-    'A 菜单权限表已带 listLayoutId 时不再拉菜单总表',
-    calls.menuList === 0 && calls.views === 1,
-    `menuList=${calls.menuList} views=${calls.views}`,
+    'A 视图只走 UserView，不拿 Listlayout 当视图',
+    calls.viewList === 1 && calls.views === 0,
+    `viewList=${calls.viewList} listlayout=${calls.views}`,
   );
   check('A 业务菜单回到业务页', targetOf('menu')?.href === `${BASE}/web/view?mid=m-1&bid=${OBJ}`, targetOf('menu')?.href ?? '');
   check('A 菜单名透传', a.data?.menus?.[0]?.name === '变更控制单', JSON.stringify(a.data?.menus ?? []));
@@ -396,41 +421,35 @@ try {
   check('B 带 bid 时直接解析', b.ok && b.data?.object?.id === OBJ);
   check('B 每页只取一次菜单权限表', calls.menu - menuBefore === 1, `menu ${menuBefore}→${calls.menu}`);
   check(
-    'B 没有 mid 时视图回落到对象默认视图（并标明是回落）',
-    b.ok && b.data?.view?.id === VIEW_DEFAULT && b.data?.view?.bound === false,
+    'B 没有 mid 时不给视图 id（视图设置落到「视图」列表页，不猜列表布局）',
+    b.ok && b.data?.view === null,
     JSON.stringify(b.data?.view ?? null),
   );
 
-  /* V. 菜单权限表没带 listLayoutId：走菜单总表那条回落链路 */
-  const menuListBefore = calls.menuList;
+  /* V. 菜单的 UserView 有多张：取带默认标记的那张（不取第一张） */
   const pv = await ctx.newPage();
-  await pv.goto(`${BASE}/web/view?mid=m-1&nobind=1`);
+  await pv.goto(`${BASE}/web/view?mid=m-1&nodflt=1`);
   await pv.waitForTimeout(600);
   const v = await resolveFor(pv);
   check(
-    'V 权限表缺 listLayoutId 时用菜单总表补齐，仍指向菜单视图',
-    v.ok && v.data?.view?.id === VIEW_BOUND && v.data?.view?.bound === true,
+    'V 菜单多张视图时取带默认标记的那张',
+    v.ok && v.data?.view?.id === VIEW_BOUND && v.data?.view?.source === 'menu',
     JSON.stringify(v.data?.view ?? null),
-  );
-  check(
-    'V 只在这条回落链路上拉一次菜单总表',
-    calls.menuList - menuListBefore === 1,
-    `menuList ${menuListBefore}→${calls.menuList}`,
   );
 
   /* W. 页面自己用的视图 ≠ 菜单行：以页面为准（2026-12-11 真机反例） */
-  const menuListBeforeW = calls.menuList;
   const pw = await ctx.newPage();
   await pw.goto(`${BASE}/web/view?mid=m-1&pageview=1`);
   await pw.waitForFunction(
-    () => performance.getEntriesByType('resource').some((e) => e.name.includes('Listlayout/Columns')),
+    () => performance.getEntriesByType('resource').some((e) => e.name.includes('UserView/GetView')),
     null,
     { timeout: 5000 },
   ).catch(() => {});
+  const viewListBeforeW = calls.viewList;
   const w = await resolveFor(pw);
   check(
-    'W 页面正在用的视图优先于菜单行（菜单给错也能打开）',
-    w.ok && w.data?.view?.id === VIEW_PAGE,
+    'W 页面正在用的视图优先于菜单视图列表（菜单给错也能打开）',
+    w.ok && w.data?.view?.id === VIEW_PAGE && w.data?.view?.name === '本月待办',
     JSON.stringify(w.data?.view ?? null),
   );
   check('W 视图来源标记为「页面」', w.ok && w.data?.view?.source === 'page', JSON.stringify(w.data?.view ?? null));
@@ -440,7 +459,11 @@ try {
       `${BASE}/admin/config/view-management/edit?id=${VIEW_PAGE}&__edit=2`,
     w.data?.targets?.find((t) => t.kind === 'view')?.href ?? '',
   );
-  check('W 页面已给视图时不再拉菜单总表', calls.menuList - menuListBeforeW === 0, `menuList ${menuListBeforeW}→${calls.menuList}`);
+  check(
+    'W 页面已给视图时不再问菜单的视图列表',
+    calls.viewList - viewListBeforeW === 0,
+    `viewList ${viewListBeforeW}→${calls.viewList}`,
+  );
 
   /* C. 有 token、没有对象上下文 */
   const p3 = await ctx.newPage();

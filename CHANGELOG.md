@@ -1,3 +1,25 @@
+## 4.7.6（2026-12-11）
+
+**「视图」不是「列表布局」：改按 UserView 取，取不到就进列表页，不再猜**
+
+- 现象（用户 2026-12-11 真机第二次）：4.7.5 之后点「视图设置」仍然打不开 —— 打开的是
+  `edit?id=3a1d8e75-…`（空白页），正确是 `edit?id=9ae1eedc-0373-3287-ffa7-3a1da738f002`。
+- 根因：**视图（UserView）与列表布局（Listlayout）在平台里是两张不同的表**。4.7.4/4.7.5 一路拿的都是
+  `listLayoutId`：菜单行上的、页面拉列时的，长得都像视图 id、也都"合法"，但指的不是视图。
+  用户口径：**视图不同于列表布局**。
+- 改了什么（`background/core/debug-links.ts`）：
+  - `pageViewId()` 只认 `UserView` 域：资源计时里 `/UserView/` 且带 `id=` 的那条（页面渲染列表时
+    必然按视图 id 取一次视图）。
+  - 页面没给就问菜单：`GET /api/platform/UserView/GetViewList?menuId=`（`instance-status.ts` 早就在用这条），
+    多张时取带 `isDefault/isDefaultView/default` 标记的那张，否则取第一张。
+  - 视图名：命中的那行取 `name`；页面给的是列表外的视图时，再按 id 调 `UserView/GetView?id=` 补名字。
+  - **删掉**全部 `Listlayout` 路径与「对象默认视图」回落 —— 取不到就不给 id，视图格落到「视图」列表页，
+    宁可真话少说，也不给一个打不开的地址。
+- 判据：`verify-debugjump.mjs` 假数据里 **列表布局 id 与视图 id 故意不同**（`LIST_LAYOUT_ID`），
+  谁把 listLayoutId 当视图 id 用，A/B 两节立刻红；A 断言「只走 UserView、一次 Listlayout 都不调」，
+  V 断言「多张时取带默认标记的那张」，B 断言「没有 mid 时视图为 null」；共 **51/51**。
+  反证：把 `pageViewId()` 改回空串 ⇒ W 四条变红（47/51）。
+- 文档：`docs/PITFALLS.md` #65 补第二轮（视图 ≠ 列表布局）；`docs/USER-MANUAL.md` §8.3 说明来源。
 ## 4.7.5（2026-12-11）
 
 **「视图设置」指错视图 ⇒ 能点、打开报错：取法改成「以页面正在用的为准」**

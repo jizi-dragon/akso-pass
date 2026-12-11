@@ -28,18 +28,33 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
   };
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-  // 业务页正在显示的那张表格视图：页面加载列表时必须按 listlayoutId 拉列，
-  // 资源计时（performance）里留着这次请求 —— 比菜单行上的 listLayoutId 可信。
-  // ★ 2026-12-11 用户真机反例：菜单行给 0c3c1806…，页面实际用的是 d3f36e92…，
-  //   用菜单那个 id 打开视图设置直接报错。所以先问页面自己。
+  // 平台列表接口的形状不稳定（数组 / {datas} / {rows} / {list} 都见过），统一取一组行
+  const rowsOf = (raw: unknown): Array<Record<string, unknown>> => {
+    if (Array.isArray(raw)) {
+      return raw as Array<Record<string, unknown>>;
+    }
+    const o = raw as Record<string, unknown> | null;
+    if (o && typeof o === 'object') {
+      for (const k of ['datas', 'data', 'rows', 'list', 'items']) {
+        const v = o[k];
+        if (Array.isArray(v)) {
+          return v as Array<Record<string, unknown>>;
+        }
+      }
+    }
+    return [];
+  };
+
+  // 「表格视图」在平台里是 **UserView**，不是 Listlayout（列表布局）—— 2026-12-11 用户口径：
+  // **视图不同于列表布局**。拿 listLayoutId 去开视图设置页，得到的是一条查不到的 id（页面一直转圈）。
+  // 页面渲染列表时必然按视图 id 取一次视图（`UserView/GetView?id=…`），资源计时里留着这条请求。
   const pageViewId = (): string => {
     try {
       const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
-      // 平台可能用 listlayoutId / id / viewId 中的任一个（列配置、详情、保存各有各的写法）
-      const key = /[?&](?:listlayoutid|list_layout_id|viewid|id)=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+      const key = /[?&](?:id|viewid|view_id)=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
       for (let i = entries.length - 1; i >= 0; i -= 1) {
         const name = entries[i].name || '';
-        if (!/listlayout|view-management|viewlayout/i.test(name)) continue;
+        if (!/\/UserView\//i.test(name)) continue;
         const m = key.exec(name);
         if (m) return m[1];
       }
@@ -232,13 +247,14 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
       if (menus.length >= 12) break;
     }
 
-    // 表格视图（「视图设置」编辑的就是它）：**先问页面自己，再问菜单，最后才回落默认视图**。
-    // ★ 2026-12-11（用户口径）：业务页 `/web/view?mid=..&cid=..` 上想改视图，原来只能手敲
-    //   `/admin/config/view-management/edit?id=..`。cid 未必是视图 id。
-    // ★★ 同日真机实测的教训：**菜单行的 listLayoutId 不等于页面正在显示的视图**
-    //   （菜单给 0c3c1806…，页面用的是 d3f36e92…，拿菜单那个 id 打开直接报错）。
-    //   所以顺序改成：① 页面资源计时里那个 listlayoutId（页面实际在用）② 菜单行
-    //   ③ 能与视图列表对上的 cid ④ 对象默认视图。`source` 记录到底是哪一个，界面按它说人话。
+    // 表格视图（「视图设置」编辑的是 **UserView**，不是 Listlayout —— 用户口径「视图不同于列表布局」）：
+    // ★ 2026-12-11 业务页 `/web/view?mid=..&cid=..` 上想改视图，原来只能手敲
+    //   `/admin/config/view-management/edit?id=..`；cid 也不是视图 id。
+    // ★★ 当天两次被真机打回：① 用「菜单行的 listLayoutId」当视图 id ⇒ 打不开；
+    //   ② 用页面上的 listlayoutId 也一样 ⇒ 那是**列表布局**的 id，另有一张表。
+    //   所以只认 UserView：① 页面自己刚请求过的 `UserView/GetView?id=`（最准）
+    //   ② 该菜单的 `UserView/GetViewList?menuId=`（有默认标记就取默认那张）③ 都没有就不给 id，
+    //   入口落「视图」列表页。`source` 记录来源，界面按它说人话。
     let view: {
       id: string;
       name?: string;
@@ -247,60 +263,49 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
       source?: 'page' | 'menu' | 'default';
     } | null = null;
     try {
-      let boundId = str(pageViewId());
-      let source: 'page' | 'menu' | 'default' = boundId ? 'page' : 'default';
+      let viewId = str(pageViewId());
+      let source: 'page' | 'menu' = 'page';
+      let rows: Array<Record<string, unknown>> = [];
 
-      if (!boundId && menuId) {
-        const menuRow = allMenus.find((m) => str(m.menuId) === menuId || str(m.id) === menuId);
-        boundId = str(menuRow?.listLayoutId) || str(menuRow?.viewId);
-        if (!boundId) {
+      if (!viewId && menuId) {
+        try {
+          rows = rowsOf(
+            await call(`/api/platform/UserView/GetViewList?menuId=${encodeURIComponent(menuId)}`),
+          );
+        } catch {
+          rows = [];
+        }
+        const def =
+          rows.find(
+            (r) => r.isDefault === true || r.isDefaultView === true || r.default === true,
+          ) ?? rows[0];
+        viewId = str(def?.id) || str(def?.viewId);
+        if (viewId) source = 'menu';
+      }
+
+      if (viewId) {
+        const known = rows.find((r) => str(r.id).toLowerCase() === viewId.toLowerCase());
+        let name = str(known?.name) || '';
+        let code = str(known?.code) || '';
+        if (!name) {
+          // 页面给的那个 id 不在菜单列表里（很常见：默认视图之外的），按 id 问一次视图详情拿名字
           try {
-            const raw = (await call('/api/platform/Menu/GetMenuList?menuType=1')) as unknown;
-            const rows = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
-            const hit = rows.find((m) => str(m.id) === menuId || str(m.menuId) === menuId);
-            boundId = str(hit?.listLayoutId) || str(hit?.viewId);
+            const one = (await call(
+              `/api/platform/UserView/GetView?id=${encodeURIComponent(viewId)}`,
+            )) as Record<string, unknown> | null;
+            name = str(one?.name) || str(one?.viewName) || '';
+            code = str(one?.code) || '';
           } catch {
-            // 读不到菜单总表就继续往下回落，不影响其它入口
+            // 拿不到名字不影响跳转，副标题退化成「该菜单的视图」
           }
         }
-        if (boundId) source = 'menu';
-      }
-
-      const views: Array<{ id: string; name?: string; code?: string }> = [];
-      try {
-        const raw = (await call(
-          `/api/platform/Listlayout/List?objectId=${encodeURIComponent(objectId)}`,
-        )) as unknown;
-        const rows = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
-        for (const r of rows) {
-          const vid = str(r.id);
-          if (!vid) continue;
-          views.push({ id: vid, name: str(r.name) || undefined, code: str(r.code) || undefined });
-          if (views.length >= 20) break;
-        }
-      } catch {
-        // 视图列表读不到：下面只用菜单里拿到的 id
-      }
-
-      if (!boundId) {
-        // 业务页的 cid 有时就是视图 id —— 只有能被视图列表印证时才采用
-        const cid = read('cid');
-        if (cid && views.some((v) => v.id.toLowerCase() === cid.toLowerCase())) {
-          boundId = cid;
-          source = 'page';
-        }
-      }
-
-      const hit = boundId
-        ? views.find((v) => v.id.toLowerCase() === boundId.toLowerCase())
-        : undefined;
-      if (hit) {
-        view = { ...hit, bound: true, source };
-      } else if (boundId) {
-        view = { id: boundId, bound: true, source };
-      } else if (views.length > 0) {
-        const def = views.find((v) => /_table__ak$/i.test(v.code ?? '')) ?? views[0];
-        view = { ...def, bound: false, source: 'default' };
+        view = {
+          id: viewId,
+          name: name || undefined,
+          code: code || undefined,
+          bound: true,
+          source,
+        };
       }
     } catch {
       view = null;
