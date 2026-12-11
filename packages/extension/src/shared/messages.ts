@@ -256,6 +256,8 @@ export interface DebugMenuRef {
   name: string;
   code?: string;
   path: string;
+  /** 从根到本节点的菜单名序列（菜单树里只有名称，用它消歧） */
+  parentNames?: string[];
 }
 
 // 表格视图（平台的「视图设置」编辑的就是它）
@@ -291,6 +293,8 @@ export interface DebugLinks {
   menus: DebugMenuRef[];
   /** 当前菜单的表格视图；拿不到视图 id 时为 null */
   view: DebugViewRef | null;
+  /** 当前页所在的菜单（菜单设置定位用）；管理端页面没有 mid 时为 null */
+  menu?: DebugMenuRef | null;
 }
 
 // 保存结果（含被丢弃原因）

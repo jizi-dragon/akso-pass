@@ -48,6 +48,22 @@ export function viewManagementUrl(origin: string, viewId: string): string {
   return `${origin}/admin/config/view-management/edit?id=${encodeURIComponent(viewId)}&__edit=2`;
 }
 
+// 菜单管理页地址。
+// ★ 菜单的「设置」是「点中树节点 → 右侧出详情」的纯前端状态，平台没有可深链的地址
+//   （地址栏全程停在 `menu-mgmt?__edit=2`）。所以把目标放在 **hash** 里带过去：
+//   平台不读 hash，`content/menu-locator.ts` 读它并在页面里逐级展开、点中那一行。
+export function menuManagementUrl(
+  origin: string,
+  locate?: { names: readonly string[]; code?: string },
+): string {
+  const base = `${origin}/admin/config/menu-mgmt?__edit=2`;
+  if (!locate || locate.names.length === 0) return base;
+  const payload = encodeURIComponent(
+    JSON.stringify({ names: [...locate.names], code: locate.code ?? '' }),
+  );
+  return `${base}#akso-menu=${payload}`;
+}
+
 // 组装调试候选矩阵
 export function buildDebugTargets(
   origin: string,
@@ -56,6 +72,7 @@ export function buildDebugTargets(
   extra: readonly DebugTarget[] = [],
   menus: readonly DebugMenuRef[] = [],
   view: DebugViewRef | null = null,
+  menu: DebugMenuRef | null = null,
 ): DebugTarget[] {
   const targets: DebugTarget[] = [
     {
@@ -142,6 +159,23 @@ export function buildDebugTargets(
       href: many ? null : `${origin}${menus[0].path}`,
       accent: '#0f766e',
       subview: many ? 'menus' : undefined,
+    });
+  }
+
+  // 菜单设置：只有知道「当前是哪个菜单」（mid）时才给入口 —— 管理端页面没有 mid，
+  // 不猜任何一个菜单，宁可整格不出现（规则同 #65：取不到宁可不给）。
+  if (menu) {
+    const names =
+      menu.parentNames && menu.parentNames.length > 0 ? menu.parentNames : [menu.name];
+    targets.push({
+      kind: 'menuSettings',
+      title: '菜单设置',
+      subtitle: menu.name,
+      hint: `打开菜单管理后自动展开并选中「${names.join(' › ')}」${
+        menu.code ? `（Code ${menu.code}）` : ''
+      }`,
+      href: menuManagementUrl(origin, { names, code: menu.code }),
+      accent: '#0d9488',
     });
   }
 

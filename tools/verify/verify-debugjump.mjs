@@ -122,8 +122,78 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({
       code: 0,
-      data: [{ id: 'm-1', name: '变更控制单', objectId: OBJ, listLayoutId: LIST_LAYOUT_ID, layoutId: 'layout-1' }],
+      // 全量菜单表：带 code 与 parentMenuId（「菜单设置」定位要靠它还原名称路径）
+      data: [
+        { id: 'g-1', name: '供应商管理', parentMenuId: '' },
+        { id: 'm-1', name: '变更控制单', code: 'dc_menu__c', parentMenuId: 'g-1', objectId: OBJ, listLayoutId: LIST_LAYOUT_ID, layoutId: 'layout-1' },
+      ],
     }));
+    return;
+  }
+  // 菜单管理页：一棵 antd 形状的树（含**同名干扰行**：另一个父级下也叫「变更控制单」，Code 不同）。
+  // 关着的父级不渲染子节点（与真实 antd 一致：未展开的子树根本不在 DOM 里）。
+  if (u.pathname === '/admin/config/menu-mgmt') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><meta charset="utf-8"><title>menu</title>
+<style>.ant-tree-treenode{display:block}.ant-tree-indent-unit{display:inline-block;width:16px}</style>
+<div class="ant-tree" id="tree">
+  <div class="ant-tree-treenode" data-name="质量管理" data-code="">
+    <span class="ant-tree-indent"></span>
+    <span class="ant-tree-switcher ant-tree-switcher_open"></span>
+    <span class="ant-tree-node-content-wrapper" title="质量管理"><span class="ant-tree-title"><div class="flex"><div>质量管理</div></div></span></span>
+  </div>
+  <div class="ant-tree-treenode" data-name="变更控制单" data-code="other__c">
+    <span class="ant-tree-indent"><span class="ant-tree-indent-unit"></span></span>
+    <span class="ant-tree-switcher ant-tree-switcher-noop"></span>
+    <span class="ant-tree-node-content-wrapper" title="变更控制单"><span class="ant-tree-title"><div class="flex"><div>变更控制单</div></div></span></span>
+  </div>
+  <div class="ant-tree-treenode" data-name="供应商管理" data-code="">
+    <span class="ant-tree-indent"></span>
+    <span class="ant-tree-switcher ant-tree-switcher_close"></span>
+    <span class="ant-tree-node-content-wrapper" title="供应商管理"><span class="ant-tree-title"><div class="flex"><div>供应商管理</div></div></span></span>
+  </div>
+</div>
+<div id="panel"></div>
+<script>
+  const kids = {
+    供应商管理: [{ n: '变更控制单', c: 'dc_menu__c' }],
+    质量管理: [{ n: '变更控制单', c: 'other__c' }],
+  };
+  const tree = document.getElementById('tree');
+  const mk = (name, code, depth) => {
+    const row = document.createElement('div');
+    row.className = 'ant-tree-treenode';
+    row.dataset.name = name;
+    row.dataset.code = code;
+    row.innerHTML =
+      '<span class="ant-tree-indent">' + '<span class="ant-tree-indent-unit"></span>'.repeat(depth) + '</span>'
+      + '<span class="ant-tree-switcher ant-tree-switcher-noop"></span>'
+      + '<span class="ant-tree-node-content-wrapper" title="' + name + '">'
+      + '<span class="ant-tree-title"><div class="flex"><div>' + name + '</div></div></span></span>';
+    row.querySelector('.ant-tree-node-content-wrapper').addEventListener('click', () => {
+      tree.querySelectorAll('.ant-tree-node-selected').forEach((el) => el.classList.remove('ant-tree-node-selected'));
+      tree.querySelectorAll('.ant-tree-treenode-selected').forEach((el) => el.classList.remove('ant-tree-treenode-selected'));
+      row.classList.add('ant-tree-treenode-selected');
+      row.querySelector('.ant-tree-node-content-wrapper').classList.add('ant-tree-node-selected');
+      document.getElementById('panel').textContent = 'Code: ' + code;
+    });
+    return row;
+  };
+  tree.querySelectorAll('.ant-tree-switcher_close').forEach((sw) => {
+    sw.addEventListener('click', () => {
+      const row = sw.closest('.ant-tree-treenode');
+      const name = row.dataset.name;
+      sw.classList.remove('ant-tree-switcher_close');
+      sw.classList.add('ant-tree-switcher_open');
+      let after = row;
+      for (const k of kids[name] || []) {
+        const child = mk(k.n, k.c, 1);
+        after.after(child);
+        after = child;
+      }
+    });
+  });
+</script>`);
     return;
   }
   // 视图 = UserView（≠ Listlayout）。菜单的视图列表：nodflt=1 时给两张都没有默认标记
@@ -338,8 +408,8 @@ try {
   check('A 菜单名透传', a.data?.menus?.[0]?.name === '变更控制单', JSON.stringify(a.data?.menus ?? []));
   check(
     'A 候选是数据数组（顺序 + 每格自带标题/说明）',
-    a.data?.targets?.length === 8 &&
-      a.data.targets.map((t) => t.kind).join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menu' &&
+    a.data?.targets?.length === 9 &&
+      a.data.targets.map((t) => t.kind).join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menu,menuSettings' &&
       a.data.targets.every((t) => t.title && typeof t.accent === 'string'),
     JSON.stringify(a.data?.targets ?? []).slice(0, 160),
   );
@@ -363,9 +433,9 @@ try {
   check('E Alt+2 能打开调试浮层', overlay.host);
   check('E 浮层里显示对象名', /演示对象/.test(overlay.title), overlay.title);
   check(
-    'E 候选矩阵由数据渲染（8 格，顺序与后台 targets 一致）',
-    overlay.kinds.join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menu' &&
-      overlay.names.join(',') === '对象配置,列表布局,视图设置,表单布局,对象关系,对象生命周期,工作流,业务菜单' &&
+    'E 候选矩阵由数据渲染（9 格，顺序与后台 targets 一致）',
+    overlay.kinds.join(',') === 'object,listLayout,view,formLayout,relation,lifecycle,workflow,menu,menuSettings' &&
+      overlay.names.join(',') === '对象配置,列表布局,视图设置,表单布局,对象关系,对象生命周期,工作流,业务菜单,菜单设置' &&
       overlay.hint,
     `${overlay.kinds.join(',')} / ${overlay.names.join(',')}`,
   );
@@ -535,6 +605,39 @@ try {
   const j = await resolveFor(p7);
   check('J 工作流编辑页能反查对象', j.ok && j.data?.object?.id === OBJ, JSON.stringify(j).slice(0, 200));
   check('J 用 GetWorkflowBasic 换 config id', calls.wfBasic >= 1, `wfBasic=${calls.wfBasic}`);
+  /* M. 菜单设置：hash 带「名称路径」→ 菜单管理页自己展开并选中（端到端，判据是"点中且 Code 对"） */
+  const msTarget = targetOf('menuSettings');
+  const msUrl = msTarget?.href ?? '';
+  const msPayload = decodeURIComponent(msUrl.split('#akso-menu=')[1] ?? '');
+  check('M 菜单设置格带定位载荷', !!msTarget && msUrl.includes('/admin/config/menu-mgmt?__edit=2#akso-menu='), msUrl.slice(0, 110));
+  check(
+    'M 载荷是名称路径（父级 + 叶子），不是只有叶子名',
+    msPayload.includes('供应商管理') && msPayload.includes('变更控制单'),
+    msPayload,
+  );
+
+  const pm = await ctx.newPage();
+  await pm.goto(msUrl);
+  await pm.waitForTimeout(2600);
+  const picked = await pm.evaluate(() => {
+    const sel = document.querySelector('.ant-tree-treenode.ant-tree-treenode-selected');
+    return {
+      name: sel?.getAttribute('data-name') ?? '',
+      code: sel?.getAttribute('data-code') ?? '',
+      panel: document.getElementById('panel')?.textContent ?? '',
+      toast: document.querySelector('#akso-menu-locator-toast')?.shadowRoot?.textContent ?? '',
+      selectedCount: document.querySelectorAll('.ant-tree-node-selected').length,
+    };
+  });
+  check(
+    'M 自动展开父级并点中目标行（不是同名干扰行）',
+    picked.name === '变更控制单' && picked.code === 'dc_menu__c',
+    JSON.stringify(picked).slice(0, 180),
+  );
+  check('M 选中后右侧详情就是它（Code 对得上）', picked.panel.includes('dc_menu__c'), picked.panel);
+  check('M 只选中一行', picked.selectedCount === 1, `selected=${picked.selectedCount}`);
+  check('M 提示条报告已定位', picked.toast.includes('已定位并选中'), picked.toast.slice(-30).trim());
+
 } finally {
   await ctx.close();
   server.close();

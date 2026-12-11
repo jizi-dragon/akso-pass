@@ -11,6 +11,8 @@ interface PageDebugContext {
   lifecycle?: { id: string; name?: string } | null;
   menus?: DebugMenuRef[];
   view?: { id: string; name?: string; code?: string; bound?: boolean } | null;
+  /** 当前页所在的菜单（菜单设置定位用） */
+  menu?: DebugMenuRef | null;
   error?: string;
 }
 
@@ -311,6 +313,52 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
       view = null;
     }
 
+    // 当前菜单（「菜单设置」定位用）。
+    // ★ 树里只显示名称、名称会重复，唯一的是 code ⇒ 定位必须带「从根到叶的名称路径」，
+    //   所以这里按 mid 在 **全量菜单表** 里回溯 parentMenuId 链。
+    // ★★ 不能拿 GetUserMenuPermission 顶替：它受权限过滤（看不到别人建的菜单），
+    //   而且没有 parentMenuId；`Menu/GetMenuList?menuType=1` 才有 code + parentMenuId。
+    let menu: DebugMenuRef | null = null;
+    if (menuId) {
+      try {
+        const rawList = await call('/api/platform/Menu/GetMenuList?menuType=1');
+        const list = rowsOf(rawList);
+        const byId = new Map<string, Record<string, unknown>>();
+        for (const row of list) {
+          const rid = str(row.id);
+          if (rid) byId.set(rid, row);
+        }
+        let cur = byId.get(menuId) ?? null;
+        // 退路：全量表里没有（接口不可用/被裁）就用已经拿到的权限表那一条，路径退化成单节点
+        if (!cur) {
+          const hit = allMenus.find((m) => str(m.id) === menuId || str(m.menuId) === menuId);
+          if (hit) cur = { ...hit, id: menuId };
+        }
+        if (cur) {
+          const names: string[] = [];
+          const guard = new Set<string>();
+          let node: Record<string, unknown> | null = cur;
+          while (node && names.length < 12) {
+            const nid = str(node.id);
+            if (!nid || guard.has(nid)) break;
+            guard.add(nid);
+            names.unshift(str(node.name));
+            const pid = str(node.parentMenuId);
+            node = pid && byId.has(pid) ? (byId.get(pid) as Record<string, unknown>) : null;
+          }
+          menu = {
+            id: menuId,
+            name: str(cur.name) || names[names.length - 1] || '',
+            code: str(cur.code) || undefined,
+            path: '',
+            parentNames: names.filter((n) => n.length > 0),
+          };
+        }
+      } catch {
+        menu = null;
+      }
+    }
+
     return {
       object: {
         id,
@@ -322,6 +370,7 @@ async function pageResolveDebugContext(): Promise<PageDebugContext> {
         : null,
       menus,
       view,
+      menu,
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
@@ -433,14 +482,16 @@ export async function resolveDebugLinks(
     const lifecycle = ctx.lifecycle ?? null;
     const menus = ctx.menus ?? [];
     const view = ctx.view ?? null;
+    const menu = ctx.menu ?? null;
     return {
       ok: true,
       data: {
         object: ctx.object,
         lifecycle,
-        targets: buildDebugTargets(origin, ctx.object, lifecycle, [], menus, view),
+        targets: buildDebugTargets(origin, ctx.object, lifecycle, [], menus, view, menu),
         menus,
         view,
+        menu,
       },
     };
   } catch (e) {

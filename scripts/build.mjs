@@ -97,6 +97,8 @@ const extensionOptions = {
     // v4.2.45：调试跳转（Alt+2）
     'content/debug-overlay': path.join(extDir, 'src', 'content', 'debug-overlay.ts'),
     'content/debug-hotkey': path.join(extDir, 'src', 'content', 'debug-hotkey.ts'),
+    // v4.7.7：菜单管理页的「自动定位到该菜单」（只在这个地址注入）
+    'content/menu-locator': path.join(extDir, 'src', 'content', 'menu-locator.ts'),
     'content/translate': path.join(extDir, 'src', 'content', 'translate.ts'),
     'content/shot-recorder': path.join(extDir, 'src', 'content', 'shot-recorder.ts'),
     'ui/popup/popup': path.join(extDir, 'src', 'ui', 'popup', 'popup.ts'),
