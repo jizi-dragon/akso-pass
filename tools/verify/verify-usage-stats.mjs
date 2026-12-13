@@ -2,7 +2,8 @@
 //
 // ★ 这条判据治的是「统计错了但没人发现」：
 //   ① 计数错（少记/多记/串功能）——页面上的数字看起来正常，只是不对；
-//   ② 统计把功能拖挂 —— recordUsage 在业务路径上被 void，抛一次就影响功能；
+//   ② 统计把功能拖挂 —— 统计写入必须静默失败，不能把功能打挂；
+//      且写入必须收敛到 service worker 串行执行（多上下文并发读-改-写会丢次数）；
 //   ③ 统计变成留痕 —— 只要多记一个字段（页面地址/账号/结果），它就从「计数」变成「记录」；
 //   ④ 看日志把现场证据吃掉 —— 日志面板必须走只读的 `ql.logs`，不能复用会 drain 的 `ql.diag`。
 //   ⇒ 所以这里既验「记对了」，也验「坏盘不抛」「表里没有内容字段」「日志面板是只读的」。
@@ -201,25 +202,41 @@ console.log('\n=== ⑦ 调用点：四个功能都真的接了，且只接在成
 
   const known = new Set(USAGE_FEATURES.map((f) => f.id));
   const calls = [];
+  const directWriters = [];
   for (const file of files) {
     if (file.endsWith(path.join('shared', 'usage-stats.ts'))) continue;
+    const rel = path.relative(EXT, file).replace(/\\/g, '/');
     const text = fs.readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/\brecordUsage\(\s*'([^']+)'/g)) {
-      calls.push({ id: m[1], file: path.relative(EXT, file).replace(/\\/g, '/') });
+    // 三种写法都算调用点：页面 / 内容脚本走 reportUsage（发消息），SW 走 recordUsageQueued
+    for (const m of text.matchAll(/\b(?:recordUsage|reportUsage|recordUsageQueued)\(\s*'([^']+)'/g)) {
+      calls.push({ id: m[1], file: rel });
+    }
+    // 直接写盘只允许发生在 SW；其它上下文一律走消息，否则并发 read-modify-write 会丢计数
+    if (rel !== 'background/service-worker.ts' && /\brecordUsage(?:Queued)?\(/.test(text)) {
+      directWriters.push(rel);
     }
   }
   const used = new Set(calls.map((c) => c.id));
   is('调用点用的 id 全在登记表里', [...used].filter((id) => !known.has(id)), []);
   is('四个功能都有调用点', [...known].filter((id) => !used.has(id)), []);
-  is('每个功能恰好一处调用（多一处就是重复计数）', [
+  // quickLogin 有两条互斥路径（页内浮层 Alt+Q 主路径 + 弹窗兜底），两处都必须计数；
+  // 其余功能各一处。多出来的调用点仍然要在这里显式登记，否则就是重复计数。
+  is('每个功能的调用点数量与设计一致（quickLogin 浮层+弹窗两条互斥路径）', [
     ...known,
   ].map((id) => `${id}:${calls.filter((c) => c.id === id).length}`).sort(), [
     'quickJump:1',
-    'quickLogin:1',
+    'quickLogin:2',
     'quickStatus:1',
     'translate:1',
   ].sort());
   console.log(`  · 调用点：${calls.map((c) => `${c.id}@${c.file}`).join('、')}`);
+
+  is('非 service worker 代码不直接写统计（统一走 reportUsage 消息）', directWriters, []);
+  const workerSrc = fs.readFileSync(path.join(EXT, 'background', 'service-worker.ts'), 'utf8');
+  is('SW 处理 usage.record 消息', workerSrc.includes("case 'usage.record'"), true);
+  is('SW 的翻译统计也走串行队列', workerSrc.includes("recordUsageQueued('translate')"), true);
+  const protocol = fs.readFileSync(path.join(EXT, 'shared', 'messages.ts'), 'utf8');
+  is('协议里有 usage.record 请求/响应', protocol.includes("kind: 'usage.record'"), true);
 }
 
 console.log('\n=== ⑧ 统计不是留痕：数据层不出现内容字段 ===');

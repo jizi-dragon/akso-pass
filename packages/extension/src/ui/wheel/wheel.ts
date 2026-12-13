@@ -10,7 +10,7 @@ import {
   type WheelAccount,
 } from './wheel-core';
 import { buildAccountGrid } from './grid-core';
-import { recordUsage } from '../../shared/usage-stats';
+import { reportUsage } from '../../shared/usage-stats';
 
 // 小窗 logger
 const log = getForwardingLogger('wheel');
@@ -96,7 +96,7 @@ async function pick(accountId: string): Promise<void> {
       | undefined;
     // ★ 只有真的打开/切换成功了才记一次（失败/离线不计，统计要能对上"用成了几次"）
     if (res?.result?.ok) {
-      void recordUsage('quickLogin');
+      await reportUsage('quickLogin');
     }
   } finally {
     window.close();

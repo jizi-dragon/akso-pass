@@ -78,7 +78,7 @@ import { loadTranslationSettings } from '../shared/translate-settings';
 import { loadLlmSettings } from '../shared/llm-settings';
 import { translateWithDeepSeek } from '../shared/deepseek';
 import { incrementStats } from '../shared/translate-stats';
-import { recordUsage } from '../shared/usage-stats';
+import { recordUsageQueued } from '../shared/usage-stats';
 import { appendTranslationHistory } from '../shared/translate-history';
 import { toSnakeCase, validateTranslation, looksLikeDictionaryEntry } from '../shared/snake-case';
 import {
@@ -267,6 +267,11 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     case 'ql.logs': {
       // 个人中心「日志信息」：只读快照，**不 drain**（否则看一次就把现场证据吃掉了）
       return { kind: 'ql.logs', result: ok({ records: peek(), level: getLogLevel() }) };
+    }
+
+    case 'usage.record': {
+      // 内容脚本 / 扩展页的统计写入统一在这里排队，避免并发读-改-写互相覆盖
+      return { kind: 'usage.record', result: await tryRun(() => recordUsageQueued(req.feature)) };
     }
 
     case 'ql.log': {
@@ -1075,7 +1080,7 @@ async function handleTranslateRequest(rawText: string): Promise<{
     });
 
     await incrementStats();
-    await recordUsage('translate');
+    await recordUsageQueued('translate');
     log.info('翻译成功 engine=%s snake=always len=%d', result.engine, finalText.length);
     return { success: true, text: finalText, engine: result.engine };
   } catch (e) {

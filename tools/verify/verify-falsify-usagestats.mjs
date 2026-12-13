@@ -29,8 +29,12 @@ function run() {
 
 function mutate(file, from, to) {
   const original = ORIGINALS.get(file);
-  if (!original.includes(from)) return null;
-  writeFileSync(file, original.replace(from, to), 'utf8');
+  // 源码在 Windows 上可能是 CRLF：锚点按 LF 写、比较时统一归一化，
+  // 否则整条反证会被静默跳过（跳过=没验，等价于这条判据没有牙齿）。
+  const normalized = original.replace(/\r\n/g, '\n');
+  const target = from.replace(/\r\n/g, '\n');
+  if (!normalized.includes(target)) return null;
+  writeFileSync(file, normalized.replace(target, to), 'utf8');
   return true;
 }
 
