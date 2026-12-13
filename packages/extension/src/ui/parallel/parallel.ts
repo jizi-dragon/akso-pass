@@ -325,8 +325,8 @@ let browserAccounts: BrowserAccount[] = [];
 let boxes: string[] = [DEFAULT_BOX_FALLBACK];
 // 删除盒子时连带删账号
 const deleteBoxAccounts = new Set<string>();
-/** 当前盒子筛选：'全部' 或盒子名 */
-let currentBox: string = '全部';
+/** 当前盒子筛选：'全部' 或盒子名；进入页面时留空，拿到状态后落到「默认盒子」 */
+let currentBox: string = '';
 /** 批量模式与选中集 */
 let batchMode = false;
 const selectedIds = new Set<string>();
@@ -453,8 +453,9 @@ async function loadAtomicState(): Promise<boolean> {
   }
   defaultBox = state.defaultBox || DEFAULT_BOX_FALLBACK;
   boxes = [...new Set([defaultBox, ...state.boxes.map((b) => b.name)])];
-  if (currentBox !== '全部' && !boxes.includes(currentBox)) {
-    currentBox = '全部';
+  // 进入账号中心默认展示「默认盒子」，只有用户主动点「全部」才切到全部视图
+  if (currentBox !== '全部' && (currentBox === '' || !boxes.includes(currentBox))) {
+    currentBox = defaultBox;
   }
   boxDetail = new Map(state.boxes.map((b) => [b.name, b]));
   disabledBoxes = state.boxes.filter((b) => b.disabled).map((b) => b.name).sort();
@@ -1337,7 +1338,7 @@ async function removeBoxFlow(name: string): Promise<void> {
   await saveBoxes();
   await saveDisabled();
   if (currentBox === name) {
-    currentBox = '全部';
+    currentBox = defaultBox;
   }
   lastChipsKey = '';
   lastBoxOptions = '';

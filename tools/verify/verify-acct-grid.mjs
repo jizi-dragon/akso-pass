@@ -83,10 +83,10 @@ const generated = readFileSync(path.join(SRC, 'ui/wheel/acct-grid.css'), 'utf8')
 const inDist = readFileSync(path.join(DIST, 'ui/wheel/acct-grid.css'), 'utf8');
 
 // 取出 ACCT_GRID_CSS 模板串
-const m = /export const ACCT_GRID_CSS = `([\s\S]*?)`;\n/.exec(styleSrc);
+const m = /export const ACCT_GRID_CSS = `([\s\S]*?)`;\r?\n/.exec(styleSrc);
 if (!m) {
   fail('grid-style.ts 里找不到 ACCT_GRID_CSS 模板串');
-} else if (m[1] !== generated) {
+} else if (m[1].replace(/\r\n/g, '\n') !== generated.replace(/\r\n/g, '\n')) {
   fail('生成的 src/ui/wheel/acct-grid.css 与 grid-style.ts 的常量不一致 —— 跑一次 npm run build');
 } else {
   ok('acct-grid.css == grid-style.ts 的 ACCT_GRID_CSS（唯一源，逐字节一致）');
