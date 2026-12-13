@@ -57,9 +57,10 @@ async function replayLogPersist(): Promise<void> {
     const stored = await chrome.storage.local.get(LOCAL_KEYS.logPersist);
     const prev = stored[LOCAL_KEYS.logPersist];
     if (!Array.isArray(prev) || !prev.length) return;
-    const n = restoreToRing(prev as LogRecord[]);
+    // 回灌行本身不再进环：否则每次 SW 唤醒都复制一行，几十次之后真实现场证据全被挤掉
+    const n = restoreToRing((prev as LogRecord[]).filter((r) => !r.msg.startsWith('日志落盘回灌')));
     if (n > 0) {
-      log.info('日志落盘回灌：上一个 SW 生命周期的 %d 条已并入内存环（诊断包可见）', n);
+      log.debug('日志落盘回灌：上一个 SW 生命周期的 %d 条已并入内存环（诊断包可见）', n);
     }
   } catch {
     /* 读不到就当没有历史 */
@@ -269,11 +270,6 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       return { kind: 'ql.logs', result: ok({ records: peek(), level: getLogLevel() }) };
     }
 
-    case 'usage.record': {
-      // 内容脚本 / 扩展页的统计写入统一在这里排队，避免并发读-改-写互相覆盖
-      return { kind: 'usage.record', result: await tryRun(() => recordUsageQueued(req.feature)) };
-    }
-
     case 'ql.log': {
       const records = Array.isArray(req.records) ? req.records.slice(0, 50) : [];
       const accepted = restoreToRing(records);
@@ -429,6 +425,8 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     }
     case 'par.open': {
       const r = await tryRun(() => parallelSession.open(req.id, req.forceNewTab === true));
+      // 只统计 Alt+Q 轮盘里选中账号；管理页的“打开”不算快速登录
+      if (r.ok && req.source === 'wheel') await recordUsageQueued('quickLogin');
       return { kind: 'par.open', result: r };
     }
     case 'data.export': {
@@ -604,6 +602,7 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
         void forensics('debug-open', { accountId: accountId ?? null, tabId: tabId ?? null, url: target.href, mode: 'plain-new-tab' });
         return null;
       });
+      if (r.ok) await recordUsageQueued('quickJump');
       return { kind: 'debug.open', result: r };
     }
 
@@ -674,10 +673,14 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     //   ⇒ 用 `@ts-expect-error` 显式标注这次**刻意的**类型逃逸，
     default: {
       const kind = String((req as { kind?: unknown }).kind);
-      log.error('未知的消息 kind=%s ⇒ 无处理分支（发错、被删、或 UI/SW 版本不匹配）', kind);
+      log.error(
+        '未知的消息 kind=%s（后台 v%s）⇒ 无处理分支（发错、被删、或 UI/SW 版本不匹配；请在 chrome://extensions 重新加载扩展）',
+        kind,
+        EXT_VERSION,
+      );
       // 那时该改成正常的返回而不是保留这个逃逸。
       // @ts-expect-error 未知 kind 在类型上不存在，但运行时能到达 —— 见上面的说明
-      return { kind, result: fail(`未知的消息类型：${kind}`) };
+      return { kind, result: fail(`未知的消息类型：${kind}（后台 v${EXT_VERSION}，可能需要在扩展管理页重新加载）`) };
     }
   }
 }
@@ -964,9 +967,11 @@ chrome.runtime.onMessage.addListener((req: unknown, sender, sendResponse) => {
   }
   if (req && typeof req === 'object' && (req as { kind?: string }).kind === 'status.change') {
     const r = req as { code?: string; name?: string };
-    void statusChangeFor(sender.tab, r.code ?? '', r.name ?? '').then((result) =>
-      sendResponse({ kind: 'status.change', result }),
-    );
+    void statusChangeFor(sender.tab, r.code ?? '', r.name ?? '').then(async (result) => {
+      // 计数放在 SW 的成功点：切换后页面会刷新，内容脚本可能来不及发消息就被销毁
+      if (result.ok) await recordUsageQueued('quickStatus');
+      sendResponse({ kind: 'status.change', result });
+    });
     return true;
   }
 

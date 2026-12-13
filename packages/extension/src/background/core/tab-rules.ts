@@ -23,6 +23,9 @@ interface RuleMeta {
 
 const installed = new Map<number, RuleMeta>();
 
+// 最近一次装规则失败的原因（写进最终判据，避免只看到「未装上」却不知道为什么）
+let lastRuleError: string | null = null;
+
 // 本模块 logger
 const log = getLogger('tab-rules');
 
@@ -276,10 +279,12 @@ async function addOne(
     const rule = build(id);
     try {
       await chrome.declarativeNetRequest.updateSessionRules({ addRules: [rule] });
+      lastRuleError = null;
       log.debug('addRule #%d 装上（%s）', rule.id, rule.condition?.tabIds?.join(',') ?? '-');
       return id;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
+      lastRuleError = msg;
       if (!/unique ID/i.test(msg)) {
         // ★ 失败同时走两条：`diag()`（进诊断包的人读文本）
         //     而当时唯一的信号就是这一行 —— 它必须显眼。
@@ -420,8 +425,18 @@ export const tabRules = {
         tabId);
     }
     if (!cookieApplied) {
-      log.error('applyBinding tab=%d COOKIE 规则**未装上** ⇒ 网络平面不完整（%s）',
-        tabId, wanted ? '应回放但未回放' : '应剥离但未剥离');
+      log.error(
+        'applyBinding tab=%d COOKIE 规则**未装上** ⇒ 网络平面不完整（%s；cookieId=%s navId=%s subId=%s；最近失败：%s）',
+        tabId,
+        wanted ? '应回放但未回放' : '应剥离但未剥离',
+        meta.cookieId ?? '-',
+        meta.cookieNavId ?? '-',
+        meta.cookieSubId ?? '-',
+        lastRuleError ?? '-',
+      );
+      void diag(
+        `COOKIE 未装上 tab=${tabId} cookieId=${meta.cookieId ?? '-'} navId=${meta.cookieNavId ?? '-'} subId=${meta.cookieSubId ?? '-'} err=${lastRuleError ?? '-'}`,
+      );
     }
     void diag(
       `applyBinding tab=${tabId} token=${token ? '有' : '无'} cookie=${wanted ? `回放${wanted.length}B` : '剥离'} cookieId=${meta.cookieId ?? '-'} navId=${meta.cookieNavId ?? '-'} subId=${meta.cookieSubId ?? '-'} authId=${meta.authId ?? '-'}`,

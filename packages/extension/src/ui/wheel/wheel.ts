@@ -10,7 +10,6 @@ import {
   type WheelAccount,
 } from './wheel-core';
 import { buildAccountGrid } from './grid-core';
-import { reportUsage } from '../../shared/usage-stats';
 
 // 小窗 logger
 const log = getForwardingLogger('wheel');
@@ -91,13 +90,8 @@ async function fetchPages(): Promise<{
 
 async function pick(accountId: string): Promise<void> {
   try {
-    const res = (await chrome.runtime.sendMessage({ kind: 'par.open', id: accountId })) as
-      | { result?: { ok?: boolean } }
-      | undefined;
-    // ★ 只有真的打开/切换成功了才记一次（失败/离线不计，统计要能对上"用成了几次"）
-    if (res?.result?.ok) {
-      await reportUsage('quickLogin');
-    }
+    // ★ source:'wheel' 让 SW 只在真的成功打开/切换后记一次（失败/离线不计）
+    await chrome.runtime.sendMessage({ kind: 'par.open', id: accountId, source: 'wheel' });
   } finally {
     window.close();
   }

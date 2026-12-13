@@ -1,7 +1,6 @@
 // 调试跳转页内浮层
 import type { DebugLinks, DebugWorkflowRef, Result } from '../shared/messages';
 import { workflowEditUrl } from '../shared/deeplinks';
-import { reportUsage } from '../shared/usage-stats';
 import { buildItemGrid, GRID_SLOTS, type GridItem } from '../ui/wheel/item-grid';
 import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
 
@@ -169,7 +168,6 @@ async function mount(): Promise<void> {
       if (!r?.ok) {
         setMsg(r?.error ?? '打开失败', 'bad');
       } else {
-        await reportUsage('quickJump');
         close();
       }
     } catch (e) {

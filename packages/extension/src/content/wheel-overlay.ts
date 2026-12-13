@@ -9,7 +9,6 @@ import {
 } from '../ui/wheel/wheel-core';
 import { buildAccountGrid } from '../ui/wheel/grid-core';
 import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
-import { reportUsage } from '../shared/usage-stats';
 
 const WIN = window as typeof window & { __QL_WHEEL_ACTIVE__?: boolean };
 const PARALLEL_PAGE = chrome.runtime.getURL('ui/parallel/parallel.html');
@@ -131,13 +130,8 @@ async function mount(): Promise<void> {
   async function pick(accountId: string): Promise<void> {
     close();
     try {
-      const res = (await chrome.runtime.sendMessage({ kind: 'par.open', id: accountId })) as
-        | { result?: { ok?: boolean } }
-        | undefined;
-      // 页内浮层是 Alt+Q 的主路径（弹窗只是兜底），同样要计数
-      if (res?.result?.ok) {
-        await reportUsage('quickLogin');
-      }
+      // 页内浮层是 Alt+Q 的主路径（弹窗只是兜底）；source:'wheel' 让 SW 记一次
+      await chrome.runtime.sendMessage({ kind: 'par.open', id: accountId, source: 'wheel' });
     } catch {
       // 忽略
     }

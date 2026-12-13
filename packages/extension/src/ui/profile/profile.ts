@@ -202,13 +202,17 @@ async function refreshLogs(): Promise<void> {
   try {
     const res = await send({ kind: 'ql.logs' });
     if (!res || res.kind !== 'ql.logs' || !res.result.ok) {
-      throw new Error('取不到日志');
+      const detail = res && res.kind === 'ql.logs' && !res.result.ok ? res.result.error : '';
+      throw new Error(detail || '取不到日志');
     }
     logs = res.result.data.records ?? [];
     logLevel = res.result.data.level ?? 'unknown';
-  } catch {
+  } catch (e) {
     logs = [];
     logLevel = 'unknown';
+    logEmptyEl.textContent =
+      `取不到日志：${e instanceof Error ? e.message : String(e)}。`
+      + '后台可能还是旧版本，请到 chrome://extensions 点「重新加载」后再打开本页。';
   }
   renderLogs();
 }

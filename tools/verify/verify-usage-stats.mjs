@@ -219,24 +219,29 @@ console.log('\n=== ⑦ 调用点：四个功能都真的接了，且只接在成
   const used = new Set(calls.map((c) => c.id));
   is('调用点用的 id 全在登记表里', [...used].filter((id) => !known.has(id)), []);
   is('四个功能都有调用点', [...known].filter((id) => !used.has(id)), []);
-  // quickLogin 有两条互斥路径（页内浮层 Alt+Q 主路径 + 弹窗兜底），两处都必须计数；
-  // 其余功能各一处。多出来的调用点仍然要在这里显式登记，否则就是重复计数。
-  is('每个功能的调用点数量与设计一致（quickLogin 浮层+弹窗两条互斥路径）', [
+  // 四个功能全部收敛到 SW 的「成功点」各记一笔：内容脚本/页面只发消息，不再自己写。
+  // 多出来的调用点必须在这里显式登记，否则就是重复计数。
+  is('每个功能的调用点数量与设计一致（全部在 SW 成功点）', [
     ...known,
   ].map((id) => `${id}:${calls.filter((c) => c.id === id).length}`).sort(), [
     'quickJump:1',
-    'quickLogin:2',
+    'quickLogin:1',
     'quickStatus:1',
     'translate:1',
   ].sort());
+  is('调用点全部在 service worker', calls.filter((c) => c.file !== 'background/service-worker.ts'), []);
   console.log(`  · 调用点：${calls.map((c) => `${c.id}@${c.file}`).join('、')}`);
 
-  is('非 service worker 代码不直接写统计（统一走 reportUsage 消息）', directWriters, []);
+  is('非 service worker 代码不直接写统计', directWriters, []);
   const workerSrc = fs.readFileSync(path.join(EXT, 'background', 'service-worker.ts'), 'utf8');
-  is('SW 处理 usage.record 消息', workerSrc.includes("case 'usage.record'"), true);
+  // Alt+W：状态切换成功后页面会被刷新，计数必须在 SW 里、在 sendResponse 之前完成
+  is('SW 在 status.change 成功点计数', /statusChangeFor\([\s\S]{0,600}recordUsageQueued\('quickStatus'\)/.test(workerSrc), true);
+  // Alt+2 / Alt+Q：同样按「SW 判定成功」计数，不依赖内容脚本存活
+  is('SW 在 debug.open 成功点计数', /case 'debug\.open'[\s\S]{0,2400}recordUsageQueued\('quickJump'\)/.test(workerSrc), true);
+  is('SW 只统计来自轮盘的 par.open', /req\.source === 'wheel'[\s\S]{0,160}recordUsageQueued\('quickLogin'\)/.test(workerSrc), true);
   is('SW 的翻译统计也走串行队列', workerSrc.includes("recordUsageQueued('translate')"), true);
   const protocol = fs.readFileSync(path.join(EXT, 'shared', 'messages.ts'), 'utf8');
-  is('协议里有 usage.record 请求/响应', protocol.includes("kind: 'usage.record'"), true);
+  is('协议里不再有 usage.record（内容脚本不参与计数）', protocol.includes("kind: 'usage.record'"), false);
 }
 
 console.log('\n=== ⑧ 统计不是留痕：数据层不出现内容字段 ===');

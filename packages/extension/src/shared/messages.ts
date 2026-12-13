@@ -4,7 +4,6 @@ import type { LogLevel, LogRecord } from './log';
 import type { CloudDeleteSiteResult, CloudSiteSummary, CloudUiState, ParallelAccount, ParallelAccountStatus, ParBox } from './types';
 import type { ShotRunningState, ShotSessionMeta, ShotStepMeta } from './types';
 import type { UpdateState } from './update-logic';
-import type { UsageFeatureId } from './usage-stats';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -45,7 +44,7 @@ export type RuntimeRequest =
   | { kind: 'par.toggleBox'; name: string }
   | { kind: 'par.bindBoxSite'; name: string; siteId: string }
   | { kind: 'par.delete'; id: string }
-  | { kind: 'par.open'; id: string; forceNewTab?: boolean }
+  | { kind: 'par.open'; id: string; forceNewTab?: boolean; source?: 'wheel' }
   | { kind: 'par.grantChanged' }
   | { kind: 'shot.start'; tabId: number }
   | { kind: 'shot.stop'; sessionId: string }
@@ -60,8 +59,6 @@ export type RuntimeRequest =
   | { kind: 'ql.diag' }
   | { kind: 'ql.log'; records: LogRecord[] }
   | { kind: 'ql.logs' }
-  /** 记一次功能使用（内容脚本 / 扩展页 → SW 串行写统计） */
-  | { kind: 'usage.record'; feature: UsageFeatureId }
   | { kind: 'data.export' }
   | { kind: 'data.import'; data: DataBackup }
   /* ---- 数据源（本地 ↔ 云端，v3.14）---- */
@@ -143,7 +140,6 @@ export type RuntimeResponse =
   | { kind: 'ql.diag'; result: Result<Record<string, unknown>> }
   | { kind: 'ql.log'; result: Result<{ accepted: number }> }
   | { kind: 'ql.logs'; result: Result<{ records: LogRecord[]; level: LogLevel }> }
-  | { kind: 'usage.record'; result: Result<void> }
   | { kind: 'data.export'; result: Result<DataBackup> }
   | { kind: 'data.import'; result: Result<{ created: number; skipped: number; hosts: string[] }> }
   /* ---- 数据源（本地 ↔ 云端，v3.14）---- */

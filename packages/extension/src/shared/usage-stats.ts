@@ -106,7 +106,7 @@ export async function recordUsage(
 }
 
 // 写入串行化：多个入口几乎同时记一笔时，并发 read-modify-write 会互相覆盖。
-// 统一在 service worker 里排队（内容脚本 / 扩展页经 reportUsage 发消息过来）。
+// 只在 service worker 里排队 —— 四个功能都在 SW 的“成功点”计数，内容脚本不参与。
 let writeChain: Promise<unknown> = Promise.resolve();
 
 /** 排队记一笔（只在 service worker 里调用；resolve 时已写完） */
@@ -120,15 +120,6 @@ export function recordUsageQueued(id: UsageFeatureId): Promise<void> {
     });
   writeChain = next;
   return next;
-}
-
-/** 非 service worker 上下文（内容脚本 / 扩展页）记一笔：交给 SW 串行写入 */
-export async function reportUsage(id: UsageFeatureId): Promise<void> {
-  try {
-    await chrome.runtime.sendMessage({ kind: 'usage.record', feature: id });
-  } catch {
-    // 统计坏掉不能连带把功能打挂
-  }
 }
 
 /** 清空统计（个人中心的「清空」按钮；不可撤销） */
