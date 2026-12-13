@@ -5,6 +5,7 @@ import type { ShotRunningState } from '../../shared/types';
 import { isNewerMinorVersion } from '../../shared/update-logic';
 import { getForwardingLogger } from '../../shared/log';
 import { installLogForwarding } from '../../shared/forward-log';
+import { fillHotkeyHints } from '../../shared/shortcuts';
 
 // 弹窗 logger
 const log = getForwardingLogger('popup');
@@ -58,6 +59,7 @@ async function refreshStats(): Promise<void> {
 }
 
 void refreshStats();
+void fillHotkeyHints();
 
 // 刷新更新提醒
 async function refreshUpdateHint(): Promise<void> {

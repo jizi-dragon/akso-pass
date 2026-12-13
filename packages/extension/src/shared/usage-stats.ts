@@ -18,24 +18,28 @@ export const USAGE_FEATURES = [
   {
     id: 'quickLogin',
     name: '快速登录账号',
+    command: 'quick-wheel',
     shortcut: 'Alt+Q',
     hint: '在账号轮盘里选中一个账号（打开/切换到它的页签）记一次',
   },
   {
     id: 'quickStatus',
     name: '快速切换生命周期状态',
+    command: 'quick-status',
     shortcut: 'Alt+W',
     hint: '实例状态轮盘里切换成功记一次（失败不计）',
   },
   {
     id: 'quickJump',
     name: '快速跳转对象页面',
+    command: 'quick-debug',
     shortcut: 'Alt+2',
     hint: '调试跳转里点开任意一格记一次',
   },
   {
     id: 'translate',
     name: '翻译',
+    command: 'translate-input',
     shortcut: 'Ctrl+X',
     hint: '翻译成功记一次（失败、空输入不计）',
   },

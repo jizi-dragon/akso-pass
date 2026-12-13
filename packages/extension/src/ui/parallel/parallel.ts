@@ -12,6 +12,7 @@ import { DEFAULT_FAVORITES, EXT_VERSION, FAVORITES_MAX, LOCAL_KEYS } from '../..
 import { isNewerMinorVersion, shouldPrompt, type UpdateState } from '../../shared/update-logic';
 import { getForwardingLogger } from '../../shared/log';
 import { stampLocal } from '../../shared/time';
+import { fillHotkeyHints } from '../../shared/shortcuts';
 import { installLogForwarding } from '../../shared/forward-log';
 import { send } from '../send';
 import { reconcileBoxes } from '../../shared/box-reconcile';
@@ -3792,6 +3793,7 @@ window.addEventListener('beforeunload', (e) => {
 
 // 顺序：账号（含统计/卡片）→ 站点 → 盒子 → 下拉填充
 void refreshAll();
+void fillHotkeyHints();
 void loadFavoritesEditor();
 
 setInterval(() => void refreshAll(), 3000);

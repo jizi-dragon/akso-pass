@@ -7,6 +7,7 @@
 //   ④ `ql.logs`（SW 证据环的**只读**快照：200 条，已打码；不 drain，看日志不会把现场证据吃掉）
 import { EXT_VERSION, LOCAL_KEYS } from '../../shared/constants';
 import type { LogLevel, LogRecord } from '../../shared/log';
+import { currentShortcuts } from '../../shared/shortcuts';
 import { clearUsage, readUsage, USAGE_FEATURES, type UsageStats } from '../../shared/usage-stats';
 import { send } from '../send';
 
@@ -41,6 +42,8 @@ verChip.textContent = `v${EXT_VERSION}`;
 let stats: UsageStats = { total: 0, features: {} };
 let logs: LogRecord[] = [];
 let logLevel: LogLevel | 'unknown' = 'unknown';
+/** 用户现绑的键位（chrome://extensions/shortcuts 里可能改过） */
+let shortcutLabels: Record<string, string> = {};
 
 /** 云端身份 */
 async function loadIdentity(): Promise<void> {
@@ -122,7 +125,13 @@ function renderStats(): void {
     name.textContent = feature.name;
     const shortcut = document.createElement('kbd');
     shortcut.className = 'pf-kbd';
-    shortcut.textContent = feature.shortcut;
+    const liveKey = shortcutLabels[feature.command];
+    if (feature.id === 'quickJump') {
+      // Alt+2 是页面热键（固定）；quick-debug 命令若另绑了键，两个键都能用
+      shortcut.textContent = liveKey ? `${feature.shortcut} / ${liveKey}` : feature.shortcut;
+    } else {
+      shortcut.textContent = liveKey === undefined ? feature.shortcut : (liveKey || '未绑定');
+    }
     name.append(shortcut);
 
     const count = document.createElement('span');
@@ -288,7 +297,13 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   void refreshStats();
 });
 
+async function loadShortcuts(): Promise<void> {
+  shortcutLabels = await currentShortcuts();
+  renderStats();
+}
+
 void loadIdentity();
+void loadShortcuts();
 void loadScale();
 void refreshStats();
 void refreshLogs();
