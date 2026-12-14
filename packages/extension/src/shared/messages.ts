@@ -86,7 +86,7 @@ export type RuntimeRequest =
   | { kind: 'update.state' }
   | { kind: 'update.check' }
   | { kind: 'update.dismiss'; version?: string }
-  | { kind: 'update.openRelease' };
+  | { kind: 'update.download' };
 
 // 备份文件结构（不含凭据）
 export interface DataBackup {
@@ -165,7 +165,7 @@ export type RuntimeResponse =
   | { kind: 'update.state'; result: Result<UpdateState> }
   | { kind: 'update.check'; result: Result<UpdateState> }
   | { kind: 'update.dismiss'; result: Result<UpdateState> }
-  | { kind: 'update.openRelease'; result: Result<{ url: string }> };
+  | { kind: 'update.download'; result: Result<{ url: string; target: 'cos' | 'page' }> };
 
 // 实例状态上下文
 export interface StatusContext {

@@ -1,8 +1,14 @@
 // 更新提醒的纯逻辑
 
-export const UPDATE_REPO = 'jizi-dragon/akso-pass'
-export const UPDATE_FEED_URL = 'https://www.dragonrain.top/downloads/akso-pass/latest.json'
-export const UPDATE_RELEASES_URL = `https://github.com/${UPDATE_REPO}/releases/latest`
+export const CLOUD_ORIGIN = 'https://www.dragonrain.top'
+export const UPDATE_FEED_URL = `${CLOUD_ORIGIN}/downloads/akso-pass/latest.json`
+/** 云端「工具下载」页：COS 里的最新发布版都从这里进（v4.8.1 起更新指引不再指向 GitHub）。 */
+export const UPDATE_DOWNLOAD_PAGE_URL = `${CLOUD_ORIGIN}/download`
+
+/** 云端下载路由里的包名（与 akso-cloud 的 DOWNLOAD_FILES 白名单一致）。 */
+export function updatePackageName(version: string): string {
+  return `akso-pass-${normalizeVersion(version)}.zip`
+}
 
 /** 两次自动检查之间的最小间隔（浏览器启动/定时器都会走这里）。 */
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -129,7 +135,8 @@ export function parseReleasePayload(payload: unknown): ReleaseInfo | null {
     : typeof record.html_url === 'string'
       ? record.html_url
       : ''
-  const url = rawUrl !== '' ? rawUrl : UPDATE_RELEASES_URL
+  // 只认自家域名的指引；旧清单里指向 GitHub 的链接一律落到云端下载页
+  const url = rawUrl.startsWith(CLOUD_ORIGIN) ? rawUrl : UPDATE_DOWNLOAD_PAGE_URL
   const rawName = typeof record.name === 'string' ? record.name : ''
   const name = rawName !== '' ? rawName : `v${version}`
   const publishedAt = typeof record.publishedAt === 'string'

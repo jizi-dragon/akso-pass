@@ -6,7 +6,7 @@ import { CONTENT_MESSAGE, DEBUG_HOTKEY_MESSAGE, EXT_VERSION, LOCAL_KEYS, SHOT_ME
 import { drain, getLogLevel, getLogger, peek, restoreToRing, setSink } from '../shared/log';
 import { stampLocal } from '../shared/time';
 import type { LogRecord } from '../shared/log';
-import { checkForUpdate, dismissUpdate, getUpdateState, openReleasePage, registerUpdateCheck } from './update-check';
+import { checkForUpdate, dismissUpdate, downloadLatestRelease, getUpdateState, registerUpdateCheck } from './update-check';
 import { browserFamily, browserLabel, browserTag, browserVersion } from '../shared/browser-env';
 
 // 本模块 logger
@@ -163,8 +163,8 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     case 'update.dismiss': {
       return { kind: 'update.dismiss', result: await tryRun(() => dismissUpdate(req.version)) };
     }
-    case 'update.openRelease': {
-      return { kind: 'update.openRelease', result: await tryRun(async () => ({ url: await openReleasePage() })) };
+    case 'update.download': {
+      return { kind: 'update.download', result: await tryRun(() => downloadLatestRelease()) };
     }
     case 'par.grantChanged': {
       invalidateEnforcementCache();

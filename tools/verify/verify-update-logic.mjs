@@ -10,6 +10,7 @@ import {
   shouldAutoCheck,
   shouldPrompt,
   UPDATE_CHECK_INTERVAL_MS,
+  UPDATE_DOWNLOAD_PAGE_URL,
   UPDATE_FEED_URL,
 } from '../../packages/extension/src/shared/update-logic.ts';
 
@@ -54,7 +55,12 @@ const good = parseReleasePayload({
   publishedAt: '2026-11-09T00:00:00Z',
 });
 ok('合法 latest.json → 版本号 4.2.60', good !== null && good.version === '4.2.60');
-ok('合法 latest.json → 保留 releaseUrl', good !== null && good.url.endsWith('/v4.2.60'));
+ok('旧清单里的 GitHub 链接不再往外指 → 落到云端下载页', good !== null && good.url === UPDATE_DOWNLOAD_PAGE_URL);
+ok('云端 releaseUrl 原样保留', parseReleasePayload({
+  version: '4.2.60',
+  releaseUrl: `${UPDATE_DOWNLOAD_PAGE_URL}?from=feed`,
+})?.url === `${UPDATE_DOWNLOAD_PAGE_URL}?from=feed`);
+ok('没有 releaseUrl → 云端下载页', parseReleasePayload({ version: '4.2.60' })?.url === UPDATE_DOWNLOAD_PAGE_URL);
 ok('缺 version/tag → null', parseReleasePayload({ releaseUrl: 'x' }) === null);
 ok('version 不是 semver → null', parseReleasePayload({ version: 'nightly' }) === null);
 ok('非对象 → null', parseReleasePayload(null) === null);
@@ -91,7 +97,7 @@ const source = await (await import('node:fs/promises')).readFile(
   new URL('../../packages/extension/src/background/update-check.ts', import.meta.url),
   'utf8',
 );
-ok('后台模块里没有下载/解压/安装调用', !/download|unzip|installUpdate|chrome\.management/i.test(source));
-ok('打开 Releases 用的是 chrome.tabs.create', source.includes('chrome.tabs.create'));
+ok('后台模块里没有解压/安装/套件管理调用（不会自己换掉扩展）', !/unzip|installUpdate|chrome\.management|chrome\.downloads/i.test(source));
+ok('下载更新包用的是 chrome.tabs.create（把预签名地址交给浏览器下载）', source.includes('chrome.tabs.create'));
 
 console.log(`\n=== 汇总：${passed} 条全部通过 ===`);

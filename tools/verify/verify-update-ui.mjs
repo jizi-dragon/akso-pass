@@ -72,6 +72,11 @@ try {
   await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
   await page.waitForLoadState('domcontentloaded');
 
+  // 新装的扩展会触发 onInstalled 的强检查（force），它会用真实清单覆盖 ql:updateState。
+  // 先等这次检查落盘，再写测试用状态，否则「9.9.9」会被云端真清单盖掉（v4.8.1 实测踩到）。
+  const installedState = await waitUpdateState(page, (s) => s !== undefined && s !== null && s.currentVersion === currentVersion, 10_000);
+  check('后台安装检查已落盘（不会被随后的测试状态覆盖）', installedState?.currentVersion === currentVersion);
+
   // 写一份"有新版本"的状态：latest 远大于当前，未忽略
   await page.evaluate(async (state) => {
     await chrome.storage.local.set({ 'ql:updateState': state });
@@ -122,7 +127,7 @@ try {
   check('点击后弹出对话框（不是横幅）', await modal.isVisible());
   const modalStatus = (await page.locator('#update-modal-status').innerText()).trim();
   check('弹窗写明发现 9.9.10', modalStatus.includes('9.9.10'), modalStatus);
-  check('弹窗给出「去 GitHub 下载」入口', await page.locator('#update-modal-open').isVisible());
+  check('弹窗给出「下载更新包」入口', await page.locator('#update-modal-open').isVisible());
   const manualState = await waitUpdateState(page, (s) => s?.latestVersion === '9.9.10');
   check('后台把最新版本写成 9.9.10', manualState?.latestVersion === '9.9.10', JSON.stringify(manualState?.latestVersion));
   check('按钮检查后恢复可用', await checkBtn.isEnabled());
@@ -180,7 +185,8 @@ try {
   check('弹窗提示发现 9.9.11', (await popup.locator('#update-status').innerText()).includes('9.9.11'));
   const hint = popup.locator('#update-hint');
   check('弹窗出现去下载入口', await hint.isVisible());
-  check('入口文案指向 GitHub 下载', (await hint.innerText()).includes('GitHub'));
+  const hintText = await hint.innerText();
+  check('入口文案指向云端下载（不再指 GitHub）', hintText.includes('下载更新包') && !hintText.includes('GitHub'), hintText);
   await popup.close();
 } finally {
   await ctx.close();

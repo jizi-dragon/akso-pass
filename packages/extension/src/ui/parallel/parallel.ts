@@ -70,7 +70,7 @@ function renderUpdateBanner(): void {
   if (pending) {
     updateTextEl.textContent =
       `发现新版本 v${updateState.latestVersion}（当前 v${updateState.currentVersion}）。`
-      + 'Akso Pass 不会自动更新，请到 GitHub Releases 手动下载。';
+      + 'Akso Pass 不会自动更新，请点「下载更新包」到云端 COS 下载最新版（需登录云端账号）。';
   }
   updateChipTitle();
 }
@@ -81,7 +81,7 @@ function syncBannerText(): void {
   if (updateBannerEl.classList.contains('hidden')) return;
   updateTextEl.textContent =
     `发现新版本 v${updateState.latestVersion}（当前 v${updateState.currentVersion}）。`
-    + 'Akso Pass 不会自动更新，请到 GitHub Releases 手动下载。';
+    + 'Akso Pass 不会自动更新，请点「下载更新包」到云端 COS 下载最新版（需登录云端账号）。';
 }
 
 type UpdateDialogKind = 'newer' | 'latest' | 'error';
@@ -112,7 +112,7 @@ function showUpdateDialog(kind: UpdateDialogKind, options: { message?: string } 
   if (kind === 'newer') {
     updateModalStatusEl.textContent = `发现新版本 v${latest ?? ''}`;
     updateModalVersionsEl.textContent = `当前 v${current} · 最新 v${latest ?? ''}`;
-    updateModalDetailEl.textContent = 'Akso Pass 不会自动更新，请到 GitHub Releases 手动下载。';
+    updateModalDetailEl.textContent = 'Akso Pass 不会自动更新；点「下载更新包」会用云端会话直接下载 COS 里的最新版。';
     updateModalDetailEl.classList.remove('hidden');
   } else if (kind === 'latest') {
     updateModalStatusEl.textContent = '已是最新版本';
@@ -150,7 +150,7 @@ async function refreshUpdateState(): Promise<void> {
 }
 
 updateOpenBtn.addEventListener('click', () => {
-  void sendSafe({ kind: 'update.openRelease' });
+  void sendSafe({ kind: 'update.download' });
 });
 updateLaterBtn.addEventListener('click', () => {
   updateSnoozed = true;
@@ -167,7 +167,7 @@ updateDismissBtn.addEventListener('click', async () => {
 // 手动检查更新
 async function runUpdateCheck(from: 'chip' | 'button'): Promise<void> {
   if (from === 'chip' && updateState !== null && shouldPrompt(updateState)) {
-    void sendSafe({ kind: 'update.openRelease' });
+    void sendSafe({ kind: 'update.download' });
     return;
   }
   const idleText = '检查更新';

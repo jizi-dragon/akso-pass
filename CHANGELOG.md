@@ -1,3 +1,15 @@
+## 4.8.1（2026-12-14）
+
+**更新指引改走云端 COS：点「下载更新包」直接取最新发布版，不再把人送去 GitHub Releases**
+
+- 现象：扩展内所有「去 GitHub 下载」的入口（弹窗更新提示、并行页横幅与对话框、发布清单里的 `releaseUrl`）都把人送到 GitHub Releases。用户口径是这个项目只从云端发布，GitHub 只是代码托管；而且 GitHub 在国内常常打不开，等于把更新路径断了。
+- 改法：
+  - `update-logic.ts` 只认云端：`UPDATE_RELEASES_URL` 删除，改为 `CLOUD_ORIGIN` / `UPDATE_DOWNLOAD_PAGE_URL`（`https://www.dragonrain.top/download`）与 `updatePackageName(version)`；`parseReleasePayload` 遇到旧清单里的 GitHub 链接一律落到云端下载页，云端链接原样保留。
+  - 后台新增 `downloadLatestRelease()`：有云端会话就 `GET /api/downloads/akso-pass/akso-pass-<version>.zip`（Bearer）换 COS 预签名地址，`chrome.tabs.create` 直接把 zip 交给浏览器下载；没会话或换链接失败时退回云端下载页。**任何路径都不再指向 GitHub。**
+  - 消息 `update.openRelease` 换成 `update.download`（返回 `{url, target:'cos'|'page'}`）；弹窗更新提示改成按钮语义，点它走后台换链接；并行页两处入口同步改文案。
+  - `manifest.json` 的 `host_permissions` 增加 `https://www.dragonrain.top/api/*`（后台换预签名地址要这个域；开发者模式加载的解压版点一次「重新加载」即可）。
+  - `scripts/pack-release.mjs` 生成的 `latest.json` 也改成本域名：`releaseUrl` 指云端下载页、`zipUrl` 指 `downloads/akso-pass/akso-pass-<version>.zip`（不再写 GitHub 资产地址）。
+- 判据：`verify-update-logic.mjs` 改到新口径（GitHub 链接 → 下载页、云端链接保留、后台无解压/安装调用且下载走 `chrome.tabs.create`）；`verify-update-ui.mjs` 的弹窗/提示文案断言同步；`run-all.mjs --static` **39/39**、`verify-load.mjs` **24/24**。
 ## 4.7.11（2026-12-11）
 
 **个人中心改版：统计只留四个快捷键功能的次数，日志信息与导出日志搬进来**
@@ -3578,4 +3590,5 @@ Monorepo 化 + 本地引擎（NM host / SQLite / spawn 多开实例）与并行�
 ## 2.1.0
 
 单账号免密快速切换稳定版：登出→自动填表登录→标签标题改写为账号名。
+
 

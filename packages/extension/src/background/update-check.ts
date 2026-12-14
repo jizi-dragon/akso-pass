@@ -3,14 +3,17 @@ import { EXT_VERSION, LOCAL_KEYS } from '../shared/constants';
 import {
   applyUpdateDefaults,
   emptyUpdateState,
+  normalizeVersion,
   parseReleasePayload,
   shouldAutoCheck,
   shouldPrompt,
   UPDATE_FEED_URL,
   UPDATE_CHECK_INTERVAL_MS,
-  UPDATE_RELEASES_URL,
+  UPDATE_DOWNLOAD_PAGE_URL,
+  updatePackageName,
   type UpdateState,
 } from '../shared/update-logic';
+import { getCloudAuth, type CloudAuth } from './core/cloud-store';
 
 const ALARM_NAME = 'akso-pass:update-check';
 const ALARM_PERIOD_MINUTES = UPDATE_CHECK_INTERVAL_MS / 60_000;
@@ -96,7 +99,7 @@ export async function checkForUpdate(options: { force?: boolean } = {}): Promise
       return next;
     }
     next.latestVersion = release.version;
-    next.releaseUrl = release.url !== '' ? release.url : UPDATE_RELEASES_URL;
+    next.releaseUrl = release.url !== '' ? release.url : UPDATE_DOWNLOAD_PAGE_URL;
     next.releaseName = release.name;
     next.publishedAt = release.publishedAt;
     next.error = null;
@@ -127,12 +130,49 @@ export async function dismissUpdate(version?: string): Promise<UpdateState> {
   return state;
 }
 
-/** 打开 Releases 页面（**不下载**、不安装）。 */
-export async function openReleasePage(): Promise<string> {
+const PRESIGN_TIMEOUT_MS = 8_000;
+
+/** 用云端会话换 COS 预签名链接；拿不到就返回 null（调用方回落下载页）。 */
+async function presignedPackageUrl(auth: CloudAuth, file: string): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PRESIGN_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${auth.baseUrl}/api/downloads/akso-pass/${encodeURIComponent(file)}`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${auth.token}` },
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { url?: unknown };
+    const url = typeof body.url === 'string' ? body.url : '';
+    return url.startsWith('https://') ? url : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 下载最新发布版（v4.8.1 起）：用云端会话换 COS 预签名链接，直接开一个下载页，
+ * 浏览器落到 COS 下载 zip；没有会话/换链接失败时退回云端下载页。
+ * ★ 任何路径都不再指向 GitHub Releases —— 更新包只从 COS 出。
+ */
+export async function downloadLatestRelease(): Promise<{ url: string; target: 'cos' | 'page' }> {
   const state = await readState();
-  const url = state.releaseUrl !== null && state.releaseUrl !== '' ? state.releaseUrl : UPDATE_RELEASES_URL;
-  await chrome.tabs.create({ url });
-  return url;
+  const version = normalizeVersion(state.latestVersion ?? '');
+  if (version !== '') {
+    const auth = await getCloudAuth().catch(() => null);
+    if (auth !== null) {
+      const signed = await presignedPackageUrl(auth, updatePackageName(version));
+      if (signed !== null) {
+        await chrome.tabs.create({ url: signed });
+        return { url: signed, target: 'cos' };
+      }
+    }
+  }
+  await chrome.tabs.create({ url: UPDATE_DOWNLOAD_PAGE_URL });
+  return { url: UPDATE_DOWNLOAD_PAGE_URL, target: 'page' };
 }
 
 /** 注册所有触发点；在 SW 顶层调用一次。 */

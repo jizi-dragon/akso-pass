@@ -11,7 +11,8 @@ import { writeZip } from './lib/zip.mjs'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'dist')
 const RELEASE_DIR = join(ROOT, 'release')
-const REPO_URL = 'https://github.com/jizi-dragon/akso-pass'
+// 更新指引只指向云端（COS）；v4.8.1 起清单里不再写 GitHub 链接
+const PUBLIC = 'https://www.dragonrain.top'
 
 function readVersion() {
   const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
@@ -105,8 +106,8 @@ function pack(version) {
     version,
     tag: `v${version}`,
     name: `Akso Pass ${version}（Chrome 扩展）`,
-    releaseUrl: `${REPO_URL}/releases/tag/v${version}`,
-    zipUrl: `${REPO_URL}/releases/download/v${version}/${pkg}.zip`,
+    releaseUrl: `${PUBLIC}/download`,
+    zipUrl: `${PUBLIC}/downloads/akso-pass/${pkg}.zip`,
     zipSha256: digest,
     zipBytes: bytes,
     publishedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
