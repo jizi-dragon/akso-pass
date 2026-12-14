@@ -3,7 +3,15 @@
 import { SESSION_COLORS } from '../../shared/constants';
 import { cloudStore, fetchPlaintextPassword } from './cloud-store';
 import { cacheBelongsTo, loadSnapshot, saveSnapshot } from './account-cache';
-import type { CloudDeleteSiteResult, CloudSiteSummary, CloudUiState, ParallelAccount } from '../../shared/types';
+import type {
+  CloudDeleteProjectResult,
+  CloudDeleteSiteResult,
+  CloudProjectSummary,
+  CloudSiteSummary,
+  CloudUiState,
+  ParallelAccount,
+  SiteKind,
+} from '../../shared/types';
 
 /** 新增账号的入参 */
 export interface ParallelAccountInput {
@@ -40,12 +48,23 @@ export interface ParallelStore {
   delete(id: string): Promise<void>;
   listSites(force?: boolean): Promise<CloudSiteSummary[]>;
   uiState(): Promise<CloudUiState>;
-  upsertSite(host: string, name: string, createBox?: boolean, scheme?: 'http' | 'https'): Promise<void>;
+  upsertSite(
+    host: string,
+    name: string,
+    createBox?: boolean,
+    scheme?: 'http' | 'https',
+    extra?: { projectId?: string; siteKind?: SiteKind | '' },
+  ): Promise<void>;
   updateSite(
     siteId: string,
-    patch: { name?: string; baseUrl?: string; note?: string },
+    patch: { name?: string; baseUrl?: string; note?: string; projectId?: string; siteKind?: SiteKind | '' },
   ): Promise<CloudSiteSummary>;
   deleteSite(host: string, force?: boolean): Promise<CloudDeleteSiteResult>;
+  /* ---- 项目（2026-12-14）---- */
+  listProjects(): Promise<CloudProjectSummary[]>;
+  createProject(name: string, note?: string): Promise<CloudProjectSummary>;
+  updateProject(projectId: string, patch: { name?: string; note?: string }): Promise<CloudProjectSummary>;
+  deleteProject(projectId: string, password: string): Promise<CloudDeleteProjectResult>;
   /** 新建盒子（**打到云端**；重名时抛可读错误） */
   createBox(name: string): Promise<{ name: string }>;
   /** 禁用/启用（**服务端权威**；返回切换后的状态） */
@@ -185,19 +204,41 @@ export const parallelStore: ParallelStore = {
     return cloudStore.uiState();
   },
 
-  upsertSite(host: string, name: string, createBox = false, scheme?: 'http' | 'https'): Promise<void> {
-    return cloudStore.upsertSite(host, name, createBox, scheme);
+  upsertSite(
+    host: string,
+    name: string,
+    createBox = false,
+    scheme?: 'http' | 'https',
+    extra?: { projectId?: string; siteKind?: SiteKind | '' },
+  ): Promise<void> {
+    return cloudStore.upsertSite(host, name, createBox, scheme, extra);
   },
 
   updateSite(
     siteId: string,
-    patch: { name?: string; baseUrl?: string; note?: string },
+    patch: { name?: string; baseUrl?: string; note?: string; projectId?: string; siteKind?: SiteKind | '' },
   ): Promise<CloudSiteSummary> {
     return cloudStore.updateSite(siteId, patch);
   },
 
   deleteSite(host: string, force = false): Promise<CloudDeleteSiteResult> {
     return cloudStore.deleteSite(host, force);
+  },
+
+  listProjects(): Promise<CloudProjectSummary[]> {
+    return cloudStore.listProjects();
+  },
+
+  createProject(name: string, note = ''): Promise<CloudProjectSummary> {
+    return cloudStore.createProject(name, note);
+  },
+
+  updateProject(projectId: string, patch: { name?: string; note?: string }): Promise<CloudProjectSummary> {
+    return cloudStore.updateProject(projectId, patch);
+  },
+
+  deleteProject(projectId: string, password: string): Promise<CloudDeleteProjectResult> {
+    return cloudStore.deleteProject(projectId, password);
   },
 
   createBox(name: string): Promise<{ name: string }> {

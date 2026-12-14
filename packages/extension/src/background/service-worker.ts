@@ -330,28 +330,69 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       });
       return { kind: 'par.sites', result: r };
     }
+    case 'par.projects': {
+      const r = await tryRun(async () => {
+        try {
+          return await parallelStore.listProjects();
+        } catch (e) {
+          // 旧服务端没有 /api/projects ⇒ 当成"没有项目"，不把页面打挂
+          if (isOfflineError(e) || /HTTP 40[04]/.test(e instanceof Error ? e.message : '')) {
+            return null;
+          }
+          throw e;
+        }
+      });
+      return { kind: 'par.projects', result: r };
+    }
     case 'par.upsertSite': {
       const r = await tryRun(async () => {
-        await parallelStore.upsertSite(req.host, req.name, req.createBox === true, req.scheme);
+        await parallelStore.upsertSite(req.host, req.name, req.createBox === true, req.scheme, {
+          ...(req.projectId !== undefined ? { projectId: req.projectId } : {}),
+          ...(req.siteKind !== undefined ? { siteKind: req.siteKind } : {}),
+        });
         const rows = await parallelStore.listSites(true);
         const hit = rows.find((s) => s.host === req.host.trim().toLowerCase());
+        // 标记可能跟着这次 upsert 变了 ⇒ 已打开的页签就地换图标
+        void parallelSession.refreshTitlesOfHost(req.host.trim().toLowerCase()).catch(() => undefined);
         return { host: req.host, name: hit?.name ?? req.name, displayName: hit?.displayName ?? req.name };
       });
       return { kind: 'par.upsertSite', result: r };
     }
     case 'par.updateSite': {
-      const r = await tryRun(() =>
-        parallelStore.updateSite(req.siteId, {
+      const r = await tryRun(async () => {
+        const site = await parallelStore.updateSite(req.siteId, {
           ...(req.name !== undefined ? { name: req.name } : {}),
           ...(req.baseUrl !== undefined ? { baseUrl: req.baseUrl } : {}),
           ...(req.note !== undefined ? { note: req.note } : {}),
-        }),
-      );
+          ...(req.projectId !== undefined ? { projectId: req.projectId } : {}),
+          ...(req.siteKind !== undefined ? { siteKind: req.siteKind } : {}),
+        });
+        // 改名/改标记后刷新该站点下已打开的页签（标题 + 图标）
+        void parallelSession.refreshTitlesOfHost(site.host).catch(() => undefined);
+        return site;
+      });
       return { kind: 'par.updateSite', result: r };
     }
     case 'par.deleteSite': {
       const r = await tryRun(() => parallelStore.deleteSite(req.host, req.force === true));
       return { kind: 'par.deleteSite', result: r };
+    }
+    case 'par.createProject': {
+      const r = await tryRun(() => parallelStore.createProject(req.name, req.note ?? ''));
+      return { kind: 'par.createProject', result: r };
+    }
+    case 'par.updateProject': {
+      const r = await tryRun(() =>
+        parallelStore.updateProject(req.projectId, {
+          ...(req.name !== undefined ? { name: req.name } : {}),
+          ...(req.note !== undefined ? { note: req.note } : {}),
+        }),
+      );
+      return { kind: 'par.updateProject', result: r };
+    }
+    case 'par.deleteProject': {
+      const r = await tryRun(() => parallelStore.deleteProject(req.projectId, req.password));
+      return { kind: 'par.deleteProject', result: r };
     }
     case 'par.create': {
       const r = await tryRun(async () => {

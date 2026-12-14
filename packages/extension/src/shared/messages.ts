@@ -1,7 +1,17 @@
 // 消息协议的请求响应类型
 
 import type { LogLevel, LogRecord } from './log';
-import type { CloudDeleteSiteResult, CloudSiteSummary, CloudUiState, ParallelAccount, ParallelAccountStatus, ParBox } from './types';
+import type {
+  CloudDeleteProjectResult,
+  CloudDeleteSiteResult,
+  CloudProjectSummary,
+  CloudSiteSummary,
+  CloudUiState,
+  ParallelAccount,
+  ParallelAccountStatus,
+  ParBox,
+  SiteKind,
+} from './types';
 import type { ShotRunningState, ShotSessionMeta, ShotStepMeta } from './types';
 import type { UpdateState } from './update-logic';
 
@@ -18,8 +28,12 @@ export type RuntimeRequest =
   | { kind: 'par.offline' }
   | { kind: 'par.boxes' }
   | { kind: 'par.sites' }
-  | { kind: 'par.upsertSite'; host: string; name: string; createBox?: boolean; scheme?: 'http' | 'https' }
-  | { kind: 'par.updateSite'; siteId: string; name?: string; baseUrl?: string; note?: string }
+  | { kind: 'par.projects' }
+  | { kind: 'par.upsertSite'; host: string; name: string; createBox?: boolean; scheme?: 'http' | 'https'; projectId?: string; siteKind?: SiteKind | '' }
+  | { kind: 'par.updateSite'; siteId: string; name?: string; baseUrl?: string; note?: string; projectId?: string; siteKind?: SiteKind | '' }
+  | { kind: 'par.createProject'; name: string; note?: string }
+  | { kind: 'par.updateProject'; projectId: string; name?: string; note?: string }
+  | { kind: 'par.deleteProject'; projectId: string; password: string }
   | { kind: 'par.wheelContext'; host?: string }
   | { kind: 'par.deleteSite'; host: string; force?: boolean }
   | { kind: 'par.create'; siteHost: string; tabName: string; username: string; password: string; open: boolean; box?: string; scheme?: 'http' | 'https' }
@@ -110,8 +124,12 @@ export type RuntimeResponse =
   | { kind: 'par.offline'; result: Result<{ offline: boolean; savedAt?: number; ageMs?: number; revision?: number }> }
   | { kind: 'par.boxes'; result: Result<{ boxes: ParBox[]; default: string } | null> }
   | { kind: 'par.sites'; result: Result<CloudSiteSummary[] | null> }
+  | { kind: 'par.projects'; result: Result<CloudProjectSummary[] | null> }
   | { kind: 'par.upsertSite'; result: Result<{ host: string; name: string; displayName: string }> }
   | { kind: 'par.updateSite'; result: Result<CloudSiteSummary> }
+  | { kind: 'par.createProject'; result: Result<CloudProjectSummary> }
+  | { kind: 'par.updateProject'; result: Result<CloudProjectSummary> }
+  | { kind: 'par.deleteProject'; result: Result<CloudDeleteProjectResult> }
   | { kind: 'par.wheelContext'; result: Result<{ host: string; preferredBox: string; matched: boolean }> }
   | { kind: 'par.deleteSite'; result: Result<CloudDeleteSiteResult> }
   | { kind: 'par.create'; result: Result<ParallelAccount> }

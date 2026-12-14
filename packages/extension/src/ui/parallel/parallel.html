@@ -288,6 +288,16 @@
         <div class="block-head">
           <h2>站点管理</h2>
         </div>
+        <h3 class="sub-head">项目</h3>
+        <p class="desc">项目用来给站点分组（一个项目可以包含多个站点：配置、验证、生产…）。
+          删除项目会把它下面的<b>站点、盒子和账号</b>一起删除 —— 需要再输一次 akso-cloud 登录密码。</p>
+        <form id="project-form" class="site-grid">
+          <input id="pr-name" placeholder="项目名称，例如「MES 变更管理」" autocomplete="off" maxlength="60" />
+          <input id="pr-note" placeholder="备注（可选）" autocomplete="off" maxlength="500" />
+          <button class="btn-ghost" type="submit">新建项目</button>
+        </form>
+        <ul id="project-list" class="plain site-list"></ul>
+        <h3 class="sub-head">站点</h3>
         <p class="desc">站点存在云端账号库里，这里只做增删改。删除一个站点会把它下面的账号一并删除（会先让你确认）。</p>
         <form id="site-form" class="site-grid">
           <!-- ★ v4.2.1：添加站点时就能填名称；**留空 ⇒ 自动用站点地址填充**
@@ -299,6 +309,22 @@
                  title="站点名称：只影响显示，留空则用地址" />
           <button class="btn-ghost" type="submit">添加站点</button>
         </form>
+        <!-- 2026-12-14：项目与标记（标记决定页签图标颜色：云端蓝 / 配置橙 / 验证绿 / 生产红 / 其他灰） -->
+        <div class="site-extra">
+          <label for="s-project">项目
+            <select id="s-project" title="可选：把这个站点归到某个项目；不选 = 未分组"></select>
+          </label>
+          <label for="s-kind">标记
+            <select id="s-kind" title="站点标记：只影响显示与页签图标颜色">
+              <option value="">未标记</option>
+              <option value="cloud">云端</option>
+              <option value="config">配置</option>
+              <option value="verify">验证</option>
+              <option value="prod">生产</option>
+              <option value="other">其他</option>
+            </select>
+          </label>
+        </div>
         <!-- ★★★ 2026-12-02（用户要求）：添加站点默认不建同名盒；
              勾选才建（默认只建站点）。 -->
         <label class="check-row" for="s-create-box">

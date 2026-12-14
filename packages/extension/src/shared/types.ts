@@ -6,6 +6,9 @@ export interface SiteGrant {
   grantedAt: number;
 }
 
+// 站点标记：与 akso-cloud 站点的 kind 一一对应（'' = 未标记）
+export type SiteKind = 'cloud' | 'config' | 'verify' | 'prod' | 'other';
+
 // 浏览器并行账号
 export interface ParallelAccount {
   id: string;
@@ -21,6 +24,8 @@ export interface ParallelAccount {
   /** 所属盒子（收纳分组）；缺省 = 「默认盒子」 */
   box?: string;
   siteId?: string;
+  /** 站点标记（来自云端站点；'' / 缺省 = 未标记）—— 页签图标按它上色 */
+  siteKind?: SiteKind | '';
   note?: string;
   createdAt: number;
   updatedAt: number;
@@ -58,6 +63,20 @@ export interface CloudSiteSummary {
   displayName: string;
   baseUrl: string;
   note: string;
+  /** 站点标记（'' = 未标记） */
+  kind: SiteKind | '';
+  /** 归属项目（'' = 未分组） */
+  projectId: string;
+  projectName: string;
+  accountCount: number;
+}
+
+/** 云端项目摘要（2026-12-14） */
+export interface CloudProjectSummary {
+  id: string;
+  name: string;
+  note: string;
+  siteCount: number;
   accountCount: number;
 }
 
@@ -66,6 +85,7 @@ export interface CloudUiState {
   revision: number;
   accounts: ParallelAccount[];
   sites: CloudSiteSummary[];
+  projects: CloudProjectSummary[];
   boxes: ParBox[];
   defaultBox: string;
 }
@@ -76,6 +96,14 @@ export type CloudDeleteSiteResult =
   | { kind: 'missing' }
   | { kind: 'offline'; reason: string }
   | { kind: 'blocked'; accountCount: number; usernames: string[] };
+
+/** 删除项目结果（五态，2026-12-14）：删除会级联站点/盒子/账号，必须再验一次登录密码 */
+export type CloudDeleteProjectResult =
+  | { kind: 'deleted'; deletedSites: number; deletedAccounts: number; deletedBoxes: number }
+  | { kind: 'missing' }
+  | { kind: 'offline'; reason: string }
+  | { kind: 'bad-password'; message: string }
+  | { kind: 'locked'; message: string };
 
 /** ISOLATED 桥 → background 的上行载荷 */
 export type BridgeUpPayload =

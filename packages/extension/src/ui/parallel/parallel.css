@@ -430,6 +430,76 @@
   }
 }
 
+/* ---- 项目 + 站点标记（2026-12-14） ---- */
+.sub-head {
+  margin: var(--sp-4) 0 var(--sp-1);
+  font-size: var(--fs-13);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--sb-text-secondary);
+}
+#pane-sites .sub-head:first-of-type {
+  margin-top: 0;
+}
+
+.site-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  margin-top: var(--sp-2);
+}
+.site-extra label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-13);
+  color: var(--sb-text-secondary);
+}
+.site-extra select {
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-surface);
+  color: var(--sb-text);
+  font: inherit;
+  font-size: var(--fs-13);
+}
+
+/* 标记徽章：颜色只表达"这是哪个环境"，不参与任何逻辑 */
+.site-kind,
+.site-project {
+  flex: none;
+  font-size: var(--fs-11);
+  line-height: 1.6;
+  padding: 0 var(--sp-2);
+  border-radius: var(--sb-radius-pill);
+  border: 1px solid var(--sb-border);
+  color: var(--sb-text-secondary);
+}
+.site-project {
+  border-style: dashed;
+}
+.site-kind.kind-cloud { color: var(--sb-brand); border-color: var(--sb-border-strong); }
+.site-kind.kind-config { color: #b45309; border-color: #f59e0b66; }
+.site-kind.kind-verify { color: #15803d; border-color: #22c55e66; }
+.site-kind.kind-prod { color: #b91c1c; border-color: #ef444466; }
+.site-kind.kind-other { color: var(--sb-text-secondary); border-style: dashed; }
+
+.site-card-domain {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.site-card-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 .plain {
   list-style: none;
   margin: 0;

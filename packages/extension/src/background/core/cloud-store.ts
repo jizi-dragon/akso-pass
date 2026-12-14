@@ -1,7 +1,16 @@
 // 云端账号数据读写
 
 import { LOCAL_KEYS, SESSION_COLORS } from '../../shared/constants';
-import type { CloudDeleteSiteResult, CloudSiteSummary, CloudUiState, ParallelAccount, ParBox } from '../../shared/types';
+import type {
+  CloudDeleteProjectResult,
+  CloudDeleteSiteResult,
+  CloudProjectSummary,
+  CloudSiteSummary,
+  CloudUiState,
+  ParallelAccount,
+  ParBox,
+  SiteKind,
+} from '../../shared/types';
 import { isOfflineError, OfflineError } from './offline';
 import { deriveSiteNameFromHost } from '../../shared/snake-case';
 //     （诊断包里）。分工见 AGENTS.md 规则 22。
@@ -213,7 +222,11 @@ async function requestJson<T>(
   }
 
   if (!res.ok) {
-    if (res.status === 401 || res.status === 403) {
+    // 403 也有「不是会话失效」的一种：删除项目时二次校验 akso-cloud 登录密码失败
+    // （服务端回 `{code:'bad_password'}`）。这种不能清会话，否则用户输错一次口令就被登出。
+    const structuredDetail = asRecord(asRecord(data).detail);
+    const passwordMismatch = res.status === 403 && structuredDetail.code === 'bad_password';
+    if ((res.status === 401 || res.status === 403) && !passwordMismatch) {
       if (init.token) {
         log.warn('云端 %s %s → %d：会话已失效，清 cloudAuth（数据源保持 cloud）',
           init.method ?? 'GET', path, res.status);
@@ -287,8 +300,22 @@ interface CloudSite {
   host: string;
   /** 用户备注（云端控制台可编辑；扩展的站点编辑弹窗也带这一格）。 */
   note: string;
+  /** 站点标记（'' = 未标记；旧服务端没有这一列时也是 ''） */
+  kind: SiteKind | '';
+  /** 归属项目（'' = 未分组） */
+  projectId: string;
+  projectName: string;
   accountCount: number;
   displayName: string;
+}
+
+/** 云端项目（2026-12-14；旧服务端没有项目时列表为空） */
+interface CloudProject {
+  id: string;
+  name: string;
+  note: string;
+  siteCount: number;
+  accountCount: number;
 }
 
 let accountCache: { at: number; rows: Record<string, unknown>[] } | null = null;
@@ -317,17 +344,23 @@ function mapCloudSite(raw: unknown): CloudSite {
   const baseUrl = str(rec.baseUrl);
   const host = hostOfUrl(baseUrl) || hostOfUrl(rec.host);
   const name = str(rec.name);
+  const kindRaw = str(rec.kind);
   return {
     id: str(rec.id),
     name,
     baseUrl,
     host,
     note: str(rec.note),
+    kind: SITE_KIND_SET.has(kindRaw) ? (kindRaw as SiteKind) : '',
+    projectId: str(rec.projectId),
+    projectName: str(rec.projectName),
     accountCount: num(rec.accountCount) ?? 0,
     // 直接用 name 就等于永远显示一长串域名）。
     displayName: name && name !== host ? name : deriveSiteNameFromHost(host),
   };
 }
+
+const SITE_KIND_SET = new Set<string>(['cloud', 'config', 'verify', 'prod', 'other']);
 
 function siteSummary(site: CloudSite): CloudSiteSummary {
   return {
@@ -337,7 +370,31 @@ function siteSummary(site: CloudSite): CloudSiteSummary {
     displayName: site.displayName,
     baseUrl: site.baseUrl,
     note: site.note,
+    kind: site.kind,
+    projectId: site.projectId,
+    projectName: site.projectName,
     accountCount: site.accountCount,
+  };
+}
+
+function mapCloudProject(raw: unknown): CloudProject {
+  const rec = asRecord(raw);
+  return {
+    id: str(rec.id),
+    name: str(rec.name),
+    note: str(rec.note),
+    siteCount: num(rec.siteCount) ?? 0,
+    accountCount: num(rec.accountCount) ?? 0,
+  };
+}
+
+function projectSummary(p: CloudProject): CloudProjectSummary {
+  return {
+    id: p.id,
+    name: p.name,
+    note: p.note,
+    siteCount: p.siteCount,
+    accountCount: p.accountCount,
   };
 }
 
@@ -481,6 +538,7 @@ function toAccount(rec: Record<string, unknown>, siteById: Map<string, CloudSite
     color: colorOf(id),
     ...(box ? { box } : {}),
     ...(siteId ? { siteId } : {}),
+    ...(site?.kind ? { siteKind: site.kind } : {}),
     ...(str(rec.note) ? { note: str(rec.note) } : {}),
     hasPassword: rec.hasPassword === true || Boolean(str(rec.passwordEnc)),
     createdAt: num(rec.createdAt) ?? updatedAt,
@@ -519,6 +577,7 @@ async function fetchUiState(): Promise<CloudUiState> {
     revision: num(data.revision) ?? 0,
     accounts,
     sites: sites.map(siteSummary),
+    projects: pickArray(data, 'projects').map(mapCloudProject).filter((p) => Boolean(p.id)).map(projectSummary),
     boxes,
     defaultBox,
   };
@@ -549,24 +608,43 @@ async function upsertSiteOnCloud(
   name: string,
   createBox = false,
   scheme: 'http' | 'https' = 'https',
+  extra: { projectId?: string; siteKind?: SiteKind | '' } = {},
 ): Promise<void> {
   const wanted = host.trim().toLowerCase();
   const name2 = name.trim() || wanted;
   const sites = await loadSites(true);
   const hit = sites.find((s) => s.host === wanted);
   if (hit) {
+    const body: Record<string, string> = {};
     if (hit.name !== name2) {
+      body.name = name2;
+    }
+    // 只有调用方明确带了项目/标记才提交（建账号路径不带，不能把已有标记清掉）
+    if (extra.projectId !== undefined && hit.projectId !== extra.projectId) {
+      body.projectId = extra.projectId;
+    }
+    if (extra.siteKind !== undefined && hit.kind !== extra.siteKind) {
+      body.kind = extra.siteKind;
+    }
+    if (Object.keys(body).length) {
       await cloudRequest(`/api/sites/${encodeURIComponent(hit.id)}`, {
         method: 'PATCH',
-        body: { name: name2 },
+        body,
       });
       invalidateCloudCache();
     }
     return;
   }
+  const body: Record<string, unknown> = { name: name2, baseUrl: `${scheme}://${wanted}`, note: '', createBox };
+  if (extra.projectId) {
+    body.projectId = extra.projectId;
+  }
+  if (extra.siteKind) {
+    body.kind = extra.siteKind;
+  }
   await cloudRequest('/api/sites', {
     method: 'POST',
-    body: { name: name2, baseUrl: `${scheme}://${wanted}`, note: '', createBox },
+    body,
   });
   invalidateCloudCache();
 }
@@ -574,7 +652,7 @@ async function upsertSiteOnCloud(
 // 编辑站点（只提交改动字段）
 async function updateSiteOnCloud(
   siteId: string,
-  patch: { name?: string; baseUrl?: string; note?: string },
+  patch: { name?: string; baseUrl?: string; note?: string; projectId?: string; siteKind?: SiteKind | '' },
 ): Promise<CloudSiteSummary> {
   const id = siteId.trim();
   if (!id) {
@@ -589,6 +667,12 @@ async function updateSiteOnCloud(
   }
   if (patch.note !== undefined) {
     body.note = patch.note;
+  }
+  if (patch.projectId !== undefined) {
+    body.projectId = patch.projectId;
+  }
+  if (patch.siteKind !== undefined) {
+    body.kind = patch.siteKind;
   }
   if (!Object.keys(body).length) {
     throw new Error('没有要修改的字段');
@@ -607,6 +691,9 @@ async function updateSiteOnCloud(
     baseUrl: hit.baseUrl,
     note: hit.note,
     accountCount: hit.accountCount,
+    kind: hit.kind,
+    projectId: hit.projectId,
+    projectName: hit.projectName,
   };
 }
 
@@ -678,6 +765,87 @@ async function ensureSite(host: string, scheme?: 'http' | 'https', createBox = f
     throw new Error(`云端站点创建失败：${wanted}`);
   }
   return found.id;
+}
+
+// 项目清单（2026-12-14；旧服务端没有 /api/projects ⇒ 抛错由调用方降级成空列表）
+async function listProjectsOnCloud(): Promise<CloudProject[]> {
+  const data = asRecord(await cloudRequest<unknown>('/api/projects'));
+  return pickArray(data, 'projects').map(mapCloudProject).filter((p) => Boolean(p.id));
+}
+
+async function createProjectOnCloud(name: string, note = ''): Promise<CloudProjectSummary> {
+  const res = asRecord(
+    await cloudRequest<unknown>('/api/projects', {
+      method: 'POST',
+      body: { name: name.trim(), note: note.trim() },
+    }),
+  );
+  invalidateCloudCache();
+  return projectSummary(mapCloudProject(asRecord(res.project)));
+}
+
+async function updateProjectOnCloud(
+  projectId: string,
+  patch: { name?: string; note?: string },
+): Promise<CloudProjectSummary> {
+  const id = projectId.trim();
+  if (!id) {
+    throw new Error('缺少项目 id，无法保存');
+  }
+  const body: Record<string, string> = {};
+  if (patch.name !== undefined) {
+    body.name = patch.name;
+  }
+  if (patch.note !== undefined) {
+    body.note = patch.note;
+  }
+  if (!Object.keys(body).length) {
+    throw new Error('没有要修改的字段');
+  }
+  const res = asRecord(
+    await cloudRequest<unknown>(`/api/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  );
+  invalidateCloudCache();
+  return projectSummary(mapCloudProject(asRecord(res.project)));
+}
+
+// 删除项目：服务端要再验一次 akso-cloud 登录密码，并级联删站点/盒子/账号
+async function deleteProjectOnCloud(projectId: string, password: string): Promise<CloudDeleteProjectResult> {
+  const id = projectId.trim();
+  if (!id) {
+    return { kind: 'missing' };
+  }
+  try {
+    const res = asRecord(
+      await cloudRequest<unknown>(`/api/projects/${encodeURIComponent(id)}/delete`, {
+        method: 'POST',
+        body: { password },
+      }),
+    );
+    invalidateCloudCache();
+    return {
+      kind: 'deleted',
+      deletedSites: num(res.deletedSites) ?? 0,
+      deletedAccounts: num(res.deletedAccounts) ?? 0,
+      deletedBoxes: num(res.deletedBoxes) ?? 0,
+    };
+  } catch (e) {
+    if (isOfflineError(e)) {
+      return { kind: 'offline', reason: e instanceof Error ? e.message : String(e) };
+    }
+    const err = e as { status?: number; detail?: unknown; message?: string };
+    const detail = asRecord(err.detail);
+    if (err.status === 404) {
+      return { kind: 'missing' };
+    }
+    if (err.status === 403 && detail.code === 'bad_password') {
+      return { kind: 'bad-password', message: str(detail.message) || 'akso-cloud 登录密码不正确' };
+    }
+    if (err.status === 429) {
+      return { kind: 'locked', message: err.message || '密码校验失败次数过多，请 10 分钟后再试' };
+    }
+    throw e;
+  }
 }
 
 // 保证云端盒子存在
@@ -874,15 +1042,38 @@ export const cloudStore = {
     return fetchUiState();
   },
 
-  async upsertSite(host: string, name: string, createBox = false, scheme: 'http' | 'https' = 'https'): Promise<void> {
-    return upsertSiteOnCloud(host, name, createBox, scheme);
+  async upsertSite(
+    host: string,
+    name: string,
+    createBox = false,
+    scheme: 'http' | 'https' = 'https',
+    extra: { projectId?: string; siteKind?: SiteKind | '' } = {},
+  ): Promise<void> {
+    return upsertSiteOnCloud(host, name, createBox, scheme, extra);
   },
 
   async updateSite(
     siteId: string,
-    patch: { name?: string; baseUrl?: string; note?: string },
+    patch: { name?: string; baseUrl?: string; note?: string; projectId?: string; siteKind?: SiteKind | '' },
   ): Promise<CloudSiteSummary> {
     return updateSiteOnCloud(siteId, patch);
+  },
+
+  async listProjects(): Promise<CloudProjectSummary[]> {
+    const rows = await listProjectsOnCloud();
+    return rows.map(projectSummary);
+  },
+
+  async createProject(name: string, note = ''): Promise<CloudProjectSummary> {
+    return createProjectOnCloud(name, note);
+  },
+
+  async updateProject(projectId: string, patch: { name?: string; note?: string }): Promise<CloudProjectSummary> {
+    return updateProjectOnCloud(projectId, patch);
+  },
+
+  async deleteProject(projectId: string, password: string): Promise<CloudDeleteProjectResult> {
+    return deleteProjectOnCloud(projectId, password);
   },
 
   async deleteSite(host: string, force = false): Promise<CloudDeleteSiteResult> {

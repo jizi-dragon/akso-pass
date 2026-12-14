@@ -2,7 +2,13 @@
 
 import { CONTENT_MESSAGE, LOCAL_KEYS, SESSION_KEYS } from '../../shared/constants';
 import type { Scheme } from './site-auth';
-import type { BridgeDownPayload, BridgeSender, BridgeUpPayload, ParallelAccount } from '../../shared/types';
+import type {
+  BridgeDownPayload,
+  BridgeSender,
+  BridgeUpPayload,
+  ParallelAccount,
+  SiteKind,
+} from '../../shared/types';
 import { setTabTitle } from '../tabs/tab-title';
 import { parallelStore, resolveAccountPlaintext } from './parallel-store';
 import { tabRules, parentDomainOf, hostNoPortOf } from './tab-rules';
@@ -166,10 +172,20 @@ async function persistTokens(): Promise<void> {
   await chrome.storage.session.set({ [SESSION_KEYS.parTokens]: map });
 }
 
-async function applyTitle(tabId: number, tabName: string): Promise<void> {
+// 标题 + 页签标记一起下发（标记决定 favicon 颜色，见 content/title-hook.ts）
+async function applyTitle(
+  tabId: number,
+  account: { tabName: string; siteKind?: SiteKind | '' },
+): Promise<void> {
+  const tabName = account.tabName;
   await setTabTitle(tabId, tabName);
   try {
-    await chrome.tabs.sendMessage(tabId, { type: CONTENT_MESSAGE.setTitle, alias: tabName });
+    await chrome.tabs.sendMessage(tabId, {
+      type: CONTENT_MESSAGE.setTitle,
+      alias: tabName,
+      // ★ 显式下发（含空串）：空串表示"用户清掉了标记 ⇒ 把图标还原"
+      siteKind: account.siteKind ?? '',
+    });
   } catch {
   }
 }
@@ -945,7 +961,7 @@ export const parallelSession = {
 
     await pushBind(tabId);
     void diag(`open(${accountId}) pushBind 完成`);
-    await applyTitle(tabId, account.tabName);
+    await applyTitle(tabId, account);
     await syncAccountRules(account.id, account.siteHost);
     void diag(`open(${accountId}) 完成 tabId=${tabId}`);
     return { tabId, reused: reused };
@@ -1180,7 +1196,23 @@ export const parallelSession = {
   /** 账号改名后刷新所有绑定标签页标题 */
   async refreshTitle(accountId: string): Promise<void> {
     const account = await parallelStore.get(accountId);
-    await Promise.all(boundTabsOf(accountId).map((t) => applyTitle(t, account.tabName)));
+    await Promise.all(boundTabsOf(accountId).map((t) => applyTitle(t, account)));
+  },
+
+  /** 站点改名/改地址/改标记后，刷新该 host 下所有绑定页签的标题与图标 */
+  async refreshTitlesOfHost(host: string): Promise<void> {
+    const ids = new Set<string>();
+    for (const [, b] of bindings) {
+      if (b.host === host) {
+        ids.add(b.accountId);
+      }
+    }
+    for (const id of ids) {
+      const account = await parallelStore.get(id).catch(() => null);
+      if (account) {
+        await Promise.all(boundTabsOf(id).map((t) => applyTitle(t, account)));
+      }
+    }
   },
 
   boundHostOf(tabId: number): string | undefined {
@@ -1285,7 +1317,7 @@ export const parallelSession = {
         void chrome.tabs.reload(tabId).catch(() => undefined);
         return;
       }
-      await applyTitle(tabId, account.tabName);
+      await applyTitle(tabId, account);
       return;
     }
 
@@ -1353,7 +1385,7 @@ export const parallelSession = {
       return;
     }
     await pushBind(tabId);
-    await applyTitle(tabId, account.tabName);
+    await applyTitle(tabId, account);
   },
 
   async restore(): Promise<void> {
