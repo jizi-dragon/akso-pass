@@ -2787,7 +2787,7 @@ state（空）重渲染了一次，DOM 里那个值已经不在了，只看 DOM 
 **根因**：把"浏览器帮我们兜底的行为"当成了"我们的代码没问题"，同时把"界面上的产品名"
 当成了无关紧要的字符串。两层叠在一起，就得到"**看起来兼容、实际在骗用户**"。
 
-**判据**（可执行）：`node tools/verify/verify-edge.mjs`（27 项，真起 Edge，6.4 s）。
+**判据**（可执行）：`node tools/verify/verify-edge.mjs`（31 项，真起 Edge，约 7 s）。
 
 - **静态那半**（不需要 Edge）：`src/ui/**` 的**渲染字符串**里 0 处 `chrome://extensions`
   （注释不算 —— 判据按"行首是注释标记"跳过，方向是宁红不绿）；`parallel.ts` 三处提示
@@ -3276,6 +3276,18 @@ appendRing('ql:diag', 60, redact(`${new Date().toISOString().slice(11, 23)} ${ms
   取 URL 之前先问一句：这条请求的**路径里的名词**，指的是我要的那个东西吗？
 - **取不到宁可不给**：宁可让用户落到列表页、自己点一次，也不要给一个"看起来对、点开空白"的地址 ——
   后者会被当成"功能坏了"，前者只是"少一步"。
+
+## #66 【已修】登录按钮同一次点击里并发两个 `permissions.request`：Edge 弹出第一个授权框后，登录静默失败
+
+**症状**：Edge 首次点「登录」，浏览器弹出扩展权限提示；用户允许/拒绝后，扩展页面没有任何变化——没有设备授权面板、没有新标签页、没有报错，看起来就像登录按钮失灵。Chrome/自动化里常常复现不出来，因为权限弹窗会被自动处理。
+
+**根因**：`ui/parallel/parallel.ts` 的 `authReloginBtn` 同时挂了两路 click 监听：capture 监听调用 `requestWideHostPermission()`（`*://*/*`），bubble 监听调用 `retryDeviceLogin()`，后者又由 `ensureCloudOriginPermission()` 发起第二个 `permissions.request`（`https://www.dragonrain.top/*`）。一次用户手势只能承接一个权限请求；Edge 在第一个弹窗未结束时拒绝第二个请求，`ensureCloudOriginPermission()` 返回 false；`retryDeviceLogin()` 在打开设备面板之前就 return，而 `showDeviceError()` 只改了一个 hidden modal 的文本。权限提示其实已经生效，但用户看不到任何登录进展。
+
+**判据**（可执行）：`tools/verify/verify-edge.mjs` 的两条静态断言——`ensureCloudOriginPermission()` 体内必须含 `permissions.contains` 且不得含 `permissions.request`；`retryDeviceLogin()` 必须先调用 `openDevicePanel()` 再调用 `showDeviceError()`。动态验证：mock `chrome.permissions.request` 让 `*://*/*` 永远 pending、其余请求抛错，点登录仍必须打开设备面板并打开 `/authorize`。**反证**：把 `ensureCloudOriginPermission()` 改回 `permissions.request` ⇒ 第一条变红；调换 `openDevicePanel()`/`showDeviceError()` 顺序 ⇒ 第二条变红。
+
+**处置**（v4.8.4）：`ensureCloudOriginPermission()` 改为只调用 `chrome.permissions.contains()`（云端 host 权限由 `manifest.host_permissions` 提供，通配授权仍只由 capture 监听发起一次）；`retryDeviceLogin()` 失败路径先 `openDevicePanel()` 再 `showDeviceError()`，给出可操作文案。profile/shot 的硬编码 `chrome://extensions` 一并改走 `extensionsPageText()`，`verify-edge` 的 `OWN_PAGES` 补 profile/shot。
+
+**推广**：同一用户手势里只发一个 `permissions.request`；权限失败的错误 UI 必须对用户可见（不能只写 hidden 节点）。★ 自动化里“权限弹窗被自动拒绝/通过”会掩盖真实浏览器的并发失败 ⇒ 验证要用状态可控的 mock 或真实窗口观察，不能只靠 headless 点击成功。
 
 ## 附：本文件的维护方式
 

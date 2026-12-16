@@ -1,5 +1,6 @@
 // 截图控制台页面
 import { EXT_VERSION, SHOT_MESSAGE } from '../../shared/constants';
+import { extensionsPageText } from '../../shared/browser-env';
 import { buildDocx, type DocxImage, type DocxStep } from '../../shared/docx';
 import { buildImageZip, buildMarkdown, stepFileName, type MarkdownStep } from '../../shared/markdown';
 import type {
@@ -31,6 +32,7 @@ const sessionNameEl = el<HTMLInputElement>('session-name');
 const sessionMetaEl = el('session-meta');
 const stepsEl = el<HTMLOListElement>('steps');
 const exportNoticeEl = el<HTMLParagraphElement>('export-notice');
+el('shot-ext-page').textContent = extensionsPageText();
 
 let running: ShotRunningState | null = null;
 let sessions: ShotSessionMeta[] = [];
@@ -70,7 +72,7 @@ function askPermission(): void {
       return;
     }
     permTextEl.textContent =
-      '没拿到授权（弹窗被关掉，或被浏览器的站点权限策略拦下）。可以再点一次；仍不行就到 chrome://extensions 的「详细信息」里手动打开「在所有网站上读取数据」。';
+      `没拿到授权（弹窗被关掉，或被浏览器的站点权限策略拦下）。可以再点一次；仍不行就到 ${extensionsPageText()} 的「详细信息」里手动打开「在所有网站上读取数据」。`;
     permBarEl.classList.remove('hidden');
   })();
 }

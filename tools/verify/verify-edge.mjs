@@ -97,6 +97,16 @@ check('parallel.ts 三处提示都改走 extensionsPageText()',
 check('translate.ts 的改键链接走 shortcutsPageUrl()/shortcutsPageText()',
   callCount(translateSrc, 'shortcutsPageUrl') >= 1 && callCount(translateSrc, 'shortcutsPageText') >= 1,
   `${callCount(translateSrc, 'shortcutsPageUrl')} + ${callCount(translateSrc, 'shortcutsPageText')} 处`);
+const cloudGate = parallelSrc.match(/async function ensureCloudOriginPermission\(\): Promise<boolean> \{([\s\S]*?)\n\}/);
+check('云端授权检查不再并发 permissions.request（同一点击只能有一个权限弹窗）',
+  !!cloudGate && /permissions\.contains/.test(cloudGate[1]) && !/permissions\.request/.test(cloudGate[1]),
+  cloudGate ? (cloudGate[1].includes('permissions.request') ? '仍含 permissions.request' : '仅 contains') : '找不到函数');
+const retryLogin = parallelSrc.match(/async function retryDeviceLogin\(\): Promise<void> \{([\s\S]*?)\n\}/);
+check('登录授权失败时先打开设备面板再显示错误（不再静默无反应）',
+  !!retryLogin
+    && retryLogin[1].indexOf('openDevicePanel()') >= 0
+    && retryLogin[1].indexOf('openDevicePanel()') < retryLogin[1].indexOf('showDeviceError('),
+  retryLogin ? '' : '找不到函数');
 
 // ---------------- 真起 Edge
 rmSync(PROFILE, { recursive: true, force: true });
@@ -164,6 +174,8 @@ try {
   const OWN_PAGES = [
     'ui/popup/popup.html',
     'ui/parallel/parallel.html',
+    'ui/profile/profile.html',
+    'ui/shot/shot.html',
     'ui/translate/translate.html',
     'ui/wheel/wheel.html',
   ];

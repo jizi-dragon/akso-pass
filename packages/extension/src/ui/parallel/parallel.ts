@@ -3634,10 +3634,15 @@ const DEVICE_CLIENT_NAME = 'Chrome 扩展 · Akso Pass';
 // 轮询间隔兜底（秒）
 const DEVICE_POLL_FALLBACK_S = 3;
 
-// 在用户手势内申请云端授权
+// 检查云端授权是否已覆盖。
+// ★ 不能在这里再调 permissions.request：同一次点击的 capture 监听已经发起了
+//   全网通配授权请求；Edge 在第一个权限弹窗未结束时，会直接拒绝第二个
+//   permissions.request ⇒ 登录在 openDevicePanel 之前静默失败（2026-12-16 现场）。
+//   云端 API 所需的 host 权限由 manifest.host_permissions 提供；确实没有授权时，
+//   由调用方显示可见错误，而不是让用户以为按钮没反应。
 async function ensureCloudOriginPermission(): Promise<boolean> {
   try {
-    return await chrome.permissions.request({ origins: [CLOUD_ORIGIN_PATTERN] });
+    return await chrome.permissions.contains({ origins: [CLOUD_ORIGIN_PATTERN] });
   } catch {
     return false;
   }
@@ -4047,7 +4052,8 @@ async function loginCloud(): Promise<boolean> {
 // 重新发起设备授权
 async function retryDeviceLogin(): Promise<void> {
   if (!(await ensureCloudOriginPermission())) {
-    showDeviceError('未获得云端服务的访问授权：请关掉本面板，在管理页顶部点「重新登录」以重新发起授权。');
+    openDevicePanel();
+    showDeviceError('未获得云端服务的访问授权：请关闭本面板，再点管理页顶部的「重新登录」，并在浏览器授权提示里选择允许。');
     return;
   }
   if (!(await loginCloud())) {

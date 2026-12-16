@@ -6,6 +6,7 @@
 //   ③ `shared/usage-stats.ts`（本机 chrome.storage.local，只有次数）
 //   ④ `ql.logs`（SW 证据环的**只读**快照：200 条，已打码；不 drain，看日志不会把现场证据吃掉）
 import { EXT_VERSION, LOCAL_KEYS } from '../../shared/constants';
+import { extensionsPageText } from '../../shared/browser-env';
 import type { LogLevel, LogRecord } from '../../shared/log';
 import { currentShortcuts } from '../../shared/shortcuts';
 import { clearUsage, readUsage, USAGE_FEATURES, type UsageStats } from '../../shared/usage-stats';
@@ -221,7 +222,7 @@ async function refreshLogs(): Promise<void> {
     logLevel = 'unknown';
     logEmptyEl.textContent =
       `取不到日志：${e instanceof Error ? e.message : String(e)}。`
-      + '后台可能还是旧版本，请到 chrome://extensions 点「重新加载」后再打开本页。';
+      + `后台可能还是旧版本，请到 ${extensionsPageText()} 点「重新加载」后再打开本页。`;
   }
   renderLogs();
 }

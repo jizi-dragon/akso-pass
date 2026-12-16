@@ -1,3 +1,13 @@
+## 4.8.4（2026-12-16）
+
+**修复 Edge 登录：同一点击里并发两个 `permissions.request`，Edge 在第一个授权弹窗未结束时直接拒绝第二个，登录静默失败**
+
+- 现象：Edge 用户（含本机复现）点击管理页「登录」，浏览器弹出扩展授权提示；用户允许后页面没有任何变化——没有设备授权弹窗、没有新标签页、没有错误提示，看起来像「无法登录」。从用户 Edge profile 取证：点击前 `tonbridge-config...` 站点授权为 false，点击约 5 秒后变为 true（说明全网通配权限已经授予），但历史记录里 21:09 前后没有 `/authorize` 页面。
+- 根因：`authReloginBtn` 的同一次 click 上挂了两路监听——capture 阶段 `requestWideHostPermission()` 发起 `permissions.request({origins:['*://*/*']})`，bubble 阶段 `retryDeviceLogin()` 又由 `ensureCloudOriginPermission()` 发起第二个 `permissions.request({origins:['https://www.dragonrain.top/*']})`。真实 Edge 会拒绝在第一个权限弹窗未落定期间的第二个请求，导致 `ensureCloudOriginPermission()` 返回 false；而原代码在 `openDevicePanel()` 之前就 return，且 `showDeviceError()` 只写入隐藏的 modal ⇒ 用户看不到任何反应。headless 自动化会自动处理权限提示，因此一直复现不出来。
+- 改法：`ensureCloudOriginPermission()` 只做 `chrome.permissions.contains()`，不再并发请求（云端 API 的 host 权限由 `manifest.host_permissions` 提供；全网通配授权仍由 capture 监听在用户手势内单独发起一次）；失败路径先 `openDevicePanel()` 再 `showDeviceError()`，并给出可操作文案。顺带清理 `ui/profile`、`ui/shot` 里残留的硬编码 `chrome://extensions`，统一走 `extensionsPageText()`（Edge 显示 `edge://extensions`）；`verify-edge.mjs` 的 `OWN_PAGES` 补上 `ui/profile/profile.html` 与 `ui/shot/shot.html`。
+- 判据：`verify-edge.mjs` 新增两条静态断言（`ensureCloudOriginPermission` 体内只允许 contains、不允许 request；`retryDeviceLogin` 必须先打开设备面板再显示错误）+ 页面清单覆盖 6 个自有页面 ⇒ **31/31**；`verify-defectfix.mjs` 仍 OK（H 节对 `requestWideHostPermission`、capture 监听与 `ensureHostPermission` 的要求未变）；用 mock 让通配授权保持 pending、第二次 `permissions.request` 抛错后，点击登录仍能打开设备面板并跳转 `/authorize`（`tmp/probe-edge-concurrent.mjs`）。
+- 版本：`4.8.4`（三处同步）；未打包 release。
+
 ## 4.8.2（2026-12-14）
 
 **站点管理支持「项目 + 站点标记」，页签图标按标记上色**
@@ -3602,4 +3612,3 @@ Monorepo 化 + 本地引擎（NM host / SQLite / spawn 多开实例）与并行�
 ## 2.1.0
 
 单账号免密快速切换稳定版：登出→自动填表登录→标签标题改写为账号名。
-
