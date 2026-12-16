@@ -417,10 +417,11 @@ console.log('\n=== I. 站点地址先做 host 校验再发云端（2026-12-11 �
   } else {
     ok('校验收敛在 `siteHostError()` 一处');
   }
-  const formAt = pc.indexOf("siteForm.addEventListener('submit'");
+  // 2026-12-14 层级重构：添加站点改为「项目组里的 ＋ 添加站点」弹窗（openSiteCreator），旧 siteForm 已删
+  const formAt = pc.indexOf('function openSiteCreator(');
   const sendAt = pc.indexOf("kind: 'par.upsertSite'", formAt < 0 ? 0 : formAt);
   if (formAt < 0 || sendAt < 0) {
-    fail('找不到添加站点的提交流程（`siteForm` / `par.upsertSite`）⇒ 这条判据失去锚点，先修判据');
+    fail('找不到添加站点的提交流程（`openSiteCreator` / `par.upsertSite`）⇒ 这条判据失去锚点，先修判据');
   } else {
     const scope = pc.slice(formAt, sendAt);
     if (!/siteHostError\(/.test(scope)) {

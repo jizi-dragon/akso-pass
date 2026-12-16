@@ -236,19 +236,10 @@ const selClear = document.getElementById('sel-clear') as HTMLButtonElement;
 const selMove = document.getElementById('sel-move') as HTMLButtonElement;
 const selDelete = document.getElementById('sel-delete') as HTMLButtonElement;
 
-const siteForm = document.getElementById('site-form') as HTMLFormElement;
-const sHost = document.getElementById('s-host') as HTMLInputElement;
-const sName = document.getElementById('s-name') as HTMLInputElement;
-// 建站时是否同步建盒子
-const sCreateBox = document.getElementById('s-create-box') as HTMLInputElement;
-const siteListEl = document.getElementById('site-list') as HTMLUListElement;
-// 项目（2026-12-14）
-const projectForm = document.getElementById('project-form') as HTMLFormElement;
-const prName = document.getElementById('pr-name') as HTMLInputElement;
-const prNote = document.getElementById('pr-note') as HTMLInputElement;
-const projectListEl = document.getElementById('project-list') as HTMLUListElement;
-const sProject = document.getElementById('s-project') as HTMLSelectElement;
-const sKind = document.getElementById('s-kind') as HTMLSelectElement;
+// 项目管理（2026-12-14：项目 → 站点 → 账号 的层级树）
+const siteTreeEl = document.getElementById('site-tree') as HTMLDivElement;
+const newSiteBtn = document.getElementById('site-new') as HTMLButtonElement;
+const newProjectBtn = document.getElementById('site-new-project') as HTMLButtonElement;
 
 const importToggle = document.getElementById('import-toggle') as HTMLButtonElement;
 const importPanel = document.getElementById('import-panel') as HTMLDivElement;
@@ -1201,7 +1192,7 @@ function renderBoxLedger(): void {
 function bindSitePicker(name: string): void {
   const usable = cloudSites;
   if (!usable.length) {
-    alert('还没有可关联的站点 —— 先在「站点管理」里添加一个站点。');
+    alert('还没有可关联的站点 —— 先在「项目管理」里添加一个站点。');
     return;
   }
   const cur = boxDetail.get(name)?.siteId ?? '';
@@ -1675,7 +1666,7 @@ importRun.addEventListener('click', () => {
   void (async () => {
     const siteHost = pHostSelect.value;
     if (!siteHost) {
-      alert('请先在「站点管理」添加站点。');
+      alert('请先在「项目管理」添加站点。');
       return;
     }
     const box = pBoxSelect.value;
@@ -2173,7 +2164,7 @@ async function openAccount(id: string, forceNewTab: boolean): Promise<void> {
 async function createAccount(open: boolean): Promise<void> {
   const siteHost = pHostSelect.value;
   if (!siteHost) {
-    alert('请先在「站点管理」添加站点，站点下拉才会有可选项。');
+    alert('请先在「项目管理」添加站点，站点下拉才会有可选项。');
     return;
   }
   void ensureHostPermission(siteHost);
@@ -2246,10 +2237,15 @@ function isCloudHost(host: string): boolean {
   }
 }
 
+// 某 host 下的账号（含通配子域）
+function accountsOfSite(displayHost: string): BrowserAccount[] {
+  const bare = displayHost.replace(/^\*\./, '');
+  return browserAccounts.filter((a) => a.siteHost === displayHost || a.siteHost.endsWith(`.${bare}`));
+}
+
 // 数某 host 下的账号
 function countAccountsFor(displayHost: string): number {
-  const bare = displayHost.replace(/^\*\./, '');
-  return browserAccounts.filter((a) => a.siteHost === displayHost || a.siteHost.endsWith(`.${bare}`)).length;
+  return accountsOfSite(displayHost).length;
 }
 
 // 拉云端站点并渲染
@@ -2267,9 +2263,7 @@ async function loadSites(): Promise<void> {
   ]);
   if (sitesKey !== lastSitesKey) {
     lastSitesKey = sitesKey;
-    renderSites(rows);
-    renderProjects();
-    fillProjectOptions();
+    renderSiteTree(rows);
     lastHostOptions = ''; // 同一批数据喂着"添加账号"的站点下拉，一起失效
   }
 
@@ -2296,6 +2290,12 @@ let siteNames: Record<string, { name: string; displayName: string }> | null = nu
 
 // 云端站点全量（含 id）
 let cloudSites: CloudSiteSummary[] = [];
+
+// 项目管理里展开了账号列表的站点（host）
+const expandedSiteHosts = new Set<string>();
+
+// 项目管理里折叠起来的项目组（项目 id 或 'ungrouped'）
+const collapsedGroupKeys = new Set<string>();
 
 // 云端项目全量（2026-12-14；旧服务端为空数组）
 let projects: CloudProjectSummary[] = [];
@@ -2421,205 +2421,338 @@ const SITE_KIND_LABELS: Record<SiteKind, string> = {
   other: '其他',
 };
 
-// 渲染站点管理
-function renderSites(rows: SiteRow[]): void {
-  siteListEl.innerHTML = '';
+// 项目管理里的项目分组
+interface ProjectGroup {
+  project: CloudProjectSummary | null;
+  rows: SiteRow[];
+}
 
-  if (!rows.length) {
-    const li = document.createElement('li');
-    li.className = 'empty';
-    const ico = document.createElement('div');
-    ico.className = 'empty-ico';
-    ico.textContent = '🌐';
-    const tip = document.createElement('div');
-    tip.textContent = '还没有站点。在上面的输入框里填名称、粘贴站点地址即可。';
-    li.append(ico, tip);
-    siteListEl.appendChild(li);
-    return;
-  }
+// 渲染项目管理：项目卡片组 → 组内站点 → 站点展开的账号
+function renderSiteTree(rows: SiteRow[]): void {
+  siteTreeEl.innerHTML = '';
 
-  for (const row of rows) {
-    const { host, title, count: n } = row;
+  const knownIds = new Set(projects.map((p) => p.id));
+  const groups: ProjectGroup[] = projects.map((project) => ({
+    project,
+    rows: rows.filter((row) => row.projectId === project.id),
+  }));
+  groups.push({
+    project: null,
+    rows: rows.filter((row) => !row.projectId || !knownIds.has(row.projectId)),
+  });
 
-    const li = document.createElement('li');
-    li.className = 'site-card';
-    li.dataset.host = host;
-
-    // 站点行名称列
-    const head = document.createElement('div');
-    head.className = 'site-card-head';
-    const alias = document.createElement('div');
-    alias.className = 'site-card-name';
-    alias.textContent = title;
-    alias.title = host; // 悬停能看到真实身份键
-    head.appendChild(alias);
-
-    // ② 域名
-    const domain = document.createElement('div');
-    domain.className = 'site-card-domain';
-    const urlSpan = document.createElement('span');
-    urlSpan.className = 'site-card-url';
-    urlSpan.textContent = host;
-    domain.appendChild(urlSpan);
-    // 标记与项目徽章：只在有值时出现（旧用户没有项目 ⇒ 界面与 4.8 一致）
-    if (row.kind) {
-      const kindTag = document.createElement('span');
-      kindTag.className = `site-kind kind-${row.kind}`;
-      kindTag.textContent = SITE_KIND_LABELS[row.kind];
-      domain.appendChild(kindTag);
-    }
-    if (row.projectName) {
-      const projTag = document.createElement('span');
-      projTag.className = 'site-project';
-      projTag.textContent = row.projectName;
-      projTag.title = `属于项目「${row.projectName}」`;
-      domain.appendChild(projTag);
-    } else if (projects.length) {
-      const projTag = document.createElement('span');
-      projTag.className = 'site-project';
-      projTag.textContent = '未分组';
-      domain.appendChild(projTag);
-    }
-
-    // ③ 账号数量
-    const count = document.createElement('div');
-    count.className = 'site-card-count';
-    const num = document.createElement('b');
-    num.textContent = String(n);
-    const unit = document.createElement('span');
-    unit.textContent = '个账号';
-    count.append(num, unit);
-
-    const actions = document.createElement('div');
-    actions.className = 'site-actions';
-
-    // 编辑站点按钮
-    const editBtn = document.createElement('button');
-    editBtn.className = 'btn-ghost btn-sm';
-    editBtn.type = 'button';
-    editBtn.textContent = '编辑';
-    editBtn.title = '修改站点名称、地址与备注（不影响账号绑定的站点记录）';
-    editBtn.addEventListener('click', () => openSiteEditor(row));
-    actions.appendChild(editBtn);
-
-    // 删除站点按钮
-    const del = document.createElement('button');
-    del.className = 'btn-danger btn-sm';
-    del.type = 'button';
-    del.textContent = '删除';
-    del.title = '从站点管理与云端账号库里删掉这个站点（账号绑定在站点上，删站点会一并删掉它的账号）';
-    del.addEventListener('click', () => void deleteSiteRow(row));
-    actions.appendChild(del);
-
-    li.append(head, domain, count, actions);
-    siteListEl.appendChild(li);
+  for (const group of groups) {
+    siteTreeEl.appendChild(renderProjectGroup(group));
   }
 }
 
-// 渲染项目列表（2026-12-14）
-function renderProjects(): void {
-  projectListEl.innerHTML = '';
-
-  if (!projects.length) {
-    const li = document.createElement('li');
-    li.className = 'empty';
-    const ico = document.createElement('div');
-    ico.className = 'empty-ico';
-    ico.textContent = '📁';
-    const tip = document.createElement('div');
-    tip.textContent = '还没有项目。项目是可选的：把「配置 / 验证 / 生产」这类站点归到一个项目下，列表会按项目分组显示。';
-    li.append(ico, tip);
-    projectListEl.appendChild(li);
-    return;
+function renderProjectGroup(group: ProjectGroup): HTMLElement {
+  const { project, rows } = group;
+  const groupKey = project ? `p:${project.id}` : 'ungrouped';
+  const collapsed = collapsedGroupKeys.has(groupKey);
+  const section = document.createElement('section');
+  section.className = project ? 'project-group' : 'project-group ungrouped-group';
+  if (collapsed) {
+    section.classList.add('is-collapsed');
+  }
+  if (project) {
+    section.dataset.projectId = project.id;
   }
 
-  for (const p of projects) {
-    const li = document.createElement('li');
-    li.className = 'site-card';
-    li.dataset.projectId = p.id;
+  const head = document.createElement('div');
+  head.className = 'project-head';
 
-    const head = document.createElement('div');
-    head.className = 'site-card-head';
-    const alias = document.createElement('div');
-    alias.className = 'site-card-name';
-    alias.textContent = p.name;
-    head.appendChild(alias);
+  const main = document.createElement('div');
+  main.className = 'project-head-main';
 
-    const domain = document.createElement('div');
-    domain.className = 'site-card-domain';
-    domain.textContent = p.note
-      ? `${p.note} · ${p.siteCount} 个站点 · ${p.accountCount} 个账号`
-      : `${p.siteCount} 个站点 · ${p.accountCount} 个账号`;
-    domain.title = `项目「${p.name}」：${p.siteCount} 个站点，${p.accountCount} 个账号`;
+  const titleRow = document.createElement('div');
+  titleRow.className = 'project-title-row';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'project-toggle';
+  toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  toggle.title = collapsed ? '展开项目' : '折叠项目';
+  const caret = document.createElement('span');
+  caret.className = 'project-caret';
+  caret.textContent = collapsed ? '▸' : '▾';
+  const nameEl = document.createElement('span');
+  nameEl.className = 'project-name';
+  nameEl.textContent = project ? project.name : '未分组站点';
+  if (project) {
+    nameEl.title = project.name;
+  }
+  const accountCount = rows.reduce((sum, row) => sum + row.count, 0);
+  const badge = document.createElement('span');
+  badge.className = 'project-badge';
+  badge.textContent = `${rows.length} 个站点 · ${accountCount} 个账号`;
+  toggle.append(caret, nameEl, badge);
+  toggle.addEventListener('click', () => {
+    if (collapsedGroupKeys.has(groupKey)) {
+      collapsedGroupKeys.delete(groupKey);
+    } else {
+      collapsedGroupKeys.add(groupKey);
+    }
+    renderSiteTree(buildSiteRows());
+  });
+  titleRow.append(toggle);
+  main.appendChild(titleRow);
+  if (project && project.note) {
+    const note = document.createElement('p');
+    note.className = 'project-note';
+    note.textContent = project.note;
+    main.appendChild(note);
+  }
+  head.appendChild(main);
 
-    const count = document.createElement('div');
-    count.className = 'site-card-count';
-    const num = document.createElement('b');
-    num.textContent = String(p.siteCount);
-    const unit = document.createElement('span');
-    unit.textContent = '个站点';
-    count.append(num, unit);
-
-    const actions = document.createElement('div');
-    actions.className = 'site-actions';
+  const actions = document.createElement('div');
+  actions.className = 'project-actions';
+  if (project) {
     const editBtn = document.createElement('button');
     editBtn.className = 'btn-ghost btn-sm';
     editBtn.type = 'button';
     editBtn.textContent = '编辑';
     editBtn.title = '修改项目名称与备注';
-    editBtn.addEventListener('click', () => openProjectEditor(p));
+    editBtn.addEventListener('click', () => openProjectEditor(project));
     const del = document.createElement('button');
     del.className = 'btn-danger btn-sm';
     del.type = 'button';
     del.textContent = '删除';
     del.title = '删除项目会连同它下面的站点、盒子和账号一起删除（需要再输一次 akso-cloud 登录密码）';
-    del.addEventListener('click', () => void deleteProjectFlow(p));
+    del.addEventListener('click', () => void deleteProjectFlow(project));
     actions.append(editBtn, del);
-
-    li.append(head, domain, count, actions);
-    projectListEl.appendChild(li);
+    head.appendChild(actions);
   }
-}
+  section.appendChild(head);
 
-// 站点表单的「项目」下拉：没有项目时只留「未分组」
-function fillProjectOptions(): void {
-  const prev = sProject.value;
-  sProject.innerHTML = '';
-  const none = document.createElement('option');
-  none.value = '';
-  none.textContent = '未分组（不归属项目）';
-  sProject.appendChild(none);
-  for (const p of projects) {
-    const opt = document.createElement('option');
-    opt.value = p.id;
-    opt.textContent = p.name;
-    sProject.appendChild(opt);
-  }
-  sProject.value = projects.some((p) => p.id === prev) ? prev : '';
-}
-
-// 新建项目
-projectForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const name = prName.value.trim();
-  if (!name) {
-    alert('项目名称不能为空。');
-    prName.focus();
-    return;
-  }
-  void (async () => {
-    const res = await send({ kind: 'par.createProject', name, note: prNote.value.trim() });
-    if (!res.result.ok) {
-      alert(`项目没能保存到云端：${res.result.error}`);
-      return;
+  const list = document.createElement('ul');
+  list.className = 'plain site-list project-sites';
+  if (!rows.length) {
+    const empty = document.createElement('li');
+    empty.className = 'project-empty';
+    empty.textContent = project ? '还没有站点' : '没有未分组站点';
+    list.appendChild(empty);
+  } else {
+    for (const row of rows) {
+      list.appendChild(renderSiteCard(row));
     }
-    prName.value = '';
-    prNote.value = '';
-    projects = [];
-    lastSitesKey = '';
-    await refreshAll();
-  })();
-});
+  }
+  section.appendChild(list);
+  return section;
+}
+
+// 渲染站点卡片（沿用 4.8 的卡片 DOM 结构；点账号数就地展开账号）
+function renderSiteCard(row: SiteRow): HTMLLIElement {
+  const { host, title, count: n } = row;
+
+  const li = document.createElement('li');
+  li.className = 'site-card';
+  li.dataset.host = host;
+
+  const head = document.createElement('div');
+  head.className = 'site-card-head';
+  const alias = document.createElement('div');
+  alias.className = 'site-card-name';
+  alias.textContent = title;
+  alias.title = host;
+  head.appendChild(alias);
+
+  const domain = document.createElement('div');
+  domain.className = 'site-card-domain';
+  const urlSpan = document.createElement('span');
+  urlSpan.className = 'site-card-url';
+  urlSpan.textContent = host;
+  domain.appendChild(urlSpan);
+  if (row.kind) {
+    const kindTag = document.createElement('span');
+    kindTag.className = `site-kind kind-${row.kind}`;
+    kindTag.textContent = SITE_KIND_LABELS[row.kind];
+    domain.appendChild(kindTag);
+  }
+
+  const expanded = expandedSiteHosts.has(host);
+  const count = document.createElement('button');
+  count.className = 'site-card-count site-card-count-btn';
+  count.type = 'button';
+  count.title = expanded ? '收起这个站点下的账号列表' : '展开这个站点下的账号列表';
+  count.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  const num = document.createElement('b');
+  num.textContent = String(n);
+  const unit = document.createElement('span');
+  unit.textContent = '个账号';
+  const caret = document.createElement('span');
+  caret.className = 'site-card-caret';
+  caret.textContent = expanded ? '▾' : '▸';
+  count.append(num, unit, caret);
+  count.addEventListener('click', () => {
+    if (expanded) {
+      expandedSiteHosts.delete(host);
+    } else {
+      expandedSiteHosts.add(host);
+    }
+    renderSiteTree(buildSiteRows());
+  });
+
+  const actions = document.createElement('div');
+  actions.className = 'site-actions';
+
+  const editBtn = document.createElement('button');
+  editBtn.className = 'btn-ghost btn-sm';
+  editBtn.type = 'button';
+  editBtn.textContent = '编辑';
+  editBtn.title = '修改站点名称、地址、备注、项目与标记（不影响账号绑定的站点记录）';
+  editBtn.addEventListener('click', () => openSiteEditor(row));
+  actions.appendChild(editBtn);
+
+  const del = document.createElement('button');
+  del.className = 'btn-danger btn-sm';
+  del.type = 'button';
+  del.textContent = '删除';
+  del.title = '从站点管理与云端账号库里删掉这个站点（账号绑定在站点上，删站点会一并删掉它的账号）';
+  del.addEventListener('click', () => void deleteSiteRow(row));
+  actions.appendChild(del);
+
+  li.append(head, domain, count, actions);
+
+  if (expanded) {
+    const accountsEl = document.createElement('div');
+    accountsEl.className = 'site-accounts';
+    const siteAccounts = accountsOfSite(host);
+    if (!siteAccounts.length) {
+      const empty = document.createElement('div');
+      empty.className = 'site-account-empty';
+      empty.textContent = '这个站点下还没有账号。';
+      accountsEl.appendChild(empty);
+    } else {
+      for (const a of siteAccounts) {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'site-account-row';
+        const main = document.createElement('div');
+        main.className = 'site-account-main';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'site-account-name';
+        nameEl.textContent = a.tabName?.trim() || a.username || '（未命名账号）';
+        const subEl = document.createElement('div');
+        subEl.className = 'site-account-sub';
+        subEl.textContent = `${a.username || '（未知账号）'} · ${boxOf(a)}`;
+        main.append(nameEl, subEl);
+        const badge = badgeOf(a);
+        const badgeEl = document.createElement('span');
+        badgeEl.className = `badge ${badge.cls}`;
+        badgeEl.textContent = badge.text;
+        const openBtn = document.createElement('button');
+        openBtn.className = 'btn-ghost btn-sm';
+        openBtn.type = 'button';
+        openBtn.textContent = a.tabIds.length > 0 ? '聚焦' : '打开';
+        openBtn.title = '打开或聚焦这个账号的页签';
+        openBtn.addEventListener('click', () => void openAccount(a.id, false));
+        rowEl.append(main, badgeEl, openBtn);
+        accountsEl.appendChild(rowEl);
+      }
+    }
+    li.appendChild(accountsEl);
+  }
+
+  return li;
+}
+
+// 新建项目（顶层右上角入口）
+function openProjectCreator(): void {
+  const card = document.createElement('div');
+  card.className = 'modal-card';
+  const h = document.createElement('h3');
+  h.textContent = '新建项目';
+  const form = document.createElement('form');
+  form.className = 'form';
+  const field = (label: string, input: HTMLElement, hint?: string): HTMLLabelElement => {
+    const wrap = document.createElement('label');
+    wrap.className = 'field';
+    const span = document.createElement('span');
+    span.textContent = label;
+    wrap.append(span, input);
+    if (hint) {
+      const small = document.createElement('small');
+      small.textContent = hint;
+      wrap.appendChild(small);
+    }
+    return wrap;
+  };
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.maxLength = 60;
+  nameInput.placeholder = '例如「重庆基地」';
+  const noteInput = document.createElement('input');
+  noteInput.type = 'text';
+  noteInput.maxLength = 500;
+  noteInput.placeholder = '备注（可选）';
+  form.append(
+    field('项目名称', nameInput),
+    field('备注', noteInput),
+  );
+  const actions = document.createElement('div');
+  actions.className = 'modal-actions';
+  const cancel = document.createElement('button');
+  cancel.className = 'btn-ghost';
+  cancel.type = 'button';
+  cancel.textContent = '取消';
+  const save = document.createElement('button');
+  save.className = 'btn-primary';
+  save.type = 'submit';
+  save.textContent = '新建项目';
+  actions.append(cancel, save);
+  form.append(actions);
+  card.append(h, form);
+  const overlay = document.createElement('div');
+  overlay.className = 'modal';
+  overlay.append(card);
+  accountModalRoot.append(overlay);
+  const close = (): void => {
+    overlay.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      close();
+    }
+  };
+  document.addEventListener('keydown', onKey);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) {
+      close();
+    }
+  });
+  cancel.addEventListener('click', close);
+  nameInput.focus();
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void (async () => {
+      const name = nameInput.value.trim();
+      if (!name) {
+        alert('项目名称不能为空。');
+        nameInput.focus();
+        return;
+      }
+      save.disabled = true;
+      cancel.disabled = true;
+      save.textContent = '保存中…';
+      const res = await send({ kind: 'par.createProject', name, note: noteInput.value.trim() });
+      if (!res.result.ok) {
+        save.disabled = false;
+        cancel.disabled = false;
+        save.textContent = '新建项目';
+        alert(`项目没能保存到云端：${res.result.error}`);
+        return;
+      }
+      close();
+      projects = [];
+      lastSitesKey = '';
+      await refreshAll();
+      flashBanner(`已新建项目「${name}」。`, 'ok');
+    })();
+  });
+}
+
+newProjectBtn.addEventListener('click', () => openProjectCreator());
+newSiteBtn.addEventListener('click', () => openSiteCreator(''));
 
 // 编辑项目
 function openProjectEditor(project: CloudProjectSummary): void {
@@ -2912,11 +3045,11 @@ function openSiteEditor(row: SiteRow): void {
   projectSelect.value = row.projectId;
 
   form.append(
-    field('站点名称', nameInput, '只影响显示；留空则用地址推导'),
-    field('站点地址', urlInput, `账号绑定的是站点记录，改地址会影响该站点下的 ${row.count} 个账号`),
+    field('站点名称', nameInput),
+    field('站点地址', urlInput, row.count > 0 ? `该站点下有 ${row.count} 个账号，改地址会一起影响` : undefined),
     field('备注', noteInput),
-    field('站点标记', kindSelect, '只影响显示与页签图标颜色（云端蓝 / 配置橙 / 验证绿 / 生产红 / 其他灰）'),
-    field('归属项目', projectSelect, '可选；不选 = 未分组'),
+    field('站点标记', kindSelect),
+    field('归属项目', projectSelect),
   );
 
   const actions = document.createElement('div');
@@ -3087,7 +3220,7 @@ async function fillSiteOptions(): Promise<void> {
     empty.value = '';
     empty.disabled = true;
     empty.selected = true;
-    empty.textContent = '（还没有站点 —— 请在「站点管理」添加）';
+    empty.textContent = '（还没有站点 —— 请在「项目管理」添加）';
     pHostSelect.append(empty);
     return;
   }
@@ -3166,65 +3299,181 @@ boxForm.addEventListener('submit', (e) => {
   void createBoxFromForm();
 });
 
-siteForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  // ★ 2026-12-11（用户现场）：两个输入框只有 placeholder 当标签，一旦填了字就分不出哪个是地址。
-  //   用户把「站点名称」填进了地址框 ⇒ 云端 400。这里按**内容**判：地址栏解析不出 host、
-  //   而名称栏解析得出时，直接对调，并把对调后的值写回输入框让人看见。
-  let rawHost = sHost.value;
-  let rawName = sName.value;
-  const hostLike = (raw: string): boolean => SITE_HOST_RE.test(parseSiteInput(raw).host);
-  if (!hostLike(rawHost) && hostLike(rawName)) {
-    [rawHost, rawName] = [rawName, rawHost];
-    sHost.value = rawHost;
-    sName.value = rawName;
-    log.info('站点地址与站点名称填反了，已按内容对调');
-  }
-  const invalid = siteHostError(rawHost);
-  if (invalid) {
-    alert(invalid);
-    sHost.focus();
-    sHost.select();
-    return;
-  }
-  const parsed = parseSiteInput(rawHost);
-  const host = parsed.host;
-  // 站点默认名取 host
-  const name = rawName.trim() || host;
+// 添加站点（由顶部「＋ 添加站点」发起，弹窗里选择归属项目）
+function openSiteCreator(defaultProjectId: string): void {
+  const selectedProject = projects.some((p) => p.id === defaultProjectId) ? defaultProjectId : '';
+  const card = document.createElement('div');
+  card.className = 'modal-card';
+  const h = document.createElement('h3');
+  h.textContent = '添加站点';
 
-  void ensureHostPermission(host);
+  const form = document.createElement('form');
+  form.className = 'form';
+  const field = (label: string, control: HTMLElement, hint?: string): HTMLLabelElement => {
+    const wrap = document.createElement('label');
+    wrap.className = 'field';
+    const span = document.createElement('span');
+    span.textContent = label;
+    wrap.append(span, control);
+    if (hint) {
+      const small = document.createElement('small');
+      small.textContent = hint;
+      wrap.append(small);
+    }
+    return wrap;
+  };
 
-  void (async () => {
-    // 检查云端保存结果
-    const res = await send({
-      kind: 'par.upsertSite',
-      host,
-      name,
-      createBox: sCreateBox?.checked === true,
-      // ★ 协议要一起给云端，否则 http 站点在云端被记成 https（`upsertSiteOnCloud` 默认 https）。
-      //   没写协议时用本地记过的 hint（同一个 host 上次用的那个）。
-      scheme: parsed.scheme ?? (await readSchemeHint(host)),
-      // 项目可选、标记可选；提交完就复位，不记「默认项目」（用户 2026-12-14 口径）。
-      // ★ 空值不发：重复添加已有站点时不能把原来的项目/标记清掉（要清走编辑弹窗）。
-      ...(sProject.value ? { projectId: sProject.value } : {}),
-      ...(sKind.value ? { siteKind: sKind.value as SiteKind } : {}),
-    });
-    if (res.kind === 'par.upsertSite' && !res.result.ok) {
-      log.warn('站点未保存到云端：%s', res.result.error);
-      alert(`站点「${name}」没能保存到云端：${res.result.error}`);
-      return;
+  const hostInput = document.createElement('input');
+  hostInput.type = 'text';
+  hostInput.maxLength = 300;
+  hostInput.placeholder = '192.168.59.20 或 http://192.168.59.20/login';
+  hostInput.autocomplete = 'off';
+
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.maxLength = 120;
+  nameInput.placeholder = '只影响显示，留空则用地址';
+  nameInput.autocomplete = 'off';
+
+  const projectSelect = document.createElement('select');
+  const noneOpt = document.createElement('option');
+  noneOpt.value = '';
+  noneOpt.textContent = '未分组（不归属项目）';
+  projectSelect.appendChild(noneOpt);
+  for (const p of projects) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.name;
+    projectSelect.appendChild(opt);
+  }
+  projectSelect.value = selectedProject;
+
+  const kindSelect = document.createElement('select');
+  const kindNone = document.createElement('option');
+  kindNone.value = '';
+  kindNone.textContent = '未标记';
+  kindSelect.appendChild(kindNone);
+  for (const kind of Object.keys(SITE_KIND_LABELS) as SiteKind[]) {
+    const opt = document.createElement('option');
+    opt.value = kind;
+    opt.textContent = SITE_KIND_LABELS[kind];
+    kindSelect.appendChild(opt);
+  }
+
+  const createBoxLabel = document.createElement('label');
+  createBoxLabel.className = 'check-row';
+  const createBoxInput = document.createElement('input');
+  createBoxInput.type = 'checkbox';
+  const createBoxText = document.createElement('span');
+  createBoxText.textContent = '同时创建同名盒子并关联此站点';
+  createBoxLabel.append(createBoxInput, createBoxText);
+
+  form.append(
+    field('站点地址', hostInput),
+    field('站点名称', nameInput),
+    field('归属项目', projectSelect),
+    field('站点标记', kindSelect),
+    createBoxLabel,
+  );
+
+  const actions = document.createElement('div');
+  actions.className = 'modal-actions';
+  const cancel = document.createElement('button');
+  cancel.className = 'btn-ghost';
+  cancel.type = 'button';
+  cancel.textContent = '取消';
+  const save = document.createElement('button');
+  save.className = 'btn-primary';
+  save.type = 'submit';
+  save.textContent = '添加站点';
+  actions.append(cancel, save);
+  form.append(actions);
+
+  card.append(h, form);
+  const overlay = document.createElement('div');
+  overlay.className = 'modal';
+  overlay.append(card);
+  accountModalRoot.append(overlay);
+
+  const close = (): void => {
+    overlay.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      close();
     }
-    if (parsed.scheme) {
-      await writeSchemeHint(host, parsed.scheme);
+  };
+  document.addEventListener('keydown', onKey);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) {
+      close();
     }
-    sHost.value = '';
-    sName.value = '';
-    sProject.value = '';
-    sKind.value = '';
-    lastSitesKey = '';
-    await refreshAll();
-  })();
-});
+  });
+  cancel.addEventListener('click', close);
+  hostInput.focus();
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void (async () => {
+      // 按内容判：地址栏解析不出 host、名称栏解析得出 ⇒ 对调并写回（与旧表单一致）
+      let rawHost = hostInput.value;
+      let rawName = nameInput.value;
+      const hostLike = (raw: string): boolean => SITE_HOST_RE.test(parseSiteInput(raw).host);
+      if (!hostLike(rawHost) && hostLike(rawName)) {
+        [rawHost, rawName] = [rawName, rawHost];
+        hostInput.value = rawHost;
+        nameInput.value = rawName;
+        log.info('站点地址与站点名称填反了，已按内容对调');
+      }
+      const invalid = siteHostError(rawHost);
+      if (invalid) {
+        alert(invalid);
+        hostInput.focus();
+        hostInput.select();
+        return;
+      }
+      const parsed = parseSiteInput(rawHost);
+      const host = parsed.host;
+      const name = rawName.trim() || host;
+
+      // 用户手势内（首个 await 之前）申请站点授权
+      void ensureHostPermission(host);
+
+      save.disabled = true;
+      cancel.disabled = true;
+      save.textContent = '保存中…';
+      const res = await send({
+        kind: 'par.upsertSite',
+        host,
+        name,
+        createBox: createBoxInput.checked,
+        // ★ 协议要一起给云端，否则 http 站点在云端被记成 https（`upsertSiteOnCloud` 默认 https）。
+        //   没写协议时用本地记过的 hint（同一个 host 上次用的那个）。
+        scheme: parsed.scheme ?? (await readSchemeHint(host)),
+        // ★ 空值不发：重复添加已有站点时不能把原来的项目/标记清掉（要清走编辑弹窗）。
+        ...(projectSelect.value ? { projectId: projectSelect.value } : {}),
+        ...(kindSelect.value ? { siteKind: kindSelect.value as SiteKind } : {}),
+      });
+      if (res.kind === 'par.upsertSite' && !res.result.ok) {
+        save.disabled = false;
+        cancel.disabled = false;
+        save.textContent = '添加站点';
+        log.warn('站点未保存到云端：%s', res.result.error);
+        alert(`站点「${name}」没能保存到云端：${res.result.error}`);
+        return;
+      }
+      if (parsed.scheme) {
+        await writeSchemeHint(host, parsed.scheme);
+      }
+      close();
+      lastSitesKey = '';
+      lastHostOptions = '';
+      await refreshAll();
+      flashBanner(`已添加站点「${name}」。`, 'ok');
+    })();
+  });
+}
 
 // 二级导航栏标签名
 const TAB_NAMES = ['accounts', 'add', 'sites', 'boxes', 'favorites'] as const;
@@ -3866,7 +4115,7 @@ async function refreshAll(): Promise<void> {
     setStat('stat-online', onlineCount);
     setStat('nav-online', onlineCount);
     await step('账号渲染', renderBrowserAccounts);
-    await step('站点渲染', () => renderSites(buildSiteRows()));
+    await step('站点渲染', () => renderSiteTree(buildSiteRows()));
   }
 
   await step('盒子芯片', renderBoxChips);

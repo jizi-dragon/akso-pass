@@ -57,6 +57,18 @@ button {
   color: var(--sb-brand);
 }
 
+.btn-primary,
+.btn-ghost,
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  line-height: 1.4;
+  white-space: nowrap;
+  flex: none;
+}
+
 .card {
   background: var(--sb-surface);
   border: 1px solid var(--sb-border);

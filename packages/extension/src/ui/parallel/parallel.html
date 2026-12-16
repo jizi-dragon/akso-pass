@@ -165,7 +165,7 @@
       <nav class="tabs" role="tablist" aria-label="账号中心功能块">
         <button class="tab is-active" type="button" role="tab" data-tab="accounts" aria-selected="true">并行账号</button>
         <button class="tab" type="button" role="tab" data-tab="add" aria-selected="false">添加账号</button>
-        <button class="tab" type="button" role="tab" data-tab="sites" aria-selected="false">站点管理</button>
+        <button class="tab" type="button" role="tab" data-tab="sites" aria-selected="false">项目管理</button>
         <!-- ★★★ 2026-10-13（用户要求）：与网页控制台同步 —— 「盒子管理」单独一个面板。
              用户原话：「在账号处，就可以不需要编辑，更名和删除的功能了」
              ⇒ 芯片那一排**只做筛选**，盒子的增删改/禁用/关联站点全部收进这里。
@@ -278,65 +278,21 @@
           </div>
       </section>
 
-      <!-- ============ 面板 3：站点管理（★★ v4.2.12：**只有增删改**） ============
-           ★ 2026-10-13（用户要求）：这里**不再显示任何"授权"概念** ——
-             原先是"浏览器实际授权清单，可增可撤"，而那份清单**根本不是云端那个站点列表**
-             （它由 `chrome.permissions` 拼出来，云端删掉的站点只要授权还在就还在）。
-             ★ 文案改了四处，原因见 `parallel.ts` 里 `SiteRow` 的注释：
-               标题、说明、提交按钮（「添加并授权」→「添加站点」）、下拉的 title。 -->
-      <section class="card block pane" id="pane-sites" role="tabpanel" aria-label="站点管理" hidden>
-        <div class="block-head">
-          <h2>站点管理</h2>
+      <!-- ============ 面板 3：项目管理（项目 → 站点 → 账号 的层级） ============
+           ★ 2026-12-14（用户反馈）：项目与站点是父级/子集关系，原先分成上下两块表单，
+             「已建的项目在哪查看」「站点该加到哪」都不清楚。
+             ⇒ 顶层只保留「项目管理」一个入口：项目是卡片组，站点缩进列在所属项目里，
+             站点卡片点账号数就地展开账号；「＋ 添加站点」统一放在顶部「＋ 新建项目」左侧，
+             走旧「添加站点」的校验与协议提示逻辑。 -->
+      <section class="card block pane" id="pane-sites" role="tabpanel" aria-label="项目管理" hidden>
+        <div class="block-head row">
+          <h2>项目管理</h2>
+          <div class="head-actions">
+            <button id="site-new" class="btn-primary btn-sm" type="button">＋ 添加站点</button>
+            <button id="site-new-project" class="btn-primary btn-sm" type="button">＋ 新建项目</button>
+          </div>
         </div>
-        <h3 class="sub-head">项目</h3>
-        <p class="desc">项目用来给站点分组（一个项目可以包含多个站点：配置、验证、生产…）。
-          删除项目会把它下面的<b>站点、盒子和账号</b>一起删除 —— 需要再输一次 akso-cloud 登录密码。</p>
-        <form id="project-form" class="site-grid">
-          <input id="pr-name" placeholder="项目名称，例如「MES 变更管理」" autocomplete="off" maxlength="60" />
-          <input id="pr-note" placeholder="备注（可选）" autocomplete="off" maxlength="500" />
-          <button class="btn-ghost" type="submit">新建项目</button>
-        </form>
-        <ul id="project-list" class="plain site-list"></ul>
-        <h3 class="sub-head">站点</h3>
-        <p class="desc">站点存在云端账号库里，这里只做增删改。删除一个站点会把它下面的账号一并删除（会先让你确认）。</p>
-        <form id="site-form" class="site-grid">
-          <!-- ★ v4.2.1：添加站点时就能填名称；**留空 ⇒ 自动用站点地址填充**
-               （用户要求："未填写站点名称时，自动从站点地址中填充"）。
-               顺序按"先地址、后名称"——地址是必需的身份，名称是可选别名。 -->
-          <input id="s-host" placeholder="站点地址，例如 192.168.59.20" autocomplete="off"
-                 title="站点地址：IP 或域名，可带 http:// 与端口，例如 http://192.168.59.20/login" />
-          <input id="s-name" placeholder="站点名称（留空则用地址）" autocomplete="off" maxlength="120"
-                 title="站点名称：只影响显示，留空则用地址" />
-          <button class="btn-ghost" type="submit">添加站点</button>
-        </form>
-        <!-- 2026-12-14：项目与标记（标记决定页签图标颜色：云端蓝 / 配置橙 / 验证绿 / 生产红 / 其他灰） -->
-        <div class="site-extra">
-          <label for="s-project">项目
-            <select id="s-project" title="可选：把这个站点归到某个项目；不选 = 未分组"></select>
-          </label>
-          <label for="s-kind">标记
-            <select id="s-kind" title="站点标记：只影响显示与页签图标颜色">
-              <option value="">未标记</option>
-              <option value="cloud">云端</option>
-              <option value="config">配置</option>
-              <option value="verify">验证</option>
-              <option value="prod">生产</option>
-              <option value="other">其他</option>
-            </select>
-          </label>
-        </div>
-        <!-- ★★★ 2026-12-02（用户要求）：添加站点默认不建同名盒；
-             勾选才建（默认只建站点）。 -->
-        <label class="check-row" for="s-create-box">
-          <input type="checkbox" id="s-create-box" />
-          <span>同时创建一个同名盒子，并关联到这个站点</span>
-        </label>
-        <!-- ★ 2026-12-11（用户现场）：两个输入框只有 placeholder 当标签，填上字就分不出谁是谁，
-             用户把名称填进了地址框，被云端 400 挡回。 ⇒ 提示写明「左地址、右名称」；
-             `parallel.ts` 同时加了「填反按内容对调」与发送前的 host 校验。 -->
-        <p class="hint">左边是<b>站点地址</b>（IP 或域名，可带 http:// 与端口），右边是<b>站点名称</b>
-          （只影响显示，留空则用地址）。地址里不能有中文、空格或路径；账号绑定的是<b>站点地址</b>。</p>
-        <ul id="site-list" class="plain site-list"></ul>
+        <div id="site-tree" class="site-tree"></div>
       </section>
 
       <!-- ============ 面板 4：盒子管理（2026-10-13，与网页控制台同一套职能） ============ -->
