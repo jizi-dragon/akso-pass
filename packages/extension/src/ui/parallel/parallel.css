@@ -481,8 +481,8 @@
   border-style: dashed;
 }
 .site-kind.kind-cloud { color: var(--sb-brand); border-color: var(--sb-border-strong); }
-.site-kind.kind-config { color: #b45309; border-color: #f59e0b66; }
-.site-kind.kind-verify { color: #15803d; border-color: #22c55e66; }
+.site-kind.kind-config { color: #15803d; border-color: #22c55e66; }
+.site-kind.kind-verify { color: #b45309; border-color: #f59e0b66; }
 .site-kind.kind-prod { color: #b91c1c; border-color: #ef444466; }
 .site-kind.kind-other { color: var(--sb-text-secondary); border-style: dashed; }
 

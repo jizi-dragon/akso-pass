@@ -14,8 +14,8 @@ function apply(): void {
 // 站点标记 → 页签图标颜色。★ 只认这五种；空串 = 用户清掉了标记
 const MARK_COLORS: Record<string, string> = {
   cloud: '#1E6FFF',
-  config: '#F59E0B',
-  verify: '#22C55E',
+  config: '#22C55E',
+  verify: '#F59E0B',
   prod: '#DC2626',
   other: '#94A3B8',
 };
