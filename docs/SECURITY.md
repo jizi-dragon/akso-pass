@@ -1,6 +1,6 @@
 # 安全模型与残余风险
 
-适用版本：**v4.9.1**（2026-12-22 Chrome 应用商店合规整改后）。本文回答三个问题：**保护什么**、
+适用版本：**v4.9.2**（2026-12-22 Chrome 应用商店合规整改 + 授权撤销/引导页/头像回归修复）。本文回答三个问题：**保护什么**、
 **防谁**、**哪些风险是有意接受而不是漏修**。改动涉及信任边界时，请同步更新本文与
 `tools/verify/verify-frameisolation.mjs` 的对应断言；权限、隐私同意与内存存储边界另见第四节之后的
 「4.9.1 隐私与权限基线」。
@@ -185,7 +185,8 @@ node tools/verify/verify-load.mjs               # 真装 Chromium，20 项
 | SW 冷启后 DNR 规则叠加，解绑后旧 token 仍被改写 | `restore()` 先摘除重建 | 4.2.39 | `verify-ruleidem` 5/5 |
 | Chrome 应用商店合规：全站 host 与静态内容脚本、无明确同意即注入 | 移除必须的 `<all_urls>` 主机权限与静态 content_scripts；`optional_host_permissions` 仅作逐站点申请入口；按同意 + 具体 origin 动态注册；首次安装打开告知页 | 4.9.1 | `verify-permgates`；`verify-falsify-permgates` 11/11 |
 | 翻译、悬浮图标、点击填充默认开启；翻译数据出站告知不足 | 三项默认关闭；未同意 fail-closed；面板常驻隐私链接与可撤回同意 | 4.9.1 | `verify-permgates`；`verify-user-docs` |
-| 自动截图需「在所有网站上读取数据」且接入新开/其他页签 | 改为工具栏弹窗手势授予的 `activeTab`，只录当前页签；事件绑定 sender/tab/session | 4.9.1 | `verify-shot` 45/45；`verify-falsify-shot` 12/12 |
+| 自动截图需「在所有网站上读取数据」且接入新开/其他页签 | 改为工具栏弹窗手势授予的 `activeTab`，只录当前页签；事件绑定 sender/tab/session | 4.9.1 | `verify-shot` 47/47；`verify-falsify-shot` 12/12 |
+| 4.9.1 撤销旧全站通配时用通配模式调 `permissions.remove()`，把用户已批的站点授权和云端必需权限一并删掉，内容脚本无法注册，Alt+Q 不自动填账密 | 先 `getAll()` 只移除真实存在的全站通配项；站点 pattern 去端口；补回归判据并做 Chromium 端到端自动填充验证 | 4.9.2 | `verify-shot` 47/47；`verify-falsify-shot` 12/12 |
 | 云端 token、平台令牌、DeepSeek Key、翻译历史落盘 `storage.local` | 改 `chrome.storage.session` 或 SW 内存，升级迁移并清旧键；撤回同意清内存凭据 | 4.9.1 | `verify-permgates`；`verify-user-docs` |
 
 **已决策（2026-11-05，产品确认「都不用改」；第 2 条已被 2026-12-22 的 4.9.1 合规决定取代）**：

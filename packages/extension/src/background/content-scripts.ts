@@ -46,12 +46,19 @@ let syncChain: Promise<void> = Promise.resolve();
 
 /** 撤销旧版的全站通配授权；之后只允许用户手势逐站点申请。 */
 export async function revokeLegacyBroadGrant(): Promise<void> {
-  for (const origin of ['*://*/*', '<all_urls>']) {
-    try {
-      await chrome.permissions.remove({ origins: [origin] });
-    } catch {
-      // 从未授予或清单未声明该 pattern 时 remove 会返回 false 或报错，分别处理不影响另一个
+  try {
+    const all = await chrome.permissions.getAll();
+    // 只在确实还留着旧版全站通配授权时才移除。Chrome 的 permissions.remove 会用通配
+    // pattern 匹配所有更窄的 origin，若不分青红皂白地 remove('*://*/*')，升级时会连
+    // manifest 里必须保留的云端 host_permissions 和用户已逐站点授予的权限一起删掉；
+    // 随之触发的 onRemoved 会让动态注册的脚本全部消失（Alt+Q 只剩 activeTab 轮盘，
+    // 新页面里的自动填表脚本无法注入）。
+    const broad = (all.origins ?? []).filter((origin) => origin === '*://*/*' || origin === '<all_urls>');
+    for (const origin of broad) {
+      await chrome.permissions.remove({ origins: [origin] }).catch(() => false);
     }
+  } catch {
+    // 读取权限失败时不动任何授权，避免误撤必需权限。
   }
 }
 

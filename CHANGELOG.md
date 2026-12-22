@@ -1,3 +1,26 @@
+## 4.9.2（2026-12-22）
+
+**修复 4.9.1 的三处回归：误撤站点授权导致 Alt+Q 无法自动填账密、引导页隐藏面板外露、云端头像不显示**
+
+- **Alt+Q 无法快速填充（高优先级）**：`revokeLegacyBroadGrant()` 原先无条件用通配模式
+  `*://*/*` / `<all_urls>` 调 `chrome.permissions.remove()`。Chrome 的 `remove()` 会用通配模式
+  匹配并删除所有更窄的 host 权限，连 manifest 必需的云端 API 权限和用户在站点管理里逐个批准的
+  站点权限也一起删掉；权限变化又触发动态内容脚本重算，隔离层与自动填表脚本不再注入。
+  改为先 `chrome.permissions.getAll()`，只对真正存在的全站通配授权逐项 `remove()`；
+  同时站点权限 pattern 改用 `hostNoPort()` 去掉端口（Chrome match pattern 不接受端口）。
+  判据：动态注册诊断中 `127.0.0.1` 授权不再丢失，同意后注册 6 个脚本；Chromium + 本地
+  假云端端到端实测 Alt+Q 打开账号页后用户名与 iframe 内密码均自动填入。
+- **引导页出现“莫名其妙的按钮”且点击无反应**：`onboarding.css` 未定义 `.hidden`，
+  “已同意”后的操作区在同意前也显示，且主按钮 `<a>` 被正文链接色覆盖。补齐 `.hidden` 规则、
+  限定正文链接选择器、给禁用的“同意并继续”明确禁用样式。截图核对同意前只显示告知与
+  “同意并继续 / 暂不同意”，勾选前同意按钮为禁用态。
+- **云端头像不显示**：云端 `/api/auth/me` 返回相对路径 `/api/avatar/...`，扩展页直接赋值会解析成
+  `chrome-extension://<id>/api/...`。新增 `shared/avatar-url.ts`，`getCloudAuth()` 读取会话时把
+  相对头像按云端 origin 补全、拒绝跨源 URL 并允许 PNG/JPEG/WebP 的 data URL；URL 解析判据 6/6。
+- 验证：`npm run check`、`npm run build`、全量静态验证 39/39、`verify-shot` 47/47
+  （新增撤销授权/端口 pattern 判据）与反证 12/12、`verify-load` 26/26、`verify-edge` 33/33。
+- 版本：`4.9.2`（`package.json`、`manifest.json`、`EXT_VERSION` 同步）。
+
 ## 4.9.1（2026-12-22）
 
 **Chrome 应用商店合规整改：最小权限、隐私同意、默认关闭可选功能、会话数据仅内存**

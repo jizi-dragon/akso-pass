@@ -2197,7 +2197,9 @@ function originToHost(origin: string): string | null {
 }
 
 function patternOfHost(host: string): string {
-  return `*://${host}/*`;
+  // Chrome 的 match pattern / permissions origin 不接受端口；带端口的站点需按 host 申请，
+  // 授权覆盖该 host 的所有端口（与 Chrome 扩展权限模型一致）。
+  return `*://${hostNoPort(host)}/*`;
 }
 
 // 剥掉 host 里的端口

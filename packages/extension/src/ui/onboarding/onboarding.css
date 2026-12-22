@@ -31,8 +31,13 @@
   font-size: var(--fs-18);
 }
 
-.ob-card a {
+.ob-card p a {
   color: var(--sb-brand);
+}
+
+/* theme.css 不定义 .hidden；同意前后两个面板必须各自隐藏，且操作链接要沿用按钮语义色。 */
+.hidden {
+  display: none !important;
 }
 
 .ob-grid {
@@ -90,6 +95,13 @@
 
 .ob-actions a {
   text-decoration: none;
+}
+
+.ob-actions .btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
 }
 
 .ob-ok {

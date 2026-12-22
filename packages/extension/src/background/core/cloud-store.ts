@@ -13,6 +13,7 @@ import type {
 } from '../../shared/types';
 import { isOfflineError, OfflineError } from './offline';
 import { deriveSiteNameFromHost } from '../../shared/snake-case';
+import { resolveCloudAvatarUrl } from '../../shared/avatar-url';
 //     （诊断包里）。分工见 AGENTS.md 规则 22。
 import { getLogger } from '../../shared/log';
 
@@ -52,10 +53,12 @@ export async function getCloudAuth(): Promise<CloudAuth | null> {
   if (!auth || typeof auth.token !== 'string' || !auth.token.trim()) {
     return null;
   }
+  const baseUrl = normalizeBaseUrl(auth.baseUrl);
   return {
     ...auth,
-    baseUrl: normalizeBaseUrl(auth.baseUrl),
+    baseUrl,
     token: auth.token.trim(),
+    avatar: resolveCloudAvatarUrl(baseUrl, auth.avatar),
   };
 }
 

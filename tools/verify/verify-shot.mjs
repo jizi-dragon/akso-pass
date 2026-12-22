@@ -78,7 +78,15 @@ if (cs) {
   check('翻译内容脚本仅在翻译开关开启时注册', cs.includes('if (settings.translate_enabled)') && cs.includes('content/translate.js'));
   check('权限/同意/翻译开关变化都会重新同步注册', ['permissions.onAdded.addListener', 'permissions.onRemoved.addListener', 'changes[PRIVACY_CONSENT_KEY]', 'changes.translate_enabled'].every((s) => cs.includes(s)));
   check('旧版全站通配授权会被主动撤销', cs.includes('revokeLegacyBroadGrant') && cs.includes("'*://*/*'"));
+  check('撤销旧全站授权前先读 getAll，只移除真实存在的全站通配项（不误删必需/站点权限）',
+    cs.includes('const all = await chrome.permissions.getAll();')
+    && cs.includes("const broad = (all.origins ?? []).filter((origin) => origin === '*://*/*' || origin === '<all_urls>')")
+    && cs.includes('for (const origin of broad)')
+    && !cs.includes("for (const origin of ['*://*/*', '<all_urls>'])"));
 }
+const parallelCode = code('ui/parallel/parallel.ts');
+check('站点权限 pattern 会剥掉端口（Chrome match pattern 不接受端口）',
+  Boolean(parallelCode && /function patternOfHost\(host: string\): string \{[\s\S]*?return `\*:\/\/\$\{hostNoPort\(host\)\}\/\*`;/.test(parallelCode)));
 
 console.log('\n=== ② 录制范围仅开始时选中的当前页签 ===');
 const capture = code('background/core/shot-capture.ts');
