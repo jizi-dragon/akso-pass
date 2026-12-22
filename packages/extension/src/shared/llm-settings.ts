@@ -41,20 +41,34 @@ export function normalizeLlmSettings(raw: unknown): LlmSettings {
 }
 
 export async function loadLlmSettings(
-  area: chrome.storage.StorageArea = chrome.storage.local,
+  area: chrome.storage.StorageArea = chrome.storage.session,
 ): Promise<LlmSettings> {
-  const stored = await area.get({ [LLM_SETTINGS_KEY]: LLM_DEFAULTS });
-  return normalizeLlmSettings(stored[LLM_SETTINGS_KEY]);
+  const stored = await area.get(LLM_SETTINGS_KEY);
+  let raw = stored[LLM_SETTINGS_KEY];
+  // 4.10 起 API Key 只驻留内存会话；升级后首次读取把旧 local 值搬走并擦除落盘副本。
+  if (raw === undefined && area === chrome.storage.session) {
+    const legacy = await chrome.storage.local.get(LLM_SETTINGS_KEY);
+    if (legacy[LLM_SETTINGS_KEY] !== undefined) {
+      raw = normalizeLlmSettings(legacy[LLM_SETTINGS_KEY]);
+      await area.set({ [LLM_SETTINGS_KEY]: raw });
+      await chrome.storage.local.remove(LLM_SETTINGS_KEY).catch(() => undefined);
+    }
+  }
+  return normalizeLlmSettings(raw);
 }
 
 // 保存 LLM 设置（白名单字段）
 export async function saveLlmSettings(
   patch: Partial<LlmSettings>,
-  area: chrome.storage.StorageArea = chrome.storage.local,
+  area: chrome.storage.StorageArea = chrome.storage.session,
 ): Promise<void> {
-  const current = await loadLlmSettings(area);
+  const stored = await area.get(LLM_SETTINGS_KEY);
+  const current = normalizeLlmSettings(stored[LLM_SETTINGS_KEY]);
   const next: LlmSettings = normalizeLlmSettings({ ...current, ...patch });
   await area.set({ [LLM_SETTINGS_KEY]: next });
+  if (area === chrome.storage.session) {
+    await chrome.storage.local.remove(LLM_SETTINGS_KEY).catch(() => undefined);
+  }
 }
 
 export function hasDeepSeekKey(settings: LlmSettings): boolean {

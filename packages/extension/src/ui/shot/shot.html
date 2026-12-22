@@ -50,7 +50,7 @@
           <div class="brand-text">
             <h2>自动截图</h2>
             <p class="desc">
-              在「站点管理」里配置过的站点中，从工具栏点「录制整个浏览器」开录：每次点击 / 输入自动截一张带描边的图，
+              在「站点管理」里配置过的站点中，从工具栏点「录制当前页签」开录：每次点击 / 输入自动截一张带描边的图，
               最后导出成可读的操作手册（Word / Markdown）。
             </p>
           </div>
@@ -63,15 +63,10 @@
           </div>
 
           <p class="desc">
-            开始：点浏览器工具栏上的 <b>Akso Pass</b> 图标 →「录制整个浏览器」。
-            录制范围是<b>整个浏览器</b>：新开的页签、弹出式新窗口、切换到的旧页签都会自动接上；
+            开始：在要录制的普通网页上，点浏览器工具栏上的 <b>Akso Pass</b> 图标 →「录制当前页签」。
+            录制范围只有<b>开始时的当前页签</b>；截图使用点击扩展图标获得的 activeTab 临时权限，不申请全站读取权限。
             做完操作回到这一页点「停止录制」。
           </p>
-
-          <div id="perm-bar" class="notice warn shot-perm hidden" role="status" aria-live="polite">
-            <span id="perm-text">还没有「在所有网站上读取数据」权限：每一个步骤都只会记文字、没有截图。</span>
-            <button id="grant" class="btn-ghost btn-sm" type="button">授予截图权限</button>
-          </div>
 
           <div class="shot-actions">
             <button id="stop" class="btn-ghost hidden" type="button">停止录制</button>
@@ -79,11 +74,6 @@
           </div>
 
           <p id="rec-notice" class="notice warn hidden" role="status" aria-live="polite"></p>
-          <p class="desc">
-            截图要「在所有网站上读取数据」这一条权限（浏览器只认它；站点级授权和全网通配都不够），
-            它<b>只在录制时</b>用来取当前前台页签的画面。浏览器不允许扩展自己交还这项权限，
-            要收回请到 <code id="shot-ext-page"></code> 的「详细信息」里改。
-          </p>
         </section>
 
         <section class="card block">

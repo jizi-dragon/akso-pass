@@ -16,6 +16,7 @@ import { redact, redactDetail } from '../../shared/redact';
 import { getLogger } from '../../shared/log';
 import { stampLocal } from '../../shared/time';
 import { appendRing } from './ring-write';
+import { setPendingAutoLogin } from './auto-login-cache';
 
 // 本模块 logger（热路径）
 const log = getLogger('parallel-session');
@@ -112,14 +113,6 @@ async function isEnforceable(host: string): Promise<boolean> {
   } catch {
     granted = false;
   }
-  // 更宽泛的通配授权也算可用
-  if (!granted) {
-    try {
-      granted = await chrome.permissions.contains({ origins: ['*://*/*'] });
-    } catch {
-      granted = false;
-    }
-  }
   enforcement.set(host, granted);
   void diag(`isEnforceable(${host}) → ${granted}（permissions.contains 实查）`);
   return granted;
@@ -188,13 +181,6 @@ async function applyTitle(
     });
   } catch {
   }
-}
-
-// 按 tabId 缓存待登录凭证
-async function setPendingAutoLogin(tabId: number, username: string, password: string): Promise<void> {
-  await chrome.storage.session.set({
-    [`${SESSION_KEYS.pendingAutoLogins}:${tabId}`]: { username, password, at: Date.now() },
-  });
 }
 
 function boundTabsOf(accountId: string): number[] {

@@ -1,6 +1,5 @@
 // 截图控制台页面
 import { EXT_VERSION, SHOT_MESSAGE } from '../../shared/constants';
-import { extensionsPageText } from '../../shared/browser-env';
 import { buildDocx, type DocxImage, type DocxStep } from '../../shared/docx';
 import { buildImageZip, buildMarkdown, stepFileName, type MarkdownStep } from '../../shared/markdown';
 import type {
@@ -22,9 +21,6 @@ const stopEl = el<HTMLButtonElement>('stop');
 const recChipEl = el('rec-chip');
 const recStatEl = el('rec-stat');
 const recNoticeEl = el<HTMLParagraphElement>('rec-notice');
-const permBarEl = el('perm-bar');
-const permTextEl = el('perm-text');
-const grantEl = el<HTMLButtonElement>('grant');
 const sessionsEl = el<HTMLUListElement>('sessions');
 const detailEl = el('detail');
 const detailEmptyEl = el('detail-empty');
@@ -32,7 +28,6 @@ const sessionNameEl = el<HTMLInputElement>('session-name');
 const sessionMetaEl = el('session-meta');
 const stepsEl = el<HTMLOListElement>('steps');
 const exportNoticeEl = el<HTMLParagraphElement>('export-notice');
-el('shot-ext-page').textContent = extensionsPageText();
 
 let running: ShotRunningState | null = null;
 let sessions: ShotSessionMeta[] = [];
@@ -48,33 +43,6 @@ function showNotice(node: HTMLElement, text: string): void {
 function hideNotice(node: HTMLElement): void {
   node.textContent = '';
   node.classList.add('hidden');
-}
-
-// 全站读取授权文案
-const PERM_TEXT_DEFAULT =
-  '还没有「在所有网站上读取数据」权限：每一个步骤都只会记文字、没有截图。';
-
-async function refreshPermission(): Promise<void> {
-  const has = await chrome.permissions.contains({ origins: ['<all_urls>'] }).catch(() => false);
-  permBarEl.classList.toggle('hidden', has);
-  if (!has) permTextEl.textContent = PERM_TEXT_DEFAULT;
-}
-
-function askPermission(): void {
-  // 请求全站读取授权
-  const asked = chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
-  void (async () => {
-    const ok = await asked;
-    if (ok) {
-      permTextEl.textContent = '已授予截图权限：之后每一步都会带图。';
-      permBarEl.classList.remove('hidden');
-      window.setTimeout(() => void refreshPermission(), 2500);
-      return;
-    }
-    permTextEl.textContent =
-      `没拿到授权（弹窗被关掉，或被浏览器的站点权限策略拦下）。可以再点一次；仍不行就到 ${extensionsPageText()} 的「详细信息」里手动打开「在所有网站上读取数据」。`;
-    permBarEl.classList.remove('hidden');
-  })();
 }
 
 function clock(at: number): string {
@@ -413,7 +381,6 @@ async function exportImages(): Promise<void> {
 el('sessions-refresh').addEventListener('click', () => {
   void refreshSessions(false);
 });
-grantEl.addEventListener('click', askPermission);
 stopEl.addEventListener('click', () => {
   void stopRecording();
 });
@@ -487,7 +454,6 @@ chrome.runtime.onMessage.addListener((message: unknown) => {
 
 el('ver-chip').textContent = `v${EXT_VERSION}`;
 void (async () => {
-  await refreshPermission();
   await refreshSessions(false);
   await refreshRunning();
   if (running) await refreshSessions(false);

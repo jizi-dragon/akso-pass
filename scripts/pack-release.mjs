@@ -69,7 +69,13 @@ function stage(target) {
   mkdirSync(root, { recursive: true })
   cpSync(DIST, root, { recursive: true })
   cpSync(join(ROOT, 'docs/INSTALL.md'), join(root, 'INSTALL.md'))
-  const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'))
+  const manifestPath = join(root, 'manifest.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  // 开发用的公钥只用于本地装包时保持稳定扩展 ID；上架包由商店分配 ID，不带 key。
+  if (Object.hasOwn(manifest, 'key')) {
+    delete manifest.key
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+  }
   const missing = manifestFiles(manifest).filter((file) => !existsSync(join(root, file)))
   if (missing.length > 0) throw new Error(`manifest 引用了包里没有的文件：${missing.join(', ')}`)
   return root

@@ -2035,34 +2035,15 @@ async function ensureHostPermission(host: string, interactive = true): Promise<b
     return false;
   }
   const pat = patternOfHost(host);
-  // 检查 origin 是否已覆盖
-  const covered = await chrome.permissions
-    .contains({ origins: [pat, '*://*/*'] })
-    .then((r) => r)
-    .catch(() => false);
+  // 只认用户为该站点关联的精确 origin；不再用全网通配授权兜底。
+  const covered = await chrome.permissions.contains({ origins: [pat] }).catch(() => false);
   if (covered) {
     return true;
   }
   if (!interactive) {
     return false;
   }
-  // 先要通配授权再退到本站
-  const wide = await chrome.permissions
-    .request({ origins: ['*://*/*'] })
-    .catch(() => false);
-  if (wide) {
-    log.info('已获得全网通配授权（站点 %s 一并覆盖）', host);
-    return true;
-  }
-  const one = await chrome.permissions.request({ origins: [pat] }).catch(() => false);
-  return one;
-}
-
-// 在用户手势内申请通配授权
-function requestWideHostPermission(): Promise<boolean> {
-  return chrome.permissions
-    .request({ origins: ['*://*/*'] })
-    .catch(() => false);
+  return chrome.permissions.request({ origins: [pat] }).catch(() => false);
 }
 
 type Scheme = 'http' | 'https';
@@ -3818,21 +3799,6 @@ deviceUserCodeOpen.addEventListener('click', () => {
 });
 
 authReloginBtn.addEventListener('click', () => void retryDeviceLogin());
-
-authReloginBtn.addEventListener(
-  'click',
-  () => {
-    void requestWideHostPermission().then((ok) => {
-      if (ok) {
-        log.info('已获得全网通配授权：后续站点不再需要单独授权');
-        void send({ kind: 'par.grantChanged' }).catch(() => undefined);
-      } else {
-        log.info('用户未授予全网通配授权：退回按站点请求（每个新站点会弹一次）');
-      }
-    });
-  },
-  { capture: true },
-);
 
 window.addEventListener('pagehide', () => {
   void sendSafe({ kind: 'cloud.device.cancel' });

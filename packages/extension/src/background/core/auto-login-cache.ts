@@ -8,6 +8,9 @@ const log = getLogger('auto-login-cache');
 
 const AUTO_LOGIN_TTL = 60_000;
 
+// 待登录凭据只驻留 Service Worker 内存，不写入 storage.session 或磁盘。
+const pending = new Map<number, { username: string; password: string; at: number }>();
+
 /** ★ 唯一拼这个键的地方（见文件头）。 */
 export function pendingAutoLoginKey(tabId: number): string {
   return `${SESSION_KEYS.pendingAutoLogins}:${tabId}`;
@@ -19,9 +22,7 @@ export async function setPendingAutoLogin(
   username: string,
   password: string,
 ): Promise<void> {
-  await chrome.storage.session.set({
-    [pendingAutoLoginKey(tabId)]: { username, password, at: Date.now() },
-  });
+  pending.set(tabId, { username, password, at: Date.now() });
 }
 
 // 页面就绪后索取待登录凭证
@@ -29,13 +30,22 @@ export async function getPendingAutoLogin(
   tabId: number,
 ): Promise<{ username: string; password: string } | null> {
   const key = pendingAutoLoginKey(tabId);
-  const stored = await chrome.storage.session.get(key);
-  const entry = stored[key] as { username: string; password: string; at: number } | undefined;
+  let entry = pending.get(tabId);
+  if (!entry) {
+    // 兼容旧版本/旧测试写入的 storage.session 临时值：只读取一次并立刻清除。
+    try {
+      const stored = await chrome.storage.session.get(key);
+      entry = stored[key] as { username: string; password: string; at: number } | undefined;
+      if (entry) await chrome.storage.session.remove(key);
+    } catch {
+      entry = undefined;
+    }
+  }
   if (!entry) {
     return null;
   }
   if (Date.now() - entry.at > AUTO_LOGIN_TTL) {
-    await chrome.storage.session.remove(key);
+    pending.delete(tabId);
     return null;
   }
   return { username: entry.username, password: entry.password };
@@ -43,7 +53,8 @@ export async function getPendingAutoLogin(
 
 /** 标签关闭/登出时清掉，避免凭据在session里滞留到过期。 */
 export async function clearPendingAutoLogin(tabId: number): Promise<void> {
-  await chrome.storage.session.remove(pendingAutoLoginKey(tabId));
+  pending.delete(tabId);
+  await chrome.storage.session.remove(pendingAutoLoginKey(tabId)).catch(() => undefined);
 }
 
 // 清空扩展页签的 localStorage

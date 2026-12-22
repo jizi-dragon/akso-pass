@@ -172,6 +172,7 @@ try {
 
   console.log('\n=== ④ 自有页面能开且无未捕获错误 ===');
   const OWN_PAGES = [
+    'ui/onboarding/onboarding.html',
     'ui/popup/popup.html',
     'ui/parallel/parallel.html',
     'ui/profile/profile.html',
@@ -218,15 +219,17 @@ try {
   check('4 个带默认键位的命令都拿到了快捷键（Edge 没吞掉默认值）', missing.length === 0,
     missing.length ? `缺 ${missing.join(',')}` : cmds.filter((s) => !s.endsWith('=')).join(' '));
 
-  console.log('\n=== ⑦ MAIN world 的隔离层真的注入了（在普通网页上）===');
+  console.log('\n=== ⑦ 未同意隐私告知时 MAIN world 的隔离层不注入（默认关闭）===');
   const site = await ctx.newPage();
   await site.goto(localUrl, { waitUntil: 'domcontentloaded' });
-  await site.waitForTimeout(600);
+  await site.waitForTimeout(900);
   const shield = await site.evaluate(() => {
     const w = window;
-    return { installed: w.__QL_SHIELD_INSTALLED__ === true, patched: typeof Storage.prototype.getItem === 'function' };
+    return { installed: w.__QL_SHIELD_INSTALLED__ === true };
   });
-  check('`window.__QL_SHIELD_INSTALLED__ === true`（shield-main 落在 MAIN world）', shield.installed === true);
+  check('未同意且未授权站点时，普通网页不出现 `window.__QL_SHIELD_INSTALLED__`', shield.installed === false);
+  const freshRegs = await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length);
+  check('新装 profile 在同意前没有动态注册的页面脚本', freshRegs === 0, `已注册 ${freshRegs} 组`);
   await site.close();
 
   console.log('\n=== ⑧ DNR 会话规则能装能撤（按 tabIds 隔离的原语）===');

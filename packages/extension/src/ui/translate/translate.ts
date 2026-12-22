@@ -19,6 +19,7 @@ import {
 } from '../../shared/translate-settings';
 import { readStats, dateKeys } from '../../shared/translate-stats';
 import { shortcutsPageText, shortcutsPageUrl } from '../../shared/browser-env';
+import { hasCurrentPrivacyConsent } from '../../shared/privacy-consent';
 import { ENGINE_LABEL, type EngineId } from '../../shared/engines';
 import {
   clearTranslationHistory,
@@ -50,6 +51,7 @@ const el = {
   enabledLabel: $<HTMLElement>('enabled_label'),
   enabledSub: $<HTMLElement>('enabled_sub'),
   disabledBanner: $<HTMLDivElement>('disabled-banner'),
+  consentBanner: $<HTMLDivElement>('consent-banner'),
   floatingIcon: $<HTMLInputElement>('floating_icon_enabled'),
   iconFill: $<HTMLInputElement>('icon_fill_enabled'),
   iconFillLabel: $<HTMLElement>('icon-fill-label'),
@@ -157,6 +159,11 @@ function selectedEngine(): EngineId {
 /* ── DeepSeek（BYOK） ── */
 
 let llmSettings: LlmSettings = { api_key: '', model: 'deepseek-flash' };
+let privacyConsented = false;
+
+function renderPrivacyState(): void {
+  el.consentBanner.classList.toggle('hidden', privacyConsented);
+}
 
 function renderLlmModels(selected: DeepSeekModel): void {
   el.llmModel.innerHTML = '';
@@ -176,7 +183,7 @@ function renderLlmState(): void {
   el.llmState.classList.toggle('is-on', on);
   el.llmKey.placeholder = on
     ? '已配置，输入新 Key 可替换（留空保存不会删除）'
-    : 'sk-…（只存本机，不随账号同步）';
+    : 'sk-…（仅本次浏览器会话内存，不落盘）';
 }
 
 async function loadLlmOrDefault(): Promise<LlmSettings> {
@@ -200,6 +207,10 @@ async function persistLlm(): Promise<void> {
 }
 
 async function onDeepseekTest(): Promise<void> {
+  if (!privacyConsented) {
+    el.llmFeedback.textContent = '请先同意隐私政策，再使用 DeepSeek 翻译';
+    return;
+  }
   el.llmTest.disabled = true;
   el.llmFeedback.textContent = '正在测试…';
   try {
@@ -435,6 +446,12 @@ function showFeedback(msg: string, ok = true): void {
 async function onSave(): Promise<void> {
   try {
     const settings = await collect();
+    if (settings.translate_enabled && !privacyConsented) {
+      el.enabled.checked = false;
+      renderEnabledState(false);
+      showFeedback('请先打开隐私告知并同意，再开启翻译', false);
+      return;
+    }
     await saveTranslationSettings(settings);
     await persistLlm();
     renderEnabledState(settings.translate_enabled);
@@ -460,6 +477,10 @@ async function renderHotkey(): Promise<void> {
 
 // 在当前页试一次翻译
 async function onTest(): Promise<void> {
+  if (!privacyConsented) {
+    showFeedback('请先同意隐私政策，再试翻译', false);
+    return;
+  }
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (!tab?.id) {
@@ -495,6 +516,8 @@ async function onTest(): Promise<void> {
 /* ── 装配 ── */
 async function init(): Promise<void> {
   el.verChip.textContent = `v${EXT_VERSION}`;
+  privacyConsented = await hasCurrentPrivacyConsent();
+  renderPrivacyState();
 
   el.shortcutLink.textContent = shortcutsPageText();
   el.shortcutLink.addEventListener('click', (e) => {
@@ -516,9 +539,9 @@ async function init(): Promise<void> {
     log.warn('读翻译设置失败 ⇒ 本次渲染用默认值（用户之前改的设置这一次看不到）：%s',
       e instanceof Error ? e.message : String(e));
     settings = {
-      translate_enabled: true,
-      floating_icon_enabled: true,
-      icon_fill_enabled: true,
+      translate_enabled: false,
+      floating_icon_enabled: false,
+      icon_fill_enabled: false,
       target_language: 'en',
       source_language: 'auto',
       translation_provider: 'auto',
@@ -575,7 +598,7 @@ async function init(): Promise<void> {
         renderEnabledState(next.translate_enabled);
         renderIconFillState(next.icon_fill_enabled);
       });
-    } else if (area === 'local') {
+    } else if (area === 'session' || area === 'local') {
       // 翻译发生在别的页面 → 统计变了就刷新（不需要轮询）
       void renderStats();
       if (changes[TRANSLATION_HISTORY_KEY]) {
@@ -588,6 +611,12 @@ async function init(): Promise<void> {
           renderLlmState();
         });
       }
+    }
+    if (area === 'local' && changes['ql:privacyConsent']) {
+      void hasCurrentPrivacyConsent().then((next) => {
+        privacyConsented = next;
+        renderPrivacyState();
+      });
     }
   });
 }

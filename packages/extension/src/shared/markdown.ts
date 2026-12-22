@@ -170,7 +170,7 @@ export function buildMarkdown(opts: {
         lines.push('');
       }
     } else {
-      lines.push('_（这一步没有截图：录制时该页签不在前台，或还没授予截图权限）_');
+      lines.push('_（这一步没有截图：录制时页面不在前台，或临时授权已失效）_');
       lines.push('');
     }
 

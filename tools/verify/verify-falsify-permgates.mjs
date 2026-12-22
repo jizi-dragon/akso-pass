@@ -49,13 +49,13 @@ try {
       mutate(s) { return s.replace('void parallelSession.restore().catch((e: unknown) => {', 'void 0; // REMOVED restore\n  ((e: unknown) => { void e; })('); },
     },
     {
-      name: '④ 授权判定退回"包含通配"的恒真形态',
+      name: '④ 权限请求退回全站通配',
       file: 'par',
       mutate(s) {
         const crlf = s.includes('\r\n');
         const norm = (x) => x.replace(/\r\n/g, '\n');
-        const a = "  const covered = await chrome.permissions\n    .contains({ origins: [pat, '*://*/*'] })\n    .then((r) => r)";
-        const b = "  const all = await chrome.permissions.getAll();\n  const covered = (all.origins ?? []).some((o) => o.includes('*://*/*')) || await chrome.permissions\n    .contains({ origins: [pat, '*://*/*'] })\n    .then((r) => r)";
+        const a = "  return chrome.permissions.request({ origins: [pat] }).catch(() => false);";
+        const b = "  return chrome.permissions.request({ origins: ['*://*/*'] }).catch(() => false);";
         const out = norm(s).replace(a, b);
         return crlf ? out.replace(/\n/g, '\r\n') : out;
       },

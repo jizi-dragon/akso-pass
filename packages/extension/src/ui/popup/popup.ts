@@ -170,12 +170,12 @@ let shotHint: string | null = null;
 function renderShot(): void {
   const rec = shotRunning !== null;
   shotBtn?.classList.toggle('is-rec', rec);
-  if (shotBtnText !== null) shotBtnText.textContent = rec ? '停止录制' : '录制整个浏览器';
+  if (shotBtnText !== null) shotBtnText.textContent = rec ? '停止录制' : '录制当前页签';
   if (shotDot !== null) shotDot.textContent = rec ? '■' : '◉';
   if (shotStatus !== null) {
     shotStatus.textContent = rec
       ? (shotHint ?? `正在录制 ${shotRunning?.host ?? ''} · 已记 ${shotRunning?.stepCount ?? 0} 步`)
-      : (shotHint ?? '录制后照常操作：新页签、新窗口都会自动接上，点击与输入各记一步。');
+      : (shotHint ?? '仅录制当前页签：点击与输入各记一步，截图使用点击扩展图标获得的临时页面授权。');
   }
 }
 
@@ -196,10 +196,6 @@ async function refreshShotState(): Promise<void> {
 void refreshShotState();
 
 shotBtn?.addEventListener('click', () => {
-  //     · `<all_urls>`          → 通过
-  const granting: Promise<boolean> | null =
-    shotRunning === null ? chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false) : null;
-
   void (async () => {
     shotBtn.disabled = true;
     shotHint = null;
@@ -227,13 +223,6 @@ shotBtn?.addEventListener('click', () => {
         | { kind: 'shot.start'; result: { ok: false; error: string } }
         | undefined;
       if (res !== undefined && res.result.ok) {
-        // 申请全站读取授权
-        const granted = granting === null ? true : await granting;
-        if (!granted) {
-          shotHint =
-            '已开始录制，但没有「在所有网站上读取数据」权限：新页签里的步骤只会记文字、没有截图。可到「自动截图」页点「授予截图权限」补上。';
-          return;
-        }
         // 弹窗留着会挡住页面，而且用户下一步要在页面上操作。
         window.close();
         return;

@@ -110,6 +110,7 @@ const extensionOptions = {
     'ui/shot/shot': path.join(extDir, 'src', 'ui', 'shot', 'shot.ts'),
     // 4.7.9：个人中心（侧栏导航的第四个页面）
     'ui/profile/profile': path.join(extDir, 'src', 'ui', 'profile', 'profile.ts'),
+    'ui/onboarding/onboarding': path.join(extDir, 'src', 'ui', 'onboarding', 'onboarding.ts'),
   },
 };
 

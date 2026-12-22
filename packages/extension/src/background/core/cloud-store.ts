@@ -38,8 +38,17 @@ const META_TTL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export async function getCloudAuth(): Promise<CloudAuth | null> {
-  const stored = await chrome.storage.local.get(LOCAL_KEYS.cloudAuth);
-  const auth = stored[LOCAL_KEYS.cloudAuth] as CloudAuth | null | undefined;
+  const stored = await chrome.storage.session.get(LOCAL_KEYS.cloudAuth);
+  let auth = stored[LOCAL_KEYS.cloudAuth] as CloudAuth | null | undefined;
+  // 升级兼容：把旧版本落在 local 的会话令牌搬入内存会话并删除落盘副本。
+  if (auth === undefined) {
+    const legacy = await chrome.storage.local.get(LOCAL_KEYS.cloudAuth);
+    auth = legacy[LOCAL_KEYS.cloudAuth] as CloudAuth | null | undefined;
+    if (auth !== undefined) {
+      await chrome.storage.session.set({ [LOCAL_KEYS.cloudAuth]: auth });
+      await chrome.storage.local.remove(LOCAL_KEYS.cloudAuth).catch(() => undefined);
+    }
+  }
   if (!auth || typeof auth.token !== 'string' || !auth.token.trim()) {
     return null;
   }
@@ -51,7 +60,8 @@ export async function getCloudAuth(): Promise<CloudAuth | null> {
 }
 
 export async function setCloudAuth(auth: CloudAuth | null): Promise<void> {
-  await chrome.storage.local.set({ [LOCAL_KEYS.cloudAuth]: auth });
+  await chrome.storage.session.set({ [LOCAL_KEYS.cloudAuth]: auth });
+  await chrome.storage.local.remove(LOCAL_KEYS.cloudAuth).catch(() => undefined);
 }
 
 function normalizeBaseUrl(raw: string | undefined): string {

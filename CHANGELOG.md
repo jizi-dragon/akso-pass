@@ -1,3 +1,25 @@
+## 4.9.1（2026-12-22）
+
+**Chrome 应用商店合规整改：最小权限、隐私同意、默认关闭可选功能、会话数据仅内存**
+
+- 移除静态 `<all_urls>` 内容脚本与全站 host 权限；`optional_host_permissions: *://*/*` 仅作为在站点管理中
+  由用户手势逐个申请具体 origin 的入口。同意隐私告知后才按已授权站点动态注册页面隔离脚本；翻译只在
+  同意且用户手动开启总开关后追加注册。首次安装/升级后打开《隐私告知与授权》页并可随时撤回同意。
+- 翻译总开关、悬浮图标、点图标填充三项默认关闭；未同意时翻译/测试连接/页面翻译消息直接拒绝。
+  翻译面板增加常驻隐私政策链接、告知与同意入口；隐私政策
+  <https://www.dragonrain.top/privacy/akso-pass>（akso-cloud 新增无脚本静态页，首页/下载/帮助页
+  footer 同步链接）。
+- 自动截图改为工具栏弹窗手势触发的 `activeTab` + `scripting` 临时授权，只录制开始时选中的当前页签；
+  不再申请全站主机权限、不自动接入新开或切换的页签；仅前台时截图，关闭录制页签才结束。移除
+  「录制整个浏览器」按钮，改为「录制当前页签」。
+- 云端会话 token、平台 token/Cookie 快照、DeepSeek API Key、翻译历史迁到 `chrome.storage.session`；
+  待自动填写账号凭据仅驻 Service Worker 内存；旧 `storage.local` 副本迁移读取一次后删除。浏览器
+  完全退出后需重新授权云端/平台账号与翻译 Key；账号、站点等元数据与截图仍为本地持久数据。
+- 同步重写 README、安装说明、用户手册与安全模型，更新版本徽章、权限说明、隐私政策版本日期；
+  新增/更新 `verify-permgates`、`verify-falsify-permgates`、`verify-shot`、`verify-falsify-shot`、
+  `verify-user-docs`、`verify-defectfix` 等回归门禁。
+- 版本：`4.9.1`（三处同步）；未打包 release、未提交 Chrome 应用商店。
+
 ## 4.9.0（2026-12-22）
 
 **正式版：项目管理、环境标识与云端下载体验升级**

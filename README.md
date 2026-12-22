@@ -1,6 +1,6 @@
 # akso-pass · 多账号并行
 
-[![version](https://img.shields.io/badge/version-4.9.0-informational)](#安装)
+[![version](https://img.shields.io/badge/version-4.9.1-informational)](#安装)
 
 纯浏览器扩展（Chrome / Edge，MV3）：在同一个浏览器窗口里同时在线多个内部低代码平台账号。每个账号一个独立标签页，账号之间存储、Cookie、请求头、缓存、Service Worker 与 IndexedDB 全链路隔离；账号轮盘（Alt+Q / Ctrl+Shift+Q）一键切换。账号与口令由服务端加密保管。
 
@@ -10,20 +10,32 @@
 |---|---|
 | 多账号并行 | 一个窗口里同时开多个账号，各自独立登录态，互不串号 |
 | 账号轮盘 | 快捷键唤出轮盘，点一下就切到对应账号的标签页 |
-| 自动填表登录 | 打开平台登录页时按云端账号库自动填充并提交，可用开关关闭 |
-| 翻译 | 页面文本一键翻译（Ctrl+X 取译文），支持整句与短词两种输出 |
-| 账号库 | 账号、站点、盒子由云端统一维护，本机只缓存快照；口令不下发浏览器 |
-| 更新检查 | 扩展内检查新版本并提示下载 |
+| 自动填表登录 | 打开平台登录页时按云端账号库自动填充并提交，可在隐私同意后关闭 |
+| 翻译（可选，默认关闭） | 主动开启并同意隐私政策后，页面文本一键翻译（Ctrl+X 取译文），支持 DeepSeek（自带 Key）/网易有道/MyMemory |
+| 自动截图（可选） | 点击扩展图标后仅录制当前页签，使用 activeTab 临时授权，不申请全站常驻权限 |
+| 账号库 | 账号、站点、盒子由云端统一维护，本机只缓存元数据快照；口令不下发到普通页面 |
+| 更新检查 | 扩展内检查新版本并提示前往下载页，不自动下载或安装 |
 
-## 安装
+## 安装与首次使用
 
 1. 解压 `akso-pass-<版本>.zip`（解压后应能直接看到 `manifest.json`）。
 2. 打开 `chrome://extensions`（Edge 为 `edge://extensions`），打开「开发者模式」。
 3. 点「加载已解压的扩展程序」，选择**含 `manifest.json` 的那一层目录**。
-4. 固定扩展到工具栏，登录云端账号后即可使用。
+4. 首次安装会打开《隐私告知与授权》页，阅读并同意后，页面隔离脚本才会启用；不同意的功能保持关闭。
+5. 在不含敏感输入的普通站点中打开账号中心，按提示登录 Akso Cloud，再为**具体站点**授予访问权限。
+6. 固定扩展到工具栏。需要翻译时到「翻译面板」单独开启；需要录制时点扩展图标，选择「录制当前页签」。
 
 升级时替换文件后在扩展卡片点「重新加载」。逐步说明与常见问题见 [`docs/INSTALL.md`](docs/INSTALL.md)。
 
+## 权限与隐私
+
+- 默认**不注册任何页面内容脚本**，翻译、悬浮图标与点图标回填默认关闭。
+- 站点访问只按你逐个添加的 origin 申请，不再申请 `<all_urls>` 或旧版全站通配常驻权限。
+- 仅云端 API 与下载清单域名是必选主机权限；录制只用点击图标时的 activeTab。
+- 云端令牌、平台账号令牌、DeepSeek API Key、翻译历史、待填写的临时登录凭据仅存扩展内存会话（`chrome.storage.session` 或 Service Worker 内存），关闭浏览器即失；不再落盘到 `chrome.storage.local`，升级时会迁移并清理旧副本。
+- 翻译内容会直接发送给所选第三方翻译引擎；自动截图内容仅保存在本机并可由您删除。
+- 完整隐私政策：<https://www.dragonrain.top/privacy/akso-pass>
+
 ## 更多
 
-用户手册见 [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md)，安全边界见 [`docs/SECURITY.md`](docs/SECURITY.md)。
+用户手册见 [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md)，安全边界见 [`docs/SECURITY.md`](docs/SECURITY.md)，开发规则见 [`AGENTS.md`](AGENTS.md)。

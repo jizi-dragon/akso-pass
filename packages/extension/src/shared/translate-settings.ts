@@ -30,11 +30,11 @@ export interface TranslationSettings {
   translation_provider: EngineId;
 }
 
-// 翻译设置默认值
+// 翻译设置默认值：翻译与页面注入涉及外部传输/读取，必须由用户在隐私告知后主动开启。
 export const TRANSLATION_DEFAULTS: TranslationSettings = {
-  translate_enabled: true,
-  floating_icon_enabled: true,
-  icon_fill_enabled: true,
+  translate_enabled: false,
+  floating_icon_enabled: false,
+  icon_fill_enabled: false,
   target_language: 'en',
   source_language: 'auto',
   translation_provider: 'auto',
@@ -50,9 +50,9 @@ export function normalizeTranslationSettings(raw: unknown): TranslationSettings 
   const r = (raw ?? {}) as Partial<Record<keyof TranslationSettings, unknown>>;
   const lang = String(r.target_language ?? '');
   return {
-    translate_enabled: r.translate_enabled !== false,
-    floating_icon_enabled: r.floating_icon_enabled !== false,
-    icon_fill_enabled: r.icon_fill_enabled !== false,
+    translate_enabled: r.translate_enabled === true,
+    floating_icon_enabled: r.floating_icon_enabled === true,
+    icon_fill_enabled: r.icon_fill_enabled === true,
     target_language: LANG_CODES.has(lang) ? lang : TRANSLATION_DEFAULTS.target_language,
     source_language: String(r.source_language ?? TRANSLATION_DEFAULTS.source_language),
     translation_provider: normalizeEngineId(r.translation_provider),

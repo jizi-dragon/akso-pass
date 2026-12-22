@@ -44,9 +44,18 @@ export function normalizeTranslationHistory(raw: unknown): TranslationHistoryEnt
     .slice(0, TRANSLATION_HISTORY_MAX);
 }
 
-export async function loadTranslationHistory(area: Area = chrome.storage.local): Promise<TranslationHistoryEntry[]> {
+export async function loadTranslationHistory(area: Area = chrome.storage.session): Promise<TranslationHistoryEntry[]> {
   try {
     const got = await area.get(TRANSLATION_HISTORY_KEY);
+    if (got[TRANSLATION_HISTORY_KEY] === undefined && area === chrome.storage.session) {
+      const legacy = await chrome.storage.local.get(TRANSLATION_HISTORY_KEY);
+      if (legacy[TRANSLATION_HISTORY_KEY] !== undefined) {
+        const migrated = normalizeTranslationHistory(legacy[TRANSLATION_HISTORY_KEY]);
+        await area.set({ [TRANSLATION_HISTORY_KEY]: migrated });
+        await chrome.storage.local.remove(TRANSLATION_HISTORY_KEY).catch(() => undefined);
+        return migrated;
+      }
+    }
     return normalizeTranslationHistory(got[TRANSLATION_HISTORY_KEY]);
   } catch {
     return [];
@@ -58,7 +67,7 @@ let writeChain: Promise<unknown> = Promise.resolve();
 
 export function appendTranslationHistory(
   input: Omit<TranslationHistoryEntry, 'id' | 'at'>,
-  area: Area = chrome.storage.local,
+  area: Area = chrome.storage.session,
 ): Promise<TranslationHistoryEntry[]> {
   const run = writeChain.then(async () => {
     const list = await loadTranslationHistory(area);
@@ -69,15 +78,21 @@ export function appendTranslationHistory(
     };
     const next = [entry, ...list].slice(0, TRANSLATION_HISTORY_MAX);
     await area.set({ [TRANSLATION_HISTORY_KEY]: next });
+    if (area === chrome.storage.session) {
+      await chrome.storage.local.remove(TRANSLATION_HISTORY_KEY).catch(() => undefined);
+    }
     return next;
   });
   writeChain = run.catch(() => undefined);
   return run;
 }
 
-export function clearTranslationHistory(area: Area = chrome.storage.local): Promise<void> {
+export function clearTranslationHistory(area: Area = chrome.storage.session): Promise<void> {
   const run = writeChain.then(async () => {
     await area.remove(TRANSLATION_HISTORY_KEY);
+    if (area === chrome.storage.session) {
+      await chrome.storage.local.remove(TRANSLATION_HISTORY_KEY).catch(() => undefined);
+    }
   });
   writeChain = run.catch(() => undefined);
   return run;

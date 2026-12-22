@@ -124,52 +124,6 @@ async function injectRecorder(tabId: number, sessionId: string): Promise<void> {
   if (!ack?.ok) throw new Error('录制脚本没能挂上这个页面（可能刚刷新或属受限页），请刷新页面后重试');
 }
 
-// 判断页签是否值得挂录制器
-async function recordableTab(tabId: number): Promise<chrome.tabs.Tab | null> {
-  const tab = await chrome.tabs.get(tabId).catch(() => null);
-  if (!tab?.id || !tab.url || !/^https?:/i.test(tab.url)) return null;
-  if (tab.discarded) return null;
-  return tab;
-}
-
-// 把录制器挂到一个页签
-async function attachTab(tabId: number, sessionId: string): Promise<boolean> {
-  if (!(await recordableTab(tabId))) return false;
-  try {
-    await injectRecorder(tabId, sessionId);
-  } catch (e) {
-    log.warn('页签挂录制器失败（跳过）：tab=%d %s', tabId, e instanceof Error ? e.message : String(e));
-    return false;
-  }
-  const running = await loadActive();
-  if (running && running.sessionId === sessionId) {
-    if (!running.tabIds.includes(tabId)) {
-      running.tabIds.push(tabId);
-      await saveActive(running);
-    }
-    const session = await shotDb.getSession(sessionId);
-    const known = session?.tabIds ?? (session ? [session.tabId] : []);
-    if (session && !known.includes(tabId)) {
-      await shotDb.putSession({ ...session, tabIds: [...known, tabId] });
-    }
-  }
-  return true;
-}
-
-// 把录制器铺到整个浏览器页签
-async function attachAllTabs(sessionId: string): Promise<void> {
-  const tabs = await chrome.tabs.query({}).catch(() => []);
-  const running = await loadActive();
-  if (!running || running.sessionId !== sessionId) return;
-  const todo = tabs.filter((t) => t.id !== undefined && !running.tabIds.includes(t.id));
-  await Promise.all(
-    todo.map(async (t) => {
-      if (t.id === undefined) return;
-      if (await attachTab(t.id, sessionId)) await setBadge(t.id, running.stepCount);
-    }),
-  );
-}
-
 export async function startShot(tabId: number): Promise<ShotRunningState> {
   const running = await loadActive();
   if (running) throw new Error('已经有一次录制在进行中，先停止它再开始新的');
@@ -180,11 +134,6 @@ export async function startShot(tabId: number): Promise<ShotRunningState> {
   }
   const host = new URL(tab.url).host;
   const hostBare = hostNoPortOf(host);
-
-  //   这里查不出来也补不上，只能在开录时机上保证。
-  const pattern = `*://${hostBare}/*`;
-  const granted = await chrome.permissions.contains({ origins: [pattern] }).catch(() => false);
-  if (!granted) throw new Error(`缺少「${hostBare}」的站点授权：请到「账号中心 → 站点管理」重新授权后再录`);
 
   // 只对「站点管理」里配置过的站点录制（用户明确要求的范围）
   const accountId = parallelSession.boundAccountOf(tabId);
@@ -221,8 +170,7 @@ export async function startShot(tabId: number): Promise<ShotRunningState> {
   }
 
   await setBadge(tabId, 0);
-  await attachAllTabs(session.id);
-  log.info('开始录制 tab=%d host=%s 已挂页签=%d', tabId, hostBare, (await loadActive())?.tabIds.length ?? 1);
+  log.info('开始录制当前页签 tab=%d host=%s（仅 activeTab 临时授权，不申请全站权限）', tabId, hostBare);
   return state;
 }
 
@@ -318,7 +266,7 @@ async function captureAndAnnotate(
     // 把错误换成可照做的提示
     const msg = e instanceof Error ? e.message : String(e);
     if (/all_urls|activeTab/i.test(msg)) {
-      log.warn('没有截图权限（这一步只记文字）：去「自动截图」页点「授予截图权限」可补上 tab=%d', tabId);
+      log.warn('当前页签没有临时截图权限（这一步只记文字）：请点击工具栏扩展图标后重试 tab=%d', tabId);
       return null;
     }
     throw e;
@@ -416,9 +364,8 @@ export async function handleShotEvent(
   if (!running || running.sessionId !== p.sessionId) {
     return { ok: false, error: '这次录制已经结束' };
   }
-  if (!running.tabIds.includes(tabId)) {
-    const attached = await attachTab(tabId, running.sessionId);
-    if (!attached) return { ok: false, error: '这个页签没有挂上录制器' };
+  if (tabId !== running.tabId) {
+    return { ok: false, error: '只记录开始时选中的当前页签' };
   }
   if (running.stepCount >= SHOT_MAX_STEPS) {
     await stopShot(running.sessionId).catch(() => undefined);
@@ -438,45 +385,21 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
   if (info.status !== 'complete') return;
   void (async () => {
     const running = await loadActive();
-    if (!running) return;
-    if (await attachTab(tabId, running.sessionId)) await setBadge(tabId, running.stepCount);
-  })();
-});
-
-chrome.tabs.onActivated.addListener((info) => {
-  void (async () => {
-    const running = await loadActive();
-    if (!running || running.tabIds.includes(info.tabId)) return;
-    if (await attachTab(info.tabId, running.sessionId)) await setBadge(info.tabId, running.stepCount);
+    if (!running || tabId !== running.tabId) return;
+    try {
+      await injectRecorder(tabId, running.sessionId);
+      await setBadge(tabId, running.stepCount);
+    } catch (e) {
+      log.warn('当前录制页签刷新后重新挂录制器失败（跨站跳转需用户重新点扩展授权）：%s',
+        e instanceof Error ? e.message : String(e));
+    }
   })();
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   void (async () => {
     const running = await loadActive();
-    if (!running || !running.tabIds.includes(tabId)) return;
-    const remaining = running.tabIds.filter((id) => id !== tabId);
-    if (remaining.length > 0) {
-      await saveActive({
-        ...running,
-        tabIds: remaining,
-        tabId: running.tabId === tabId ? remaining[0] : running.tabId,
-      });
-      return;
-    }
-
-    // 收尾前给剩余普通网页补挂
-    const tabs = await chrome.tabs.query({}).catch(() => []);
-    const candidates = tabs.filter((t) => t.id !== undefined && t.url && /^https?:/i.test(t.url) && !t.discarded);
-    const fallback = candidates.find((t) => t.active) ?? candidates[0];
-    if (fallback?.id !== undefined) {
-      const attached = await attachTab(fallback.id, running.sessionId);
-      if (attached) {
-        await saveActive({ ...running, tabIds: [fallback.id], tabId: fallback.id });
-        await setBadge(fallback.id, running.stepCount);
-        return;
-      }
-    }
+    if (!running || tabId !== running.tabId) return;
 
     await saveActive(null);
     await clearBadge(tabId);
@@ -485,7 +408,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     void chrome.runtime
       .sendMessage({
         type: SHOT_MESSAGE.stopped,
-        payload: { sessionId: running.sessionId, stepCount: running.stepCount, reason: '录制的页签都已关闭' },
+        payload: { sessionId: running.sessionId, stepCount: running.stepCount, reason: '录制的页签已关闭' },
       })
       .catch(() => undefined);
   })();

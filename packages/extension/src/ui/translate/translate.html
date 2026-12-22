@@ -80,6 +80,16 @@
         </label>
       </header>
 
+      <div id="consent-banner" class="notice warn hidden" role="status">
+        尚未同意隐私政策：翻译开关、页面注入与联网翻译已停用。
+        <a href="../onboarding/onboarding.html">查看隐私告知并同意</a>
+        · <a href="https://www.dragonrain.top/privacy/akso-pass" target="_blank" rel="noopener noreferrer">隐私政策</a>
+      </div>
+      <p class="hint">
+        <a href="../onboarding/onboarding.html">隐私告知与授权设置（查看 / 撤回同意）</a>
+        · <a href="https://www.dragonrain.top/privacy/akso-pass" target="_blank" rel="noopener noreferrer">隐私政策</a>
+      </p>
+
       <!-- 总开关关闭时的整页提示（比"控件灰掉"更明确：一眼知道为什么点不动） -->
       <div id="disabled-banner" class="notice warn hidden" role="status">
         翻译功能已关闭：页面上不会出现翻译图标，<kbd data-hotkey>Ctrl+X</kbd> 也不会响应。打开右上角开关即可恢复。
@@ -180,7 +190,7 @@
             <label class="t-field">
               <span>API Key</span>
               <input id="deepseek_key" type="password" autocomplete="off" spellcheck="false"
-                placeholder="sk-…（只存本机，不随账号同步）" />
+                placeholder="sk-…（只保存在本次浏览器会话内存，不落盘、不随账号同步）" />
             </label>
             <div class="t-llm-row">
               <label class="t-field">
@@ -191,7 +201,7 @@
               <button id="deepseek-clear" class="btn-ghost btn-sm" type="button">清除 Key</button>
             </div>
             <p class="hint">
-              Key 只存在本机 <code>chrome.storage.local</code>，不会同步到其它设备，也不会写进日志/诊断包。
+              Key 只存在本次浏览器会话的 <code>chrome.storage.session</code> 内存，关闭浏览器后清除；不会落盘、同步到其它设备，也不会写进日志/诊断包。
               翻译请求由浏览器直接发往 <code>api.deepseek.com</code>，不经过本项目服务器。
               留空保存会<b>保留</b>已配置的 Key；要删除请点「清除 Key」。
             </p>
@@ -216,7 +226,7 @@
         <div class="block-head row">
           <div>
             <h2>翻译历史</h2>
-            <p class="desc">只保存在本机，最多 100 条；这里展示最近 20 条。清空后不可恢复。</p>
+            <p class="desc">只保存在本次浏览器会话内存，最多 100 条；这里展示最近 20 条。关闭浏览器自动清除，不同步、不落盘。</p>
           </div>
           <button id="history-clear" class="btn-ghost btn-sm" type="button">清空历史</button>
         </div>

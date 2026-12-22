@@ -1,4 +1,4 @@
-// 自动截图需求判据
+// 自动截图需求判据（2026-12-22 商店合规版：按站点临时授权，仅录制当前页签）
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,6 @@ function check(label, ok, detail = '') {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${label}${detail ? '  ' + detail : ''}`);
 }
 
-// 读源码并剥注释
 function code(rel) {
   const p = join(SRC, rel);
   if (!existsSync(p)) return null;
@@ -26,85 +25,72 @@ function raw(rel) {
   return existsSync(p) ? readFileSync(p, 'utf8') : null;
 }
 
-console.log('=== ① 截图权限走「所有网站」而不是全网通配 ===');
+console.log('=== ① 最小权限：不静态注入全站脚本，录制靠 activeTab 且仅当前页签 ===');
 const manifest = JSON.parse(readFileSync(join(EXT, 'manifest.json'), 'utf8'));
 const optional = manifest.optional_host_permissions ?? [];
 const required = manifest.host_permissions ?? [];
 check(
-  'manifest 的可选主机权限里有「所有网站」(all-sites)',
-  optional.some((p) => p === '<all_urls>') || required.some((p) => p === '<all_urls>'),
-  `optional=${JSON.stringify(optional)}`,
+  'manifest 不再静态注入全站内容脚本',
+  !Array.isArray(manifest.content_scripts) || manifest.content_scripts.length === 0,
+  `content_scripts=${JSON.stringify(manifest.content_scripts ?? null)}`,
 );
 check(
-  '全网通配（登录流用）仍在可选主机权限里',
-  optional.some((p) => /^\*:\/\/\*\/\*$/.test(p)),
+  'host_permissions 不含全站通配',
+  !required.some((p) => p === '<all_urls>' || p === '*://*/*' || p === 'http://*/*' || p === 'https://*/*'),
+  JSON.stringify(required),
+);
+check(
+  '全站可选权限仅为按站点申请入口，不含 <all_urls>',
+  optional.includes('*://*/*') && !optional.includes('<all_urls>'),
   JSON.stringify(optional),
+);
+check(
+  '录制依赖 activeTab（点击扩展图标时临时授权当前页签）',
+  Array.isArray(manifest.permissions) && manifest.permissions.includes('activeTab'),
 );
 
 const popup = code('ui/popup/popup.ts');
 check('popup.ts 存在且非空', Boolean(popup && popup.length > 1000));
 if (popup) {
-  // 开录按钮处理器
   const mHandler = /shotBtn\??\.addEventListener\(\s*'click'/.exec(popup);
   const idxHandler = mHandler ? mHandler.index : -1;
   check('能在 popup.ts 里定位开录按钮的 click 处理器', idxHandler >= 0, `@${idxHandler}`);
   const body = idxHandler > 0 ? popup.slice(idxHandler) : '';
-  const iReq = body.indexOf('permissions.request');
-  const iAwait = body.indexOf('await');
-  check(
-    '开录处理器里有 permissions.request',
-    iReq > 0,
-    iReq > 0 ? `@+${iReq}` : '没有 ⇒ 截图权限永远拿不到',
-  );
-  check(
-    'permissions.request 出现在该处理器**第一个 await 之前**',
-    iReq > 0 && iAwait >= 0 && iReq < iAwait,
-    `request@+${iReq} await@+${iAwait}（用户手势在 await 之后就失效了）`,
-  );
+  check('开录处理器不再申请主机权限（只用 activeTab + shot.start）', idxHandler > 0 && !/permissions\s*\.\s*(request|remove)/.test(body) && body.includes("kind: 'shot.start'"));
+  check('弹窗按钮文案限定为当前页签', popup.includes('录制当前页签') && !popup.includes('录制整个浏览器'));
 }
-
 const shotPage = code('ui/shot/shot.ts');
 if (shotPage) {
-  check('自动截图页有「授予截图权限」的入口（permissions.request）', shotPage.includes('permissions.request'));
-  check('自动截图页用 permissions.contains 判断当前是否已授权', shotPage.includes('permissions.contains'));
+  check('自动截图页不再申请或回收全站权限', !/permissions\s*\.\s*(request|remove|contains)/.test(shotPage));
 }
 const shotHtml = raw('ui/shot/shot.html');
 if (shotHtml) {
-  check('shot.html 有授权横幅 #perm-bar 与按钮 #grant', shotHtml.includes('id="perm-bar"') && shotHtml.includes('id="grant"'));
+  check('shot.html 不再有全站授权横幅与按钮', !shotHtml.includes('id="perm-bar"') && !shotHtml.includes('id="grant"') && !shotHtml.includes('在所有网站上读取数据'));
 }
 
-console.log('\n=== ② 录制范围是整个浏览器 ===');
+const cs = code('background/content-scripts.ts');
+check('存在按站点动态注册内容脚本的模块', Boolean(cs && cs.length > 1000));
+if (cs) {
+  check('动态脚本只注册用户逐站点授权的 origin（排除全站通配/云 API）',
+    cs.includes("origin === '<all_urls>' || origin === '*://*/*'") && cs.includes('CLOUD_HOSTS') && cs.includes('url.hostname.includes(\'*\')'));
+  check('未同意隐私政策时不注册任何内容脚本', /const consent = await hasCurrentPrivacyConsent\(\);\s*const origins = consent \? await grantedSiteOrigins\(\) : \[\];/.test(cs));
+  check('注册前会清理旧注册（防止撤销授权后残留）', cs.includes('unregisterContentScripts') && cs.includes('registerContentScripts(scripts)'));
+  check('翻译内容脚本仅在翻译开关开启时注册', cs.includes('if (settings.translate_enabled)') && cs.includes('content/translate.js'));
+  check('权限/同意/翻译开关变化都会重新同步注册', ['permissions.onAdded.addListener', 'permissions.onRemoved.addListener', 'changes[PRIVACY_CONSENT_KEY]', 'changes.translate_enabled'].every((s) => cs.includes(s)));
+  check('旧版全站通配授权会被主动撤销', cs.includes('revokeLegacyBroadGrant') && cs.includes("'*://*/*'"));
+}
+
+console.log('\n=== ② 录制范围仅开始时选中的当前页签 ===');
 const capture = code('background/core/shot-capture.ts');
 check('shot-capture.ts 存在且非空', Boolean(capture && capture.length > 4000));
 if (capture) {
-  // 窗口过滤比较
-  const windowFilters = [...capture.matchAll(/(?:running|state|active)\.windowId\s*!==|tab\.windowId\s*!==/g)];
-  check(
-    '没有按 windowId 过滤页签（多窗口录制的前提）',
-    windowFilters.length === 0,
-    windowFilters.length > 0 ? `${windowFilters.length} 处窗口比较` : '零处',
-  );
-  check('开录时会把录制器铺到整个浏览器（attachAllTabs）', /attachAllTabs\s*\(/.test(capture));
-  // attach 函数定义位置
-  const iDef = capture.indexOf('async function attachAllTabs');
-  const iCall = capture.indexOf('await attachAllTabs(');
-  check('attachAllTabs 既有定义也被 startShot 调用', iDef > 0 && iCall > 0, `def@${iDef} call@${iCall}`);
-  // 停止时的页签查询
-  const removals = [...capture.matchAll(/chrome\.tabs\.query\(\{([^}]*)\}\)/g)].map((m) => m[1].trim());
-  check(
-    'onRemoved 收尾用的是全浏览器 tabs.query({})',
-    removals.some((a) => a === ''),
-    `query 形态=${JSON.stringify(removals)}`,
-  );
-  check(
-    '最后一页签关掉才收尾（reason 文案还在）',
-    capture.includes('录制的页签都已关闭'),
-  );
-  check(
-    '站点授权 pattern 用不带端口的 host（match pattern 不接受端口）',
-    capture.includes('const pattern = `*://${hostBare}/*`'),
-  );
-  check('截图失败不再整体抛出（降级为"只记文字"）', /hasImage:\s*false|hasImage: false|image = null/.test(capture) || capture.includes('没有截图权限'));
+  check('只记录开始所选页签的事件', capture.includes("if (tabId !== running.tabId)") && capture.includes('只记录开始时选中的当前页签'));
+  check('不再把录制器铺到整个浏览器的其他页签', !/attachAllTabs\s*\(/.test(capture) && !/onActivated/.test(capture) && !/chrome\.tabs\.query\(\{\}\)/.test(capture));
+  check('页签刷新只为录制页签重挂录制器',
+    /onUpdated\.addListener[\s\S]*?!running \|\| tabId !== running\.tabId[\s\S]*?injectRecorder\(tabId, running\.sessionId\)/.test(capture));
+  check('关闭录制页签才收尾并给出明确原因', capture.includes("reason: '录制的页签已关闭'"));
+  check('非前台页签跳过截图（只记文字）', capture.includes('if (!tab.active)') && capture.includes('页签不在前台，跳过截图'));
+  check('截图权限失败降级为只记文字并提示点扩展图标重试', capture.includes('当前页签没有临时截图权限') && capture.includes('请点击工具栏扩展图标后重试'));
 }
 
 console.log('\n=== ③ 只框选目标，不铺遮罩 ===');
@@ -124,7 +110,7 @@ console.log('\n=== ④ 导出文档可读且 md 自带图片 ===');
 const docx = code('shared/docx.ts');
 check('docx.ts 存在且非空', Boolean(docx && docx.length > 4000));
 if (docx) {
-  check('docx 带默认样式 word/styles.xml', docx.includes("word/styles.xml") && docx.includes('[Content_Types].xml'));
+  check('docx 带默认样式 word/styles.xml', docx.includes('word/styles.xml') && docx.includes('[Content_Types].xml'));
   check('docx 的默认字体含中文 eastAsia', docx.includes('eastAsia'));
   check('docx 有页脚页码（footerReference）', docx.includes('footerReference') && docx.includes('PAGE'));
   check('docx 用真表格（w:tbl）承载信息与附录', docx.includes('<w:tbl>'));
@@ -143,7 +129,6 @@ if (markdown) {
 
 if (shotPage) {
   check('导出 md 时传了 embedImages: true', /embedImages:\s*true/.test(shotPage));
-  //   前者在前，用裸字符串比会**假红**（本轮踩过）。
   const iZip = shotPage.indexOf('buildImageZip(');
   const iMd = shotPage.indexOf('buildMarkdown(');
   check('buildImageZip 只服务「导出图片包」，不在 md 路径上', iZip > 0 && iZip > iMd, `zip@${iZip} md@${iMd}`);
@@ -151,8 +136,8 @@ if (shotPage) {
 }
 
 console.log('\n=== ⑤ 自证：读到的都是真文件 ===');
-check('8 份被测源码都在盘上且非空',
-  [popup, shotPage, shotHtml, capture, annotate, docx, markdown].every((s) => Boolean(s && s.length > 400))
+check('被测源码都在盘上且非空',
+  [popup, shotPage, shotHtml, capture, cs, annotate, docx, markdown].every((s) => Boolean(s && s.length > 400))
   && Boolean(manifest.permissions?.length));
 
 const passed = results.filter(Boolean).length;

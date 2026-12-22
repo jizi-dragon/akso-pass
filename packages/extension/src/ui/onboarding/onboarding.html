@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>隐私告知与授权 · Akso Pass</title>
+    <link rel="stylesheet" href="../theme.css" />
+    <link rel="stylesheet" href="onboarding.css" />
+  </head>
+  <body>
+    <main class="ob-wrap">
+      <header class="ob-head">
+        <img src="../../assets/Icon48.png" alt="" width="44" height="44" />
+        <div>
+          <h1>欢迎使用 Akso Pass</h1>
+          <p>多账号并行工作台 · <span id="version">v—</span></p>
+        </div>
+      </header>
+
+      <section class="card ob-card">
+        <h2>使用前请阅读隐私告知</h2>
+        <p>
+          Akso Pass 只有在您明确同意本告知后，才会启用站点页面脚本与翻译功能。
+          不同意不会影响您查看本页；您可以随时回来撤回同意或调整授权。
+          完整说明见
+          <a id="policy-link" href="https://www.dragonrain.top/privacy/akso-pass" target="_blank" rel="noopener noreferrer">《Akso Pass 隐私政策》</a>。
+        </p>
+
+        <div class="ob-grid">
+          <article>
+            <h3>站点访问</h3>
+            <p>仅访问您在「账号中心 → 站点管理」中逐个添加并授权的站点。扩展按这些站点动态启用账号隔离、自动登录等页面脚本；不会申请全站通配权限。</p>
+          </article>
+          <article>
+            <h3>翻译（可选）</h3>
+            <p>翻译默认关闭。您在翻译面板主动开启后，所翻译的文本会直接发送到网易有道 / MyMemory；若您自行配置 DeepSeek API Key，还会发送到 api.deepseek.com。请求不经过 Akso Pass 服务器。</p>
+          </article>
+          <article>
+            <h3>本机与云端数据</h3>
+            <p>账号元数据保存在 akso-cloud 云端账号库；登录云端使用您的云端会话。DeepSeek Key、翻译历史与临时登录凭据只存于本次浏览器会话或内存，关闭浏览器即清除，不落盘、不同步（登录凭据只存于扩展后台内存）。</p>
+          </article>
+          <article>
+            <h3>自动截图（可选）</h3>
+            <p>仅在您点击「录制当前页签」后，使用浏览器 activeTab 临时权限读取当前页签画面，录制内容保存在本机扩展数据库，由您导出或删除。</p>
+          </article>
+          <article>
+            <h3>网络连接</h3>
+            <p>扩展会连接 akso-cloud（www.dragonrain.top）进行登录、账号库、更新检查与公告；仅在您使用对应功能时连接所选翻译服务。不使用远程代码、分析 SDK 或广告。</p>
+          </article>
+          <article>
+            <h3>您的选择</h3>
+            <p>可在浏览器扩展详情中撤销任一站点授权；在本页撤回同意将立即停用页面脚本和翻译并清除敏感内存数据。卸载扩展会清除全部本地数据。</p>
+          </article>
+        </div>
+
+        <div id="first-consent" class="ob-consent">
+          <label class="ob-check">
+            <input id="agree-check" type="checkbox" />
+            <span>我已阅读并理解上述告知及《Akso Pass 隐私政策》</span>
+          </label>
+          <div class="ob-actions">
+            <button id="agree-btn" class="btn-primary" type="button" disabled>同意并继续</button>
+            <button id="decline-btn" class="btn-ghost" type="button">暂不同意</button>
+          </div>
+        </div>
+
+        <div id="accepted-panel" class="ob-consent hidden">
+          <p class="ob-ok">已同意当前版本隐私政策（<span id="accepted-at">—</span>）。</p>
+          <div class="ob-actions">
+            <a class="btn-primary" href="../parallel/parallel.html">打开账号中心</a>
+            <a class="btn-ghost" href="../translate/translate.html">打开翻译面板</a>
+            <button id="revoke-btn" class="btn-ghost" type="button">撤回同意并清除内存数据</button>
+          </div>
+        </div>
+
+        <p id="ob-feedback" class="ob-feedback" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+    <script src="onboarding.js"></script>
+  </body>
+</html>

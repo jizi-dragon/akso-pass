@@ -1,4 +1,4 @@
-// 截图判据的反证
+// 截图判据的反证（对应当前商店合规版 verify-shot.mjs）
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,35 +10,68 @@ const SRC = join(ROOT, 'packages', 'extension', 'src');
 const EXT = join(ROOT, 'packages', 'extension');
 const CHECK = join(HERE, 'verify-shot.mjs');
 
-// 反证用例表
+function edit(file, find, replace) {
+  const original = readFileSync(file, 'utf8');
+  const crlf = original.includes('\r\n');
+  const norm = (s) => s.replace(/\r\n/g, '\n');
+  const src = norm(original);
+  const needle = norm(find);
+  if (src.split(needle).length !== 2) {
+    throw new Error(`injection anchor hits ${src.split(needle).length - 1} times in ${file}`);
+  }
+  writeFileSync(file, crlf ? norm(src.replace(needle, norm(replace))).replace(/\n/g, '\r\n') : src.replace(needle, norm(replace)), 'utf8');
+  return original;
+}
+
 const CASES = [
   {
     file: join(EXT, 'manifest.json'),
-    find: ',\r\n    "<all_urls>"',
-    replace: '',
-    expect: 'manifest 的可选主机权限里有「所有网站」',
-    why: '没有 all-sites 权限 ⇒ captureVisibleTab 必然抛错，每步都只剩文字',
+    find: '  "action": {',
+    replace: '  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content/title-hook.js"] }],\n  "action": {',
+    expect: 'manifest 不再静态注入全站内容脚本',
+    why: '恢复静态 <all_urls> 内容脚本会让商店审核认为扩展要求全站常驻访问',
   },
   {
-    file: join(SRC, 'ui/popup/popup.ts'),
-    find: "shotRunning === null ? chrome.permissions.request({ origins: ['<all_urls>'] })",
-    replace: "shotRunning === null ? (await Promise.resolve(), chrome.permissions.request({ origins: ['<all_urls>'] }))",
-    expect: 'permissions.request 出现在该处理器**第一个 await 之前**',
-    why: '手势在 await 之后失效 ⇒ 授权气泡不弹',
+    file: join(EXT, 'manifest.json'),
+    find: '  "host_permissions": [\n    "https://www.dragonrain.top/downloads/*",',
+    replace: '  "host_permissions": [\n    "*://*/*",\n    "https://www.dragonrain.top/downloads/*",',
+    expect: 'host_permissions 不含全站通配',
+    why: '把通配写进必选主机权限会触发全站读取警告，且启动时无法按需授权',
+  },
+  {
+    file: join(SRC, 'background/content-scripts.ts'),
+    find: "      if (!origin || origin === '<all_urls>' || origin === '*://*/*') continue;",
+    replace: '      if (!origin) continue;',
+    expect: '动态脚本只注册用户逐站点授权的 origin',
+    why: '不过滤全站通配/云 API 会把脚本注册到所有站点',
+  },
+  {
+    file: join(SRC, 'background/content-scripts.ts'),
+    find: '  const consent = await hasCurrentPrivacyConsent();',
+    replace: '  const consent = true;',
+    expect: '未同意隐私政策时不注册任何内容脚本',
+    why: '未同意隐私政策就注入内容脚本不符合默认关闭',
   },
   {
     file: join(SRC, 'background/core/shot-capture.ts'),
-    find: 'if (running && running.sessionId === sessionId) {',
-    replace: 'if (running && running.windowId !== 0) return false;\r\n  if (running && running.sessionId === sessionId) {',
-    expect: '没有按 windowId 过滤页签',
-    why: '按窗口过滤 ⇒ 新窗口/新页签的操作全丢（本功能的原始缺陷）',
+    find: "  if (tabId !== running.tabId) {\n    return { ok: false, error: '只记录开始时选中的当前页签' };",
+    replace: "  if (false) {\n    return { ok: false, error: '只记录开始时选中的当前页签' };",
+    expect: '只记录开始所选页签的事件',
+    why: '不限制页签就会把其他页签的记录混进录制',
   },
   {
     file: join(SRC, 'background/core/shot-capture.ts'),
-    find: 'const pattern = `*://${hostBare}/*`;',
-    replace: 'const pattern = `*://${host}/*`;',
-    expect: '站点授权 pattern 用不带端口的 host',
-    why: 'match pattern 不接受端口 ⇒ 带端口的站点永远"缺少授权"',
+    find: "    const running = await loadActive();\n    if (!running || tabId !== running.tabId) return;\n    try {\n      await injectRecorder(tabId, running.sessionId);",
+    replace: "    const running = await loadActive();\n    if (!running) return;\n    try {\n      await injectRecorder(tabId, running.sessionId);",
+    expect: '页签刷新只为录制页签重挂录制器',
+    why: '刷新其他页签也重挂录制器会扩大录制范围',
+  },
+  {
+    file: join(SRC, 'background/core/shot-capture.ts'),
+    find: '  if (!tab.active) {',
+    replace: '  if (false) {',
+    expect: '非前台页签跳过截图（只记文字）',
+    why: '对非前台页签截图会截到别的页面，属于错误取证',
   },
   {
     file: join(SRC, 'shared/shot-annotate.ts'),
@@ -69,7 +102,6 @@ function check(label, ok, detail = '') {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${label}${detail ? '  ' + detail : ''}`);
 }
 
-/** 跑一次判据，返回 {code, out} */
 function runCheck() {
   const r = spawnSync(process.execPath, [CHECK], { cwd: ROOT, encoding: 'utf8' });
   return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
@@ -81,20 +113,19 @@ check('基线：verify-shot.mjs 全绿', base.code === 0, `exit=${base.code}`);
 
 for (const [i, c] of CASES.entries()) {
   console.log(`\n=== 反证 ${i + 1}/${CASES.length}：${c.why} ===`);
-  const original = readFileSync(c.file, 'utf8');
-  if (!original.includes(c.find)) {
-    check(`注入点存在（${c.file.split(/[\\/]/).slice(-2).join('/')}）`, false, '找不到要替换的片段 ⇒ 这条反证是空的');
+  let original;
+  try {
+    original = edit(c.file, c.find, c.replace);
+  } catch (e) {
+    check('注入点存在且唯一', false, e instanceof Error ? e.message : String(e));
     continue;
   }
   try {
-    writeFileSync(c.file, original.replace(c.find, c.replace));
     const bad = runCheck();
-    const failLine = bad.out
-      .split(/\r?\n/)
-      .find((line) => line.includes('FAIL') && line.includes(c.expect));
+    const failLine = bad.out.split(/\r?\n/).find((line) => line.includes('FAIL') && line.includes(c.expect));
     check(`注入缺陷后变红，且红的是「${c.expect}」`, bad.code === 1 && Boolean(failLine), failLine ? '命中' : `exit=${bad.code}`);
   } finally {
-    writeFileSync(c.file, original);
+    writeFileSync(c.file, original, 'utf8');
   }
 }
 

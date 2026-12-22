@@ -106,11 +106,16 @@ check('翻译面板有「点图标时填充输入框」开关',
 check('开关关闭时标题/说明改为复制',
   /iconPathTitle\.textContent = fill \? '点图标回填原文' : '点图标复制译文'/.test(translateUi)
   && /iconActionDesc\.textContent = fill/.test(translateUi));
-check('默认值保持旧行为（填充开启）', /icon_fill_enabled: true/.test(translateSettings));
+check('隐私默认关闭：总开关、悬浮图标、点图标填充都默认 false',
+  /translate_enabled: false/.test(translateSettings)
+  && /floating_icon_enabled: false/.test(translateSettings)
+  && /icon_fill_enabled: false/.test(translateSettings));
 check('内容脚本按开关分流到填充/剪贴板',
   /settings\.icon_fill_enabled/.test(translateContent)
   && /writeClipboard\(reply\.text/.test(translateContent));
-check('用户手册说明该开关', /点图标时填充输入框/.test(manual) && /只复制到剪贴板/.test(manual));
+check('用户手册说明该开关且标明默认关闭', /点图标时填充输入框/.test(manual) && /只复制到剪贴板/.test(manual) && /默认关闭/.test(manual));
+check('用户手册写明内容脚本/联网翻译需先同意隐私告知',
+  /隐私告知/.test(manual) && /默认关闭/.test(manual) && /storage\.session/.test(manual));
 
 console.log('\n=== 6. 翻译快捷键 ===');
 check('manifest 翻译快捷键是 Ctrl+X',

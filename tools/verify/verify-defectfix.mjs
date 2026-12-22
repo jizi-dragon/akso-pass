@@ -371,32 +371,21 @@ console.log('\n=== H. 授权判定不得被扩展自己的通配声明弄真（v
     }
   }
 
-  // 手势路径必须同步发起
-  const wide = functionBody(parCode, 'function requestWideHostPermission(');
-  if (!wide) {
-    fail('找不到 `requestWideHostPermission()` —— 登录那一次手势里就没有地方要通配授权了，'
-      + '结果是每换一个站点都会弹一次窗（用户明确要求不要再看到授权这件事）');
+  // 2026-12-22 商店合规收紧：不再申请全站通配；只按具体站点请求。
+  if (/function\s+requestWideHostPermission\s*\(/.test(parCode)) {
+    fail('仍存在 `requestWideHostPermission()` —— 商店版不得申请全站通配授权');
   } else {
-    const body = wide.slice(wide.indexOf('{') + 1).split('\n').map((l) => l.trim());
-    // 手势路径分段检查
-    const joined = wide.split('\n')
-      .filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*') && !l.trim().startsWith('/*'))
-      .join(' ');
-    const firstStmt = joined.slice(joined.indexOf('{') + 1).split(';')[0].trim();
-    if (!/^return\s+chrome\.permissions\s*\.\s*request\(/.test(firstStmt)) {
-      fail('`requestWideHostPermission()` 的**第一句可执行代码**不是 `chrome.permissions.request(...)` —— '
-        + `实际是 \`${firstStmt.slice(0, 80)}\`。晚一步用户手势就失效，Chrome 会`
-        + '**不弹窗、不报错、返回 false**（本仓 v4.2.7 / v4.2.9 连着栽过两次）');
-    } else {
-      ok('通配授权在函数第一句就发起（手势未失效）');
-    }
+    ok('不再定义全站通配授权函数');
   }
-
-  if (!/authReloginBtn\.addEventListener\(\s*'click'/.test(parCode)
-    || !/capture:\s*true/.test(parCode)) {
-    fail('登录按钮上没有捕获阶段的授权监听器 ⇒ 手势可能先被设备流那一路的 await 吃掉');
+  if (/permissions\s*\.\s*request\([^)]*\*:\/\/\*\/\*/.test(parCode)) {
+    fail('`permissions.request()` 仍申请 `*://*/*` —— 应在用户手势里只申请具体站点');
   } else {
-    ok('登录按钮上挂了捕获阶段的授权监听器');
+    ok('权限请求不含全站通配 origin');
+  }
+  if (/authReloginBtn\.addEventListener\('click',\s*\(\)\s*=>\s*void\s+retryDeviceLogin\(\)\)/.test(parCode)) {
+    ok('登录按钮只绑定设备流重试，不再挂全站授权监听');
+  } else {
+    fail('登录按钮的点击路径与预期不符：应只调用 retryDeviceLogin，不申请全站授权');
   }
 }
 

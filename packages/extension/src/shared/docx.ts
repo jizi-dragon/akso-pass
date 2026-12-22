@@ -351,7 +351,7 @@ export function buildDocx(opts: { title: string; subtitle?: string; meta?: DocxM
         );
       } else {
         body.push(
-          para(run('（这一步没有截图：录制时该页签不在前台，或还没授予截图权限）', {
+          para(run('（这一步没有截图：录制时页面不在前台，或临时授权已失效）', {
             size: 18,
             color: 'B45309',
             italic: true,

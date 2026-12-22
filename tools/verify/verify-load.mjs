@@ -134,6 +134,8 @@ try {
     'ui/shot/shot.html',
     // 4.7.9：个人中心
     'ui/profile/profile.html',
+    // 4.9.1：隐私告知与授权
+    'ui/onboarding/onboarding.html',
   ];
   // 源码里的 html 清单
   const htmlOnDisk = readdirSync(path.join(root, 'packages', 'extension', 'src', 'ui'), { recursive: true })
