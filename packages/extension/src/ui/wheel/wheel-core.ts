@@ -3,6 +3,7 @@
 import type { ParallelAccount, ParallelAccountStatus } from '../../shared/types';
 
 export type WheelAccount = Pick<ParallelAccount, 'id' | 'tabName' | 'username' | 'color' | 'box'> &
+  Partial<Pick<ParallelAccount, 'siteHost'>> &
   Partial<ParallelAccountStatus>;
 
 /** 缺省盒子名（调用方可通过参数传入自定义名） */

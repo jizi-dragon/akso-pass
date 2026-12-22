@@ -925,6 +925,47 @@ async function resolveFavoriteTarget(
 }
 
 chrome.runtime.onMessage.addListener((req: unknown, sender, sendResponse) => {
+  // Alt+Q 既可能来自扩展轮盘页，也可能来自页内浮层（content script 调不到 permissions API）。
+  // 浮层把目标站点的精确 origin 一起带来，这里必须在任何 await 之前同步发起权限申请，
+  // 才能保留这次点击的用户手势；授权成功后才进入正常的 par.open 流程。
+  const wheelOpen = req as { kind?: string; permissionOrigin?: unknown } | null;
+  if (
+    wheelOpen &&
+    wheelOpen.kind === 'par.open' &&
+    typeof wheelOpen.permissionOrigin === 'string' &&
+    wheelOpen.permissionOrigin
+  ) {
+    const permissionOrigin = wheelOpen.permissionOrigin;
+    try {
+      const asked = chrome.permissions.request({ origins: [permissionOrigin] });
+      void asked
+        .then(async (granted) => {
+          if (!granted) {
+            log.info('Alt+Q 站点授权未获允许：%s', permissionOrigin);
+            sendResponse({
+              kind: 'par.open',
+              result: { ok: false, error: '未获得站点访问授权，已取消打开该账号。' },
+            });
+            return;
+          }
+          // 不要抢在动态内容脚本注册完成前打开新页签，否则首屏可能错过 auto-login。
+          await syncRegisteredContentScripts();
+          sendResponse(await dispatch(req as RuntimeRequest, sender));
+        })
+        .catch((e: unknown) => {
+          const message = e instanceof Error ? e.message : String(e);
+          log.warn('Alt+Q 请求站点授权失败 %s：%s', permissionOrigin, message);
+          sendResponse({ kind: 'par.open', result: { ok: false, error: `请求站点访问授权失败：${message}` } });
+        });
+      return true;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      log.warn('Alt+Q 请求站点授权失败 %s：%s', permissionOrigin, message);
+      sendResponse({ kind: 'par.open', result: { ok: false, error: `请求站点访问授权失败：${message}` } });
+      return false;
+    }
+  }
+
   if (
     req &&
     typeof req === 'object' &&

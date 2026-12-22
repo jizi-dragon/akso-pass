@@ -1,6 +1,6 @@
 # 安全模型与残余风险
 
-适用版本：**v4.9.2**（2026-12-22 Chrome 应用商店合规整改 + 授权撤销/引导页/头像回归修复）。本文回答三个问题：**保护什么**、
+适用版本：**v4.9.3**（2026-12-22 Chrome 应用商店合规整改 + 授权撤销/引导页/头像/Alt+Q 自动授权修复）。本文回答三个问题：**保护什么**、
 **防谁**、**哪些风险是有意接受而不是漏修**。改动涉及信任边界时，请同步更新本文与
 `tools/verify/verify-frameisolation.mjs` 的对应断言；权限、隐私同意与内存存储边界另见第四节之后的
 「4.9.1 隐私与权限基线」。
@@ -107,7 +107,7 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
 ### 4.9.1 隐私与权限基线（2026-12-22 Chrome 应用商店整改）
 
 - **静态 `content_scripts` 已移除**：`manifest.json` 只保留 `optional_host_permissions: ["*://*/*"]`
-  作为站点管理页在用户手势里逐个请求具体 origin 的入口；没有 `<all_urls>` host 权限，不再申请
+  作为站点管理页、账号卡「打开」及 Alt+Q 轮盘选择时在用户手势里逐个请求具体 origin 的入口；没有 `<all_urls>` host 权限，不再申请
   「在所有网站上读取数据」。`permissions` 保留 `tabs/activeTab/scripting/cookies/storage/webRequest/
   declarativeNetRequestWithHostAccess/webNavigation/alarms`，每一项均在 `docs/INSTALL.md` 权限表写明用途。
 - **同意先于注入**：首次安装（或升级后未同意新政策）打开 `ui/onboarding/onboarding.html`，同意前
@@ -187,6 +187,7 @@ node tools/verify/verify-load.mjs               # 真装 Chromium，20 项
 | 翻译、悬浮图标、点击填充默认开启；翻译数据出站告知不足 | 三项默认关闭；未同意 fail-closed；面板常驻隐私链接与可撤回同意 | 4.9.1 | `verify-permgates`；`verify-user-docs` |
 | 自动截图需「在所有网站上读取数据」且接入新开/其他页签 | 改为工具栏弹窗手势授予的 `activeTab`，只录当前页签；事件绑定 sender/tab/session | 4.9.1 | `verify-shot` 47/47；`verify-falsify-shot` 12/12 |
 | 4.9.1 撤销旧全站通配时用通配模式调 `permissions.remove()`，把用户已批的站点授权和云端必需权限一并删掉，内容脚本无法注册，Alt+Q 不自动填账密 | 先 `getAll()` 只移除真实存在的全站通配项；站点 pattern 去端口；补回归判据并做 Chromium 端到端自动填充验证 | 4.9.2 | `verify-shot` 47/47；`verify-falsify-shot` 12/12 |
+| Alt+Q 在未授权站点只能先到站点管理手动授权，或误以为轮盘无反应 | 轮盘选择把目标站点交给 SW，在消息处理同步栈内 `permissions.request`；允许后先等待该站点的动态脚本登记完成再打开账号页，拒绝则取消；独立轮盘与页面内浮层两条路径都验证手势传入 | 4.9.3 | `verify-altq-grant` 11/11；Chromium 原生权限弹窗端到端 |
 | 云端 token、平台令牌、DeepSeek Key、翻译历史落盘 `storage.local` | 改 `chrome.storage.session` 或 SW 内存，升级迁移并清旧键；撤回同意清内存凭据 | 4.9.1 | `verify-permgates`；`verify-user-docs` |
 
 **已决策（2026-11-05，产品确认「都不用改」；第 2 条已被 2026-12-22 的 4.9.1 合规决定取代）**：

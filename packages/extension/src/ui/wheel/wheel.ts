@@ -10,6 +10,7 @@ import {
   type WheelAccount,
 } from './wheel-core';
 import { buildAccountGrid } from './grid-core';
+import { hostPermissionPattern } from '../../shared/site-origin';
 
 // 小窗 logger
 const log = getForwardingLogger('wheel');
@@ -90,8 +91,15 @@ async function fetchPages(): Promise<{
 
 async function pick(accountId: string): Promise<void> {
   try {
+    const account = pages.flatMap((p) => p.accounts).find((a) => a.id === accountId);
+    const siteHost = account?.siteHost?.trim() ?? '';
     // ★ source:'wheel' 让 SW 只在真的成功打开/切换后记一次（失败/离线不计）
-    await chrome.runtime.sendMessage({ kind: 'par.open', id: accountId, source: 'wheel' });
+    await chrome.runtime.sendMessage({
+      kind: 'par.open',
+      id: accountId,
+      source: 'wheel',
+      ...(siteHost ? { permissionOrigin: hostPermissionPattern(siteHost) } : {}),
+    });
   } finally {
     window.close();
   }

@@ -17,6 +17,7 @@ import { getLogger } from '../../shared/log';
 import { stampLocal } from '../../shared/time';
 import { appendRing } from './ring-write';
 import { setPendingAutoLogin } from './auto-login-cache';
+import { hostPermissionPattern } from '../../shared/site-origin';
 
 // 本模块 logger（热路径）
 const log = getLogger('parallel-session');
@@ -109,7 +110,7 @@ async function isEnforceable(host: string): Promise<boolean> {
   }
   let granted = false;
   try {
-    granted = await chrome.permissions.contains({ origins: [`*://${host}/*`] });
+    granted = await chrome.permissions.contains({ origins: [hostPermissionPattern(host)] });
   } catch {
     granted = false;
   }

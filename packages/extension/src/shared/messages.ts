@@ -58,7 +58,7 @@ export type RuntimeRequest =
   | { kind: 'par.toggleBox'; name: string }
   | { kind: 'par.bindBoxSite'; name: string; siteId: string }
   | { kind: 'par.delete'; id: string }
-  | { kind: 'par.open'; id: string; forceNewTab?: boolean; source?: 'wheel' }
+  | { kind: 'par.open'; id: string; forceNewTab?: boolean; source?: 'wheel'; permissionOrigin?: string }
   | { kind: 'par.grantChanged' }
   | { kind: 'shot.start'; tabId: number }
   | { kind: 'shot.stop'; sessionId: string }

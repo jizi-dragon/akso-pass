@@ -1,6 +1,6 @@
 # akso-pass · 多账号并行
 
-[![version](https://img.shields.io/badge/version-4.9.2-informational)](#安装)
+[![version](https://img.shields.io/badge/version-4.9.3-informational)](#安装)
 
 纯浏览器扩展（Chrome / Edge，MV3）：在同一个浏览器窗口里同时在线多个内部低代码平台账号。每个账号一个独立标签页，账号之间存储、Cookie、请求头、缓存、Service Worker 与 IndexedDB 全链路隔离；账号轮盘（Alt+Q / Ctrl+Shift+Q）一键切换。账号与口令由服务端加密保管。
 
@@ -31,6 +31,7 @@
 
 - 默认**不注册任何页面内容脚本**，翻译、悬浮图标与点图标回填默认关闭。
 - 站点访问只按你逐个添加的 origin 申请，不再申请 `<all_urls>` 或旧版全站通配常驻权限。
+- 在未授权站点按 **Alt+Q** 呼出账号轮盘并选择账号时，会先弹出该站点的访问授权申请；允许后等价于已授权，继续打开并自动填充，拒绝则取消。
 - 仅云端 API 与下载清单域名是必选主机权限；录制只用点击图标时的 activeTab。
 - 云端令牌、平台账号令牌、DeepSeek API Key、翻译历史、待填写的临时登录凭据仅存扩展内存会话（`chrome.storage.session` 或 Service Worker 内存），关闭浏览器即失；不再落盘到 `chrome.storage.local`，升级时会迁移并清理旧副本。
 - 翻译内容会直接发送给所选第三方翻译引擎；自动截图内容仅保存在本机并可由您删除。
