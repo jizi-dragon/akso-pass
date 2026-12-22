@@ -1,3 +1,15 @@
+## 4.9.0（2026-12-22）
+
+**正式版：项目管理、环境标识与云端下载体验升级**
+
+本版本汇总 4.8.1～4.8.5：
+
+- 项目管理升级为「项目 → 站点 → 账号」层级视图：项目组卡片可折叠，站点卡片可展开账号列表；顶部统一「＋ 添加站点」入口，弹窗可选择所属项目、站点标记并同时创建同名盒子。
+- 站点支持项目分组与标记（云端 / 配置 / 验证 / 生产 / 其他）；删除项目需输入 akso-cloud 登录密码。页签图标与站点徽章按环境上色：云端蓝、配置绿、验证橙、生产红、其他灰。
+- 更新下载统一走云端 COS，不再跳转 GitHub Releases；无云端会话或换取链接失败时回到云端下载页。
+- 修复 Edge 浏览器登录时并发权限请求导致的静默失败；登录失败会先打开设备授权面板并显示可操作的错误提示。
+- 「配置环境」与「验证环境」的提醒颜色对调：配置为绿色、验证为橙色。
+
 ## 4.8.5（2026-12-20）
 
 **对调「配置环境」和「验证环境」的提醒颜色**
@@ -15,6 +27,13 @@
 - 改法：`ensureCloudOriginPermission()` 只做 `chrome.permissions.contains()`，不再并发请求（云端 API 的 host 权限由 `manifest.host_permissions` 提供；全网通配授权仍由 capture 监听在用户手势内单独发起一次）；失败路径先 `openDevicePanel()` 再 `showDeviceError()`，并给出可操作文案。顺带清理 `ui/profile`、`ui/shot` 里残留的硬编码 `chrome://extensions`，统一走 `extensionsPageText()`（Edge 显示 `edge://extensions`）；`verify-edge.mjs` 的 `OWN_PAGES` 补上 `ui/profile/profile.html` 与 `ui/shot/shot.html`。
 - 判据：`verify-edge.mjs` 新增两条静态断言（`ensureCloudOriginPermission` 体内只允许 contains、不允许 request；`retryDeviceLogin` 必须先打开设备面板再显示错误）+ 页面清单覆盖 6 个自有页面 ⇒ **31/31**；`verify-defectfix.mjs` 仍 OK（H 节对 `requestWideHostPermission`、capture 监听与 `ensureHostPermission` 的要求未变）；用 mock 让通配授权保持 pending、第二次 `permissions.request` 抛错后，点击登录仍能打开设备面板并跳转 `/authorize`（`tmp/probe-edge-concurrent.mjs`）。
 - 版本：`4.8.4`（三处同步）；未打包 release。
+
+## 4.8.3（2026-12-16）
+
+**项目管理升级为层级树：项目 → 站点 → 账号，项目组可折叠**
+
+- 管理页「站点管理」改为「项目管理」：项目为顶层卡片组，站点列在所属项目内，不归属任何项目的站点集中到「未分组站点」；项目组卡片可折叠，点击站点卡片的账号数可就地展开账号列表。
+- 新建站点统一入口：「＋ 添加站点」弹窗可选择归属项目、填写站点标记，并选择是否同时创建同名盒子；已有站点也可以单独调整所属项目。
 
 ## 4.8.2（2026-12-14）
 
