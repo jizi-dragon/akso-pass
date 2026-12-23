@@ -81,5 +81,5 @@ export async function clearMemorySecrets(
   } catch {
     // 浏览器版本不支持 session 已由读取侧兜底
   }
-  await localArea.remove(['ql:llmSettings', 'ql:translateHistory', 'ql:cloudAuth']);
+  await localArea.remove(['ql:llmSettings', 'ql:translateHistory', 'ql:cloudAuth', 'ql:llmKeyMemory']);
 }

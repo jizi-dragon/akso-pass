@@ -340,12 +340,48 @@
   border: 1px solid var(--sb-border);
 }
 
+.t-llm-lost {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.t-llm-lost-copy {
+  display: flex;
+  flex: 1 1 360px;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 240px;
+}
+
+.t-llm-lost-copy b {
+  font-size: var(--fs-13);
+  font-weight: 700;
+}
+
+.t-llm-lost-copy span {
+  line-height: 1.65;
+}
+
+.t-llm-lost-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
 .t-llm {
   margin-top: var(--sp-4);
   padding: var(--sp-4);
   border: 1px dashed var(--sb-border-strong);
   border-radius: var(--sb-radius);
   background: var(--sb-surface-2);
+}
+
+.t-llm.is-lost {
+  border-color: color-mix(in srgb, var(--sb-warning) 55%, transparent);
 }
 
 .t-llm-head {
@@ -372,6 +408,11 @@
 
 .t-llm-state.is-on {
   color: var(--sb-brand);
+  font-weight: 600;
+}
+
+.t-llm-state.is-lost {
+  color: color-mix(in srgb, var(--sb-warning) 68%, var(--sb-text));
   font-weight: 600;
 }
 
@@ -403,6 +444,13 @@
 
 .t-llm-row .t-field {
   flex: 1 1 220px;
+}
+
+.t-llm button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+  pointer-events: none;
 }
 
 .t-llm-feedback {

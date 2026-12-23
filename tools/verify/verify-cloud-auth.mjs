@@ -149,6 +149,7 @@ resetAreas(
     'ql:siteSchemes': [{ host: 'a.example.test', scheme: 'https' }],
     'ql:usageStats': { quickLogin: 1 },
     'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-23', acceptedAt: 1 },
+    'ql:llmKeyMemory': { configuredAt: 123 },
   },
   {
     'ql:llmSettings': { api_key: 'sk-test', model: 'deepseek-flash' },
@@ -165,6 +166,7 @@ check('清凭据同时清 session 的 LLM Key、翻译历史、平台 token 与�
   !('ql:llmSettings' in session.__data) && !('ql:translateHistory' in session.__data) && !('ql:parTokens' in session.__data) && !('sb:pendingAutoLogins:7' in session.__data));
 check('清凭据不动 local 站点授权、统计与隐私同意记录（不误删用户配置）',
   Array.isArray(local.__data['ql:siteSchemes']) && !!local.__data['ql:usageStats'] && local.__data['ql:privacyConsent']?.accepted === true);
+check('撤回同意同时清除 DeepSeek 本地“曾配置”提醒标记（不留失效提示）', !('ql:llmKeyMemory' in local.__data));
 
 const pv = freshConsent();
 check('隐私政策版本已升为 2026-12-23（旧同意需重新确认）', pv.PRIVACY_POLICY_VERSION === '2026-12-23');

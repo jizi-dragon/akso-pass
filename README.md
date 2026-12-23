@@ -1,6 +1,6 @@
 # akso-pass · 多账号并行
 
-[![version](https://img.shields.io/badge/version-4.9.6-informational)](#安装)
+[![version](https://img.shields.io/badge/version-4.9.7-informational)](#安装)
 
 纯浏览器扩展（Chrome / Edge，MV3）：在同一个浏览器窗口里同时在线多个内部低代码平台账号。每个账号一个独立标签页，账号之间存储、Cookie、请求头、缓存、Service Worker 与 IndexedDB 全链路隔离；账号轮盘（Alt+Q / Ctrl+Shift+Q）一键切换。账号与口令由服务端加密保管。
 
@@ -34,6 +34,7 @@
 - 在未授权站点按 **Alt+Q** 呼出账号轮盘并选择账号时，会先弹出该站点的访问授权申请；允许后等价于已授权，继续打开并自动填充，拒绝则取消。
 - 仅云端 API 与下载清单域名是必选主机权限；录制只用点击图标时的 activeTab。
 - 云端登录授权令牌保存在本机扩展存储（`chrome.storage.local`，不参与浏览器账号同步），关闭再打开浏览器仍保持云端登录；退出账号、授权失效、撤回同意或卸载扩展时清除。平台账号令牌、DeepSeek API Key、翻译历史、待填写的临时登录凭据仍只存扩展内存会话（`chrome.storage.session` 或 Service Worker 内存），关闭浏览器即失；不落盘，升级时会迁移并清理旧副本。
+- DeepSeek Key 随会话清除后，扩展会在本机保存一条**不含 Key**的“曾配置过”时间标记，以便在翻译面板提示重新填写；可在面板选择「暂不恢复」、主动清除 Key 或撤回同意时删除。
 - 翻译内容会直接发送给所选第三方翻译引擎；自动截图内容仅保存在本机并可由您删除。
 - 完整隐私政策：<https://www.dragonrain.top/privacy/akso-pass>
 

@@ -44,7 +44,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 
 | 路径 | 内容 | 何时跑 |
 |---|---|---|
-| `verify-*.mjs` | **66 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
+| `verify-*.mjs` | **67 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
 | `_lib/strip-comments.mjs` | ★ **不是判据，是被判据依赖的公共件**：**字符串感知**的注释剥离器。任何"先剥注释再断言"的脚本都必须用它，**不要自己写剥离正则** —— 非贪婪块注释正则**会跨字符串字面量**匹配，把活代码整段吃掉（`PITFALLS #35`）。 | 写新判据时 |
 | `probe-create.mjs` | **诊断探针**（不是断言用例）：打印扩展创建页签时的实际状态，用于排障 | 排查"页签没建起来"类问题时 |
 | `baseline/*-out.txt` | **历史输出基线**（从 `tmp/` 归档）。用于对照"这次运行与上次是否一致" | 回归出现差异时人工比对 |
@@ -132,7 +132,8 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 | **`verify-radius.mjs`** | ★★ **圆角刻度**（静态、秒级，v4.2.12 新增）：① 四档 `8 / 12 / 16 / 999px` 的值等于约定 ② `border-radius` **不许有裸 px**（`50%` 与 `0` 除外）③ 只许引用那四档 ④⑤ Shadow DOM 那份必须带兜底、且兜底值等于令牌值。<br>★★ 起因：本仓圆角是**两档 + 22 处裸值**（`5/6/8/9/10/11/13px` 七种取值挤在 5–13 之间），而 `akso-cloud` 是 `8/12/16`。用户 2026-10-13 拍板「**akso-pass 用 8/12/16**」⇒ **卡片 16px 刻意不变**，动的是中间档（10→12）与原先不存在的小档。<br>★ **为什么放行 `50%` 而不放行 `999px`**：`50%` 是"做成圆"（与元素尺寸成比例，没有第二个合理值，令牌化它只是形式主义）；`999px` 是**胶囊弧度**，那是个具体的设计选择 ⇒ 它现在有令牌了（原先全仓裸写 17 处，想调得搜全仓）。<br>**⑥ 是跨仓判据的“另一端”**：akso-cloud/tools/verify_two_ends_roles.py 拿**两端同名**的选择器逐个比档位（那是**测量**，所以可靠），但它只覆盖两端都存在的名字。而我自己犯过一次错 —— 看名字猜“角色是卡片”，把 akso-cloud 的 .box-option / .import-panel / .batch-bar 一起提到 16px，而本仓是 12px：**一边在修“两端不一致”，一边造了 5 处新的不一致**。⇒ 把这份“名字 → 档”的小名单写死在本条里，本仓改档位时当场红。 | **12/12** | ✘ |
 | **`verify-shot.mjs`** | ★★ **自动截图那一块的四类判据（38 条，静态、秒级，v4.6.1 新增）**：① **截图权限**——`<all_urls>` 必须在 `manifest.json` 的 `optional_host_permissions` 里、`permissions.request` 必须出现在手势处理器的**第一个 `await` 之前**、录制页必须有补授权入口、`tab.active` 为假时只记文字不配图 ② **整浏览器录制**——`shot-capture.ts` 里**没有**按 `windowId` 过滤页签、`attachAllTabs` 有定义也有调用、`onRemoved` 用 `tabs.query({})` 在整个浏览器里补挂、站点授权 pattern 用**不带端口**的 host ③ **只画框不压暗**——`shared/shot-annotate.ts` 里 `fillRect`/`fill()` **零命中**，且 `shot-capture.ts` 不再自带第二份绘制代码 ④ **导出能读**——Word 有 `word/styles.xml`/`footerReference`/`PAGE` 域/`w:tbl`/高度封顶/「操作概览」，Markdown 默认把图片内嵌成 data URI（`buildImageZip` 只留在"导出图片包"那条路径上）。<br>★★ 起因是用户 2026-11-23 提的三点：「**录制整个浏览器**，而不是单个页面」「框选之外黑糊糊的，**只要框**」「文档缺乏阅读性，且**下载的 md 里图片加载不出来**」。三个都不是"功能没写"，而是**写法看起来正常**：`permissions.contains` 返回 true 却不给截、`tabIds` 建了却按 windowId 过滤、md 与 assets.zip 分开下载。<br>★ 其中**端口**那条是 e2e 现场抓出来的真 bug：Chrome 的 match pattern **不接受端口**，`*://host:port/*` 是非法值 ⇒ 非默认端口的站点永远报"缺少站点授权"，而**按提示重授权也没用**。<br>★ **诚实边界**：静态判据只钉"写法还在不在"。`captureVisibleTab` 到底能不能截、新页签到底接没接上，本轮是用一次性 e2e（`tmp/`，不入库）跑真的 Chromium 验的：`tabIds` 从 `[A]` 变成 `[A,B]`，4 步里 3 步带图。 | **38/38** | ✘ |
 | **`verify-altq-grant.mjs`** | **Alt+Q 未授权站点自动申请权限（11 项，静态、秒级，v4.9.3 新增）**：`par.open` 携带 `permissionOrigin`；页面内浮层与独立轮盘都把目标站点经统一 pattern helper 交给 SW；SW 在任何 `await` 前同步调用 `permissions.request`；拒绝返回取消；允许后先 `await syncRegisteredContentScripts()` 再打开页签；`isEnforceable` 共用去端口 helper。 | **11/11** | ✘ |
-| **`verify-cloud-auth.mjs`** | **云端登录持久化与隐私口径回归（26 项，静态、秒级，v4.9.4 新增）**：esbuild 真打包 `cloud-store` / `privacy-consent` 并用假 `chrome.storage` 驱动，验证云端授权写 `storage.local`、模块重启后能读回、旧 session 数据自动迁回并删旧副本、退出/401/403 清理边界、撤回同意清理敏感凭据但保留设置；同时静态断言平台令牌/翻译历史/DeepSeek Key 仍仅在 session 或内存，文档与云端隐私政策不再声称云端登录只靠会话内存。 | **26/26** | ✘ |
+| **`verify-cloud-auth.mjs`** | **云端登录持久化与隐私口径回归（27 项，静态、秒级，v4.9.4 新增）**：esbuild 真打包 `cloud-store` / `privacy-consent` 并用假 `chrome.storage` 驱动，验证云端授权写 `storage.local`、模块重启后能读回、旧 session 数据自动迁回并删旧副本、退出/401/403 清理边界、撤回同意清理敏感凭据及 `ql:llmKeyMemory` 提醒标记但保留设置；同时静态断言平台令牌/翻译历史/DeepSeek Key 仍仅在 session 或内存，文档与云端隐私政策不再声称云端登录只靠会话内存。 | **27/27** | ✘ |
+| **`verify-llm-key.mjs`** | **DeepSeek Key 会话丢失提醒、显式保存与不落盘回归（27 项，v4.9.7 新增）**：引擎层用假 fetch 验证自动模式在有丢失标记时回落免费引擎并附 `notice`、显式 DeepSeek 提示 Key 已被会话清除且不发请求、从未配置/有 Key/API 失败均不误报；真 Chromium 驱动翻译面板验证旧 local Key 自动迁入 session 且 local 只剩时间戳、清 session 后无需刷新出现“已丢失”横幅与自动/显式影响说明、重新填写聚焦、输入后启用「保存 Key」、保存后脱敏回显且 local 永不含 Key 明文、普通保存空 Key 输入不删 Key/标记、暂不恢复与主动清除均删除标记。 | **27/27** | ✔ |
 | **`verify-falsify-shot.mjs`** | **上一条的反证（9 条）**：去掉 `<all_urls>` / 把手势请求挪到 `await` 之后 / 注入按 `windowId` 过滤 / 把 pattern 改回带端口的 `host` / 给标注加一块压暗 `fillRect` / 把 md 的 `embedImages` 默认值改成 false / 整段删掉 `footerReference` —— 每条都必须**变红且红在指名的那条断言上**。<br>★ 三个写法教训（都写在脚本注释里）：① 本仓源码是 **CRLF**，注入锚点里写 `\n` 会"找不到注入点"⇒ **反证是空的**（改用不带换行的锚点）；② 只断言"退出码 1"不够 —— **脚本自己崩了也是 1**，所以必须断言红的是**哪一条**；③ 删 token 要**整段删**，把 `rIdFooter` 改成 `rIdFooterX` 时 `footerReference` 还在，判据不红 ⇒ 假反证。 | **9/9** | ✘ |
 | **`verify-falsify-radius.mjs`** | **上一条的反证（9 条）**：注入"修复前"的写法 —— `--sb-radius` 改回 10px / 删掉 `--sb-radius-sm` / 把一处改成裸 `5px` / 引用没定义的档 / 拿掉 Shadow DOM 的兜底 / 兜底值写错 ⇒ 每条都必须**变红且红在指名的那条断言上**。<br>★ 定位用**断言名**而不是小节号：判据里的小节标题是**合并**的（`=== ② … / ③ … ===`）且会重复出现，按小节号找会挑错，而那会被误读成"判据写错了"（本轮的 `verify-falsify-spacing` 就在这上面栽过一次）。 | **9/9** | ✘ |
 
@@ -143,8 +144,8 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 | 组 | 个数 | 耗时 | 跑法 |
 |---|---|---|---|
 | 静态（不需要浏览器） | 41 | ≈68 s | `run-all.mjs --static` |
-| 浏览器（真起 Chromium / Edge） | 25 | ≈146 s | `run-all.mjs --browser-only` |
-| 全部 | 66 | ≈215 s | `run-all.mjs --browser` |
+| 浏览器（真起 Chromium / Edge） | 26 | ≈155 s | `run-all.mjs --browser-only` |
+| 全部 | 67 | ≈220 s | `run-all.mjs --browser` |
 
 而 `akso-cloud/tools/acceptance.py` **已经跑了其中 14 个静态脚本**
 （日志打码 4 个 + 图标/文档 4 个 + 字号/间距/圆角 6 个，见那份脚本的 §6/§8/§9）。
@@ -162,7 +163,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 ★ 而日常迭代**不需要**上面任何一种：改哪跑哪，`--only <名字>` 最快
 （例如 `node tools/verify/run-all.mjs --only css-vars`，1 秒内）。
 
-★ **本表里的"66 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
+★ **本表里的"67 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
 （此前本表长期写着 `14 个` / `37/37` / `3/3`，而实际是 `20 个` / `121` / `23`；
 后来又先后写成 `24 个`（实际 25）、`39/39`（实际 42）、`26 个`（实际 27）、
 `27 个`（实际 28），以及 `28 个`（实际 29）——
@@ -172,7 +173,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 所以这一行现在**直接给出可跑的判据**，而不是一个裸数字：
 
 ```powershell
-(Get-ChildItem tools/verify/verify-*.mjs).Count   # 66
+(Get-ChildItem tools/verify/verify-*.mjs).Count   # 67
 node tools/verify/run-all.mjs --list              # 与上一条应当一致
 ```
 
@@ -193,7 +194,6 @@ node tools/verify/run-all.mjs --list              # 与上一条应当一致
    —— 本目录深度是两层，写一层会**静默**指向 `tools/` 并去找 `tools/dist/manifest.json`。
 4. **断言必须能红**：写完先问"拆掉什么它才会红"，答不上来说明它没在验任何东西
    （同 `akso-mogul` 的 PITFALLS #119）。
-
 
 
 

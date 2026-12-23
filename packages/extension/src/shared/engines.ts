@@ -1,7 +1,7 @@
 // 免费翻译引擎适配器
 import { withTimeout } from './net';
 import { looksLikeDictionaryEntry } from './snake-case';
-import { loadLlmSettings, type LlmSettings } from './llm-settings';
+import { loadLlmKeyMemory, loadLlmSettings, type LlmSettings } from './llm-settings';
 import { translateWithDeepSeek } from './deepseek';
 
 export type EngineId = 'auto' | 'deepseek' | 'youdao' | 'mymemory';
@@ -140,11 +140,17 @@ function describeError(e: unknown): string {
 export interface TranslateResult {
   text: string;
   engine: Exclude<EngineId, 'auto'>;
+  /** 自动模式因“曾配置的 Key 已随会话清除”而改走免费引擎时的提醒 */
+  notice?: string;
 }
+
+export const DEEPSEEK_KEY_CLEARED_NOTICE =
+  'DeepSeek Key 已随本次会话清除，本次改用免费引擎。到翻译面板的 DeepSeek 设置可重新填写。';
 
 // 自动模式串行翻译
 async function translateAuto(text: string, target: string, source: string): Promise<TranslateResult> {
   const errors: string[] = [];
+  let keyClearedNotice = '';
 
   // 取 DeepSeek 设置并翻译
   const llm = await loadDeepSeekSettings();
@@ -157,6 +163,9 @@ async function translateAuto(text: string, target: string, source: string): Prom
     } catch (e) {
       errors.push(`${ENGINE_LABEL.deepseek}: ${describeError(e)}`);
     }
+  } else if (await loadLlmKeyMemory().catch(() => null)) {
+    // 从未配置过不发提醒；只有“曾经配置、但本次会话的 Key 不见了”才说明是会话清理导致的回落。
+    keyClearedNotice = DEEPSEEK_KEY_CLEARED_NOTICE;
   }
 
   for (const id of FREE_ENGINES) {
@@ -169,7 +178,11 @@ async function translateAuto(text: string, target: string, source: string): Prom
       if (looksLikeDictionaryEntry(out)) {
         throw new Error(`${ENGINE_LABEL[id]} 返回的是词典释义（含「/」或「sth/sb」），不是可用译文`);
       }
-      return { text: out, engine: id };
+      return {
+        text: out,
+        engine: id,
+        ...(keyClearedNotice ? { notice: keyClearedNotice } : {}),
+      };
     } catch (e) {
       errors.push(`${ENGINE_LABEL[id]}: ${describeError(e)}`);
     }
@@ -192,6 +205,13 @@ export async function translate(
   if (engine === 'deepseek') {
     const llm = await loadDeepSeekSettings();
     if (!llm?.api_key) {
+      if (await loadLlmKeyMemory().catch(() => null)) {
+        throw new Error(
+          '未配置 DeepSeek API Key：上次配置的 Key 已随本次会话清除'
+          + '（扩展更新、重新加载或关闭浏览器会清除）。'
+          + '请在「翻译面板 → DeepSeek」重新填写并保存',
+        );
+      }
       throw new Error('未配置 DeepSeek API Key，请在「翻译面板 → DeepSeek」中填写');
     }
     return { text: await translateWithDeepSeek(text, target, source, llm), engine: 'deepseek' };

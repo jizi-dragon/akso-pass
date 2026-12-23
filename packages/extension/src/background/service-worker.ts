@@ -1125,6 +1125,7 @@ async function handleTranslateRequest(rawText: string): Promise<{
   text?: string;
   engine?: string;
   error?: string;
+  notice?: string;
 }> {
   const text = rawText.trim();
   if (!text) {
@@ -1174,7 +1175,12 @@ async function handleTranslateRequest(rawText: string): Promise<{
     await incrementStats();
     await recordUsageQueued('translate');
     log.info('翻译成功 engine=%s snake=always len=%d', result.engine, finalText.length);
-    return { success: true, text: finalText, engine: result.engine };
+    return {
+      success: true,
+      text: finalText,
+      engine: result.engine,
+      ...(result.notice ? { notice: result.notice } : {}),
+    };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     log.warn('翻译失败：%s', msg);

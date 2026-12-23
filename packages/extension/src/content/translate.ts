@@ -17,6 +17,8 @@ interface TranslateReply {
   /** 实际生效的引擎（自动模式下最后成功的那一路） */
   engine?: string;
   error?: string;
+  /** 自动模式因会话里的 Key 已清除而回落免费引擎时的提醒 */
+  notice?: string;
 }
 
 interface CachedSettings {
@@ -143,7 +145,11 @@ async function writeClipboard(text: string): Promise<boolean> {
 }
 
 // 底部 Toast 反馈
-function showToast(message: string, type: 'success' | 'error' | 'warning' | 'info' = 'info'): void {
+function showToast(
+  message: string,
+  type: 'success' | 'error' | 'warning' | 'info' = 'info',
+  durationMs = 2600,
+): void {
   let toast = document.getElementById(TRANSLATE_UI_ID.toast);
   if (!toast) {
     toast = document.createElement('div');
@@ -158,7 +164,7 @@ function showToast(message: string, type: 'success' | 'error' | 'warning' | 'inf
   }
   anyToast._qlHideTimer = window.setTimeout(() => {
     toast?.classList.remove('ql_toast_show');
-  }, 2600);
+  }, durationMs);
 }
 
 async function getSettings(): Promise<CachedSettings> {
@@ -300,13 +306,19 @@ async function onIconClick(e: MouseEvent): Promise<void> {
     }
     if (settings.icon_fill_enabled) {
       writeText(el, reply.text ?? '');
-      showToast('✅ 翻译完成（已转换为命名规范格式）', 'success');
+      if (reply.notice) {
+        showToast(`⚠️ ${reply.notice}`, 'warning', 7000);
+      } else {
+        showToast('✅ 翻译完成（已转换为命名规范格式）', 'success');
+      }
       return;
     }
 
     // 复制译文到剪贴板
     const copied = await writeClipboard(reply.text ?? '');
-    if (copied) {
+    if (reply.notice) {
+      showToast(`⚠️ ${reply.notice}${copied ? '（译文已复制）' : ''}`, 'warning', 7000);
+    } else if (copied) {
       showToast('✅ 已翻译并复制到剪贴板（原输入未改动）', 'success');
     } else {
       showToast('⚠️ 翻译完成但复制失败，请检查浏览器剪贴板权限', 'warning');
@@ -344,7 +356,9 @@ async function translateToClipboard(shortcutLabel = ''): Promise<void> {
     }
     const text = reply.text ?? '';
     const copied = await writeClipboard(text);
-    if (copied) {
+    if (reply.notice) {
+      showToast(`⚠️ ${reply.notice}${copied ? '（译文已复制）' : ''}`, 'warning', 7000);
+    } else if (copied) {
       showToast('✅ 已翻译并复制到剪贴板（原输入未改动）', 'success');
     } else {
       showToast('⚠️ 翻译完成但复制失败，请检查浏览器剪贴板权限', 'warning');
