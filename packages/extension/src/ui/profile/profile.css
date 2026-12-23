@@ -414,11 +414,6 @@
   color: var(--sb-success);
 }
 
-.pf-chip.is-bad {
-  background: color-mix(in srgb, var(--sb-danger) 12%, transparent);
-  color: var(--sb-danger);
-}
-
 .pf-btn {
   border: var(--sp-hair) solid var(--sb-border-strong);
   background: var(--sb-surface-2);
@@ -791,10 +786,6 @@ body.pf-modal-open {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-}
-
-.pf-btn-danger:hover {
-  border-color: var(--sb-danger);
 }
 
 .pf-grid {

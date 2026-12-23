@@ -318,7 +318,6 @@ export async function logoutCloudAccount(): Promise<CloudLogoutResult> {
   }
   log.info('退出登录：本机凭据与缓存已清除（云端吊销=%s）', revoked ? '已确认' : '未确认');
   return {
-    cleared: ['登录令牌', '账号缓存', '站点与盒子缓存', '待登录缓存'],
     revoked,
     ...(warning ? { warning } : {}),
   };

@@ -250,7 +250,6 @@ export interface CloudRegisterCodeResult {
 }
 
 export interface CloudLogoutResult {
-  cleared: string[];
   /** 云端吊销已确认；false 时本机已清，但要在界面上如实说明未确认。 */
   revoked: boolean;
   warning?: string;
