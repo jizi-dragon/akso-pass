@@ -39,15 +39,16 @@ const META_TTL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export async function getCloudAuth(): Promise<CloudAuth | null> {
-  const stored = await chrome.storage.session.get(LOCAL_KEYS.cloudAuth);
+  const stored = await chrome.storage.local.get(LOCAL_KEYS.cloudAuth);
   let auth = stored[LOCAL_KEYS.cloudAuth] as CloudAuth | null | undefined;
-  // 升级兼容：把旧版本落在 local 的会话令牌搬入内存会话并删除落盘副本。
+  // 4.9.4：云端登录态恢复跨重启保存（只存本机扩展存储，不参与同步）。
+  // 升级兼容：4.9.1–4.9.3 把令牌暂存在 session；同一浏览器会话内升级时接回 local。
   if (auth === undefined) {
-    const legacy = await chrome.storage.local.get(LOCAL_KEYS.cloudAuth);
+    const legacy = await chrome.storage.session.get(LOCAL_KEYS.cloudAuth).catch(() => ({} as Record<string, unknown>));
     auth = legacy[LOCAL_KEYS.cloudAuth] as CloudAuth | null | undefined;
     if (auth !== undefined) {
-      await chrome.storage.session.set({ [LOCAL_KEYS.cloudAuth]: auth });
-      await chrome.storage.local.remove(LOCAL_KEYS.cloudAuth).catch(() => undefined);
+      await chrome.storage.local.set({ [LOCAL_KEYS.cloudAuth]: auth });
+      await chrome.storage.session.remove(LOCAL_KEYS.cloudAuth).catch(() => undefined);
     }
   }
   if (!auth || typeof auth.token !== 'string' || !auth.token.trim()) {
@@ -63,8 +64,8 @@ export async function getCloudAuth(): Promise<CloudAuth | null> {
 }
 
 export async function setCloudAuth(auth: CloudAuth | null): Promise<void> {
-  await chrome.storage.session.set({ [LOCAL_KEYS.cloudAuth]: auth });
-  await chrome.storage.local.remove(LOCAL_KEYS.cloudAuth).catch(() => undefined);
+  await chrome.storage.local.set({ [LOCAL_KEYS.cloudAuth]: auth });
+  await chrome.storage.session.remove(LOCAL_KEYS.cloudAuth).catch(() => undefined);
 }
 
 function normalizeBaseUrl(raw: string | undefined): string {

@@ -1,6 +1,6 @@
 # 安全模型与残余风险
 
-适用版本：**v4.9.3**（2026-12-22 Chrome 应用商店合规整改 + 授权撤销/引导页/头像/Alt+Q 自动授权修复）。本文回答三个问题：**保护什么**、
+适用版本：**v4.9.4**（2026-12-23 云端授权令牌恢复本机持久化；原 2026-12-22 Chrome 应用商店合规整改 + 授权撤销/引导页/头像/Alt+Q 自动授权修复）。本文回答三个问题：**保护什么**、
 **防谁**、**哪些风险是有意接受而不是漏修**。改动涉及信任边界时，请同步更新本文与
 `tools/verify/verify-frameisolation.mjs` 的对应断言；权限、隐私同意与内存存储边界另见第四节之后的
 「4.9.1 隐私与权限基线」。
@@ -14,7 +14,7 @@
 | 平台账号口令 | 云端账号库（服务端加密）；扩展按需取明文，仅交给绑定站点的 frame | 直接登录该账号 |
 | 每账号 Bearer token | `chrome.storage.session` 的 `parTokens`（仅内存会话，浏览器退出即失） | 以该账号身份调用平台接口 |
 | Cookie 快照（含 HttpOnly） | 同上；按账号注入，不进真实 jar | 会话劫持 / 越权 |
-| 云端会话 token、fernetKey | `chrome.storage.session` 的 `cloudAuth`（仅内存会话，不落盘；旧 `local` 副本迁移后删除） | 读云端账号库、取账号口令 |
+| 云端授权 token、fernetKey | `chrome.storage.local` 的 `cloudAuth`（仅本机扩展存储，不参与浏览器账号同步；4.9.4 起为保持登录持久化，退出账号、授权失效、撤回同意或卸载时清除） | 读云端账号库、取账号口令 |
 | 待自动填写的账号凭据 | 仅 Service Worker 内存（旧 `session` 残留启动时读取一次即删） | 短暂获取平台登录态 |
 | DeepSeek API Key、翻译历史 | `chrome.storage.session`（默认新位置；不落盘、不同步、退出浏览器清除） | 第三方模型调用额度 / 翻译文本泄露 |
 | 页面/剪贴板文本 | 仅在隐私告知同意且用户开启翻译后、由用户主动触发时，发往所选第三方引擎 | 业务数据外泄 |
@@ -72,10 +72,14 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
 
 ## 五、残余风险（有意接受，不是漏修）
 
-1. **仅内存会话不提供持久登录**。4.9.1 起因商店合规与隐私最小化，云端 token、平台
-   token/Cookie 快照、DeepSeek Key、翻译历史改存 `chrome.storage.session`（其中平台 token 在 SW
-   重启即失，`session` 在浏览器重启后清除）；待自动填写的临时凭据仅在 SW 内存。代价是浏览器
-   完全退出后要重新授权云端与平台账号；扩展仍不把这些值写入磁盘，也不在日志中输出。
+1. **云端登录持久化、其余会话数据仍仅内存**。4.9.4 起按产品要求把云端授权令牌（`cloudAuth`）
+   保存在本机 `chrome.storage.local`，关闭浏览器再打开仍保持云端登录；它不参与浏览器账号同步，
+   退出账号、401/403 授权失效、撤回同意或卸载扩展时清除，仍不会写进日志。代价是该令牌与账号只读
+   快照等本机元数据一样，能被同机可读取扩展 `storage.local` 的主体取得（见第三节攻击者假设），
+   这是为登录连续性的明确取舍。平台 token/Cookie 快照、DeepSeek Key、翻译历史仍只存
+   `chrome.storage.session`（平台 token 在 SW 重启即失、session 在浏览器重启后清除）；待自动填写的
+   临时凭据仅在 SW 内存。浏览器完全退出后平台账号需要重新「打开」并由自动填表恢复登录，不保存
+   平台凭据到磁盘。
 2. **`fernetKey` 按契约留存但当前不参与填表**。它是服务端下发的账号库密钥，和 token
    同处 `cloudAuth`。若确认长期不用，应连同服务端契约一起移除，而不是只删客户端字段。
 3. **Web Worker 内打开的 IndexedDB 不受补丁**。主世界只能补 `window.indexedDB`；
@@ -118,9 +122,12 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
   `icon_fill_enabled` 均为 `false`；未同意时翻译/测试连接/页面翻译消息返回明确错误，不向第三方
   发请求；`translate.ts` 在页面上保留常驻的隐私政策链接。
 - **数据最小化**：设备信息、站点/盒子等元数据、截图、统计、更新状态等仍可存
-  `chrome.storage.local`；但云端会话、平台账号会话、DeepSeek Key、翻译历史和待登录凭据仅保存在
-  `chrome.storage.session` 或 SW 内存。旧版本落盘的这些键在升级后迁移一次并立即从 `local` 删除；
-  同意页「撤回同意」会注销脚本、关闭翻译并调用 `clearMemorySecrets()` 清空内存凭据。
+  `chrome.storage.local`。**4.9.4 起云端授权令牌 `cloudAuth` 也保存在本机 `storage.local`**
+  （仅本机、不参与同步，退出账号/授权失效/撤回同意/卸载时清除）；平台账号会话、DeepSeek Key、
+  翻译历史和待登录凭据仍仅保存在 `chrome.storage.session` 或 SW 内存。旧版本落盘的平台会话等敏感键
+  在升级后迁移一次并立即从 `local` 删除；4.9.1–4.9.3 暂存在会话里的 `cloudAuth` 会在同一浏览器
+  会话内升级时迁回 `local`。同意页「撤回同意」会注销脚本、关闭翻译并调用 `clearMemorySecrets()`
+  清空内存敏感数据与云端登录令牌。
 - **截图最小权限**：`ui/shot` 的录制操作必须由工具栏弹窗点击触发（`activeTab`）；录制中仅在当前
   录制页签位于前台时 `captureVisibleTab` 并标注，事件来源必须是该页签的 `sender.tab` 与同一录屏
   `sessionId`，新开页签/其他页签不会被接入，页签关闭即结束。
@@ -157,9 +164,12 @@ node tools/verify/verify-load.mjs               # 真装 Chromium，20 项
 - 任何新的日志/取证字段，先过 `redact` / `redactDetail`，并补一条 `verify-log-redaction`。
 - 不要用「MAIN world 里已经校验过了」当安全论证——见第二节。
 - 「Bearer 仍发父域」是产品决定（见第八节），不是遗漏；要改它先改该节决策与触发条件。
-  「cloud token / 平台令牌只放内存会话」「翻译默认关闭」「无静态 content_scripts」是 4.9.1 起
-  的用户隐私/商店合规决定：不要为了省一次登录把它们改回 `storage.local`、加回全站 host 权限
-  或常驻 content script；相关判据在 `verify-permgates` / `verify-falsify-permgates`。
+  「平台令牌 / DeepSeek Key / 翻译历史只放内存会话」「翻译默认关闭」「无静态 content_scripts」
+  是 4.9.1 起的用户隐私/商店合规决定，不要为了省一次重新填表或翻译把它们改回 `storage.local`、
+  加回全站 host 权限或常驻 content script。**云端授权令牌 `cloudAuth` 是明确例外**：4.9.1 曾
+  收紧到 `session`，4.9.4 按用户要求恢复本机 `storage.local` 持久化（见第八节决策）；不得把这一
+  决定扩大套用到其它敏感会话数据。相关判据在 `verify-permgates` / `verify-falsify-permgates` /
+  `verify-cloud-auth`。
 
 ## 八、修复台账（审计发现 → 处置 → 判据）
 
@@ -189,11 +199,12 @@ node tools/verify/verify-load.mjs               # 真装 Chromium，20 项
 | 4.9.1 撤销旧全站通配时用通配模式调 `permissions.remove()`，把用户已批的站点授权和云端必需权限一并删掉，内容脚本无法注册，Alt+Q 不自动填账密 | 先 `getAll()` 只移除真实存在的全站通配项；站点 pattern 去端口；补回归判据并做 Chromium 端到端自动填充验证 | 4.9.2 | `verify-shot` 47/47；`verify-falsify-shot` 12/12 |
 | Alt+Q 在未授权站点只能先到站点管理手动授权，或误以为轮盘无反应 | 轮盘选择把目标站点交给 SW，在消息处理同步栈内 `permissions.request`；允许后先等待该站点的动态脚本登记完成再打开账号页，拒绝则取消；独立轮盘与页面内浮层两条路径都验证手势传入 | 4.9.3 | `verify-altq-grant` 11/11；Chromium 原生权限弹窗端到端 |
 | 云端 token、平台令牌、DeepSeek Key、翻译历史落盘 `storage.local` | 改 `chrome.storage.session` 或 SW 内存，升级迁移并清旧键；撤回同意清内存凭据 | 4.9.1 | `verify-permgates`；`verify-user-docs` |
+| 4.9.1 后云端授权令牌只存会话内存，完全退出浏览器后需重新登录云端，影响日常使用 | 按用户要求将 `cloudAuth` 恢复保存到本机 `chrome.storage.local`（不参与同步），保留退出账号/401/403/撤回同意/卸载清理；同会话从 4.9.1–4.9.3 升级时自动迁回，平台令牌/DeepSeek Key/翻译历史仍仅 session/SW 内存；隐私政策版本与文案同步到 2026-12-23 并重新征求同意 | 4.9.4 | `verify-cloud-auth`；`verify-permgates`；`verify-load`；`verify-edge` |
 
-**已决策（2026-11-05，产品确认「都不用改」；第 2 条已被 2026-12-22 的 4.9.1 合规决定取代）**：
+**已决策（2026-11-05，产品确认「都不用改」；第 2 条先后经历 2026-12-22 4.9.1 与 2026-12-23 4.9.4 调整）**：
 
 1. **Bearer 的目标域保持 `host + 父域`**。理由：平台的 SSO/共享 API 可能跨子域，收窄成显式清单需要平台给出权威域名表，否则会把"菜单/导出/附件 401"变成难排查的静默故障。**重新评估的触发条件**：平台提供 `apiHosts` 清单，或出现父域下不可信子域（第三方托管、子域接管）。
-2. ~~**cloud token 保持 `chrome.storage.local`**~~ → **2026-12-22（4.9.1）改为 `chrome.storage.session`**。触发条件正是 Chrome 应用商店上架与隐私合规；接受浏览器重启后需重新授权的取舍，不再提供落盘开关。
+2. ~~**cloud token 保持 `chrome.storage.local`**~~ → 2026-12-22（4.9.1）改为 `chrome.storage.session`（Chrome 应用商店上架与隐私合规）→ **2026-12-23（4.9.4）按用户产品决定恢复 `chrome.storage.local` 持久化**：4.9.1–4.9.3 的实际体验是关浏览器即需重登云端，用户明确要求保持登录。权衡：扩展仍只存本机、不参与浏览器同步，退出/失效/撤回/卸载时清除；隐私政策 2026-12-23 版本如实披露并重新征求同意。平台 token/Cookie 快照、DeepSeek Key、翻译历史与临时登录凭据仍仅内存/会话。
 3. **`fernetKey` 按契约留存但当前不参与填表**；若确认长期不用，要连同服务端契约一起删，不能只删客户端字段。
 
 **待环境/已知边界（不是漏修）**：

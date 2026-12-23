@@ -67,13 +67,13 @@ declineBtn.addEventListener('click', () => {
 });
 
 revokeBtn.addEventListener('click', () => {
-  if (!window.confirm('撤回同意后将停用页面脚本与翻译，并清除本次浏览器会话中的敏感数据。继续？')) return;
+  if (!window.confirm('撤回同意后将停用页面脚本与翻译，并清除云端登录令牌、翻译历史与 DeepSeek Key 等本机敏感数据。继续？')) return;
   void (async () => {
     revokeBtn.disabled = true;
     try {
       await revokePrivacyConsent();
       await clearMemorySecrets();
-      feedback.textContent = '已撤回同意：页面脚本与翻译已停用，敏感内存数据已清除。';
+      feedback.textContent = '已撤回同意：页面脚本与翻译已停用，本机敏感数据已清除。';
       await render();
     } catch (e) {
       feedback.textContent = `撤回失败：${e instanceof Error ? e.message : String(e)}`;

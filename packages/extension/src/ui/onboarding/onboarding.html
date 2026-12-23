@@ -37,7 +37,7 @@
           </article>
           <article>
             <h3>本机与云端数据</h3>
-            <p>账号元数据保存在 akso-cloud 云端账号库；登录云端使用您的云端会话。DeepSeek Key、翻译历史与临时登录凭据只存于本次浏览器会话或内存，关闭浏览器即清除，不落盘、不同步（登录凭据只存于扩展后台内存）。</p>
+            <p>账号元数据保存在 akso-cloud 云端账号库；为保持云端登录，授权令牌保存在本机扩展存储（不随浏览器账号同步，退出账号、撤回同意或卸载扩展时清除）。DeepSeek Key、翻译历史与临时登录凭据只存于本次浏览器会话或内存，关闭浏览器即清除。</p>
           </article>
           <article>
             <h3>自动截图（可选）</h3>
@@ -49,7 +49,7 @@
           </article>
           <article>
             <h3>您的选择</h3>
-            <p>可在浏览器扩展详情中撤销任一站点授权；在本页撤回同意将立即停用页面脚本和翻译并清除敏感内存数据。卸载扩展会清除全部本地数据。</p>
+            <p>可在浏览器扩展详情中撤销任一站点授权；在本页撤回同意将立即停用页面脚本和翻译，并清除云端登录令牌、翻译历史与 DeepSeek Key 等本机敏感数据。卸载扩展会清除全部本地数据。</p>
           </article>
         </div>
 
@@ -69,7 +69,7 @@
           <div class="ob-actions">
             <a class="btn-primary" href="../parallel/parallel.html">打开账号中心</a>
             <a class="btn-ghost" href="../translate/translate.html">打开翻译面板</a>
-            <button id="revoke-btn" class="btn-ghost" type="button">撤回同意并清除内存数据</button>
+            <button id="revoke-btn" class="btn-ghost" type="button">撤回同意并清除本机凭据</button>
           </div>
         </div>
 
