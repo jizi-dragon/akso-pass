@@ -296,6 +296,26 @@
   color: var(--sb-text-secondary);
 }
 
+/* 隐私与授权入口：放在个人中心最底部弱化呈现，不占用翻译等主界面的视觉注意力。 */
+.pf-legal {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0 var(--sp-1) var(--sp-5) 0;
+  font-size: var(--fs-11);
+  color: var(--sb-text-secondary);
+}
+
+.pf-legal a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.pf-legal a:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 720px) {
   .pf-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
