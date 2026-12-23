@@ -12,7 +12,6 @@ const version = byId('version');
 const policyLink = byId<HTMLAnchorElement>('policy-link');
 const check = byId<HTMLInputElement>('agree-check');
 const agreeBtn = byId<HTMLButtonElement>('agree-btn');
-const declineBtn = byId<HTMLButtonElement>('decline-btn');
 const firstConsent = byId('first-consent');
 const acceptedPanel = byId('accepted-panel');
 const acceptedAt = byId('accepted-at');
@@ -52,18 +51,13 @@ agreeBtn.addEventListener('click', () => {
     agreeBtn.disabled = true;
     try {
       await acceptPrivacyConsent();
-      feedback.textContent = '已同意：正在按您的站点授权启用页面脚本。';
-      await render();
+      feedback.textContent = '已同意：正在打开账号中心…';
+      window.location.replace('../parallel/parallel.html');
     } catch (e) {
       feedback.textContent = `保存同意状态失败：${e instanceof Error ? e.message : String(e)}`;
       agreeBtn.disabled = false;
     }
   })();
-});
-
-declineBtn.addEventListener('click', () => {
-  feedback.textContent = '未同意：不会启用站点页面脚本、翻译或联网测试。您可以随时重新打开本页。';
-  window.setTimeout(() => window.close(), 1200);
 });
 
 revokeBtn.addEventListener('click', () => {
