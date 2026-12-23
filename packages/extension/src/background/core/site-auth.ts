@@ -34,23 +34,6 @@ export async function getSchemeHint(host: string): Promise<Scheme | undefined> {
   return map[siteKey(host)];
 }
 
-export async function setSchemeHint(host: string, scheme: Scheme): Promise<void> {
-  const stored = await chrome.storage.local.get(SCHEME_HINTS_KEY);
-  const map = (stored[SCHEME_HINTS_KEY] as Record<string, Scheme> | undefined) ?? {};
-  map[siteKey(host)] = scheme;
-  await chrome.storage.local.set({ [SCHEME_HINTS_KEY]: map });
-}
-
-// 从用户输入解析 host 与 scheme
-export function parseSiteInput(raw: string): { host: string; scheme?: Scheme } {
-  const trimmed = raw.trim();
-  const m = trimmed.match(/^(https?):\/\/([^/]+)(\/.*)?$/i);
-  if (m) {
-    return { host: m[2].toLowerCase(), scheme: m[1].toLowerCase() as Scheme };
-  }
-  return { host: trimmed.replace(/\/.*$/, '').toLowerCase() };
-}
-
 const PROBE_TIMEOUT_MS = 3000;
 
 async function probeOnce(url: string): Promise<boolean> {

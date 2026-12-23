@@ -1166,9 +1166,3 @@ export async function fetchPlaintextPassword(id: string): Promise<string> {
 
 // 编译期校验云端实现同形
 export const cloudStoreContract: ParallelStore = cloudStore;
-
-// 取云端账号总数
-export async function fetchAccountCount(): Promise<number | undefined> {
-  const snap = asRecord(await cloudRequest<unknown>('/api/vault/snapshot'));
-  return num(asRecord(snap.counts).accounts) ?? num(snap.totalAccounts);
-}

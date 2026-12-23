@@ -1,10 +1,6 @@
 // 待登录凭据临时缓存
 
 import { SESSION_KEYS } from '../../shared/constants';
-import { getLogger } from '../../shared/log';
-
-// 本模块 logger
-const log = getLogger('auto-login-cache');
 
 const AUTO_LOGIN_TTL = 60_000;
 
@@ -51,12 +47,6 @@ export async function getPendingAutoLogin(
   return { username: entry.username, password: entry.password };
 }
 
-/** 标签关闭/登出时清掉，避免凭据在session里滞留到过期。 */
-export async function clearPendingAutoLogin(tabId: number): Promise<void> {
-  pending.delete(tabId);
-  await chrome.storage.session.remove(pendingAutoLoginKey(tabId)).catch(() => undefined);
-}
-
 /** 退出云端账号时清空所有待自动登录凭据（内存与旧版本遗留的 session 键）。 */
 export async function clearAllPendingAutoLogin(): Promise<void> {
   pending.clear();
@@ -64,21 +54,4 @@ export async function clearAllPendingAutoLogin(): Promise<void> {
   const all = await chrome.storage.session.get(null).catch(() => ({} as Record<string, unknown>));
   const keys = Object.keys(all).filter((key) => key.startsWith(prefix));
   if (keys.length) await chrome.storage.session.remove(keys).catch(() => undefined);
-}
-
-// 清空扩展页签的 localStorage
-export async function clearPageLoginState(tabId: number): Promise<void> {
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      func: () => window.localStorage.clear(),
-      world: 'MAIN',
-    });
-  } catch (e) {
-    //   而它原来是完全静默的（规则 29）。
-    log.warn(
-      '清理页签 localStorage 失败 ⇒ 页面上可能残留上一个账号的状态（登录会覆盖）: %s',
-      e instanceof Error ? e.message : String(e),
-    );
-  }
 }

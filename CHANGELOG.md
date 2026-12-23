@@ -1,3 +1,13 @@
+## 4.9.10（2026-12-24）
+
+**移除无调用的历史辅助函数**
+
+- 删除 7 个没有运行时调用方的历史导出：`site-auth.ts` 的 `setSchemeHint`、重复的旧版
+  `parseSiteInput`，以及 `dropCachedSnapshot`、`fetchAccountCount`、`clearPendingAutoLogin`、
+  `clearPageLoginState`、`shieldNsPrefix`。同步移除只服务于已删函数的 logger 引入，以及
+  `verify-log-redaction.mjs` 中为 `clearPageLoginState` 保留的静默失败检查项；现有行为不变。
+- 类型检查、构建、依赖检查与全量静态验证继续通过；未打包正式 Release。
+
 ## 4.9.9（2026-12-24）
 
 **清理个人中心云端账号迁移残留**

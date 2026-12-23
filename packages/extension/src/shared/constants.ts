@@ -1,5 +1,5 @@
 // 版本号与存储键常量
-export const EXT_VERSION = '4.9.9';
+export const EXT_VERSION = '4.9.10';
 export const IDB_NAME = 'sessionbox-reborn';
 export const IDB_VERSION = 2;
 export const IDB_STORE_SESSIONS = 'sessions';
@@ -101,11 +101,6 @@ export const SHIELD_WATCH_KEYS = ['__auth_token__', '__auth_user__', '__device_f
 
 // 虚拟 Cookie 袋存储键
 export const SHIELD_COOKIE_BAG_KEY = '__ql_cookies__';
-
-// 账号命名空间前缀
-export function shieldNsPrefix(accountId: string): string {
-  return `__ql_ns_${accountId}__`;
-}
 
 // 截图链路消息协议
 export const SHOT_MESSAGE = {

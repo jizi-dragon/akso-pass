@@ -303,12 +303,4 @@ export async function getOfflineStatus(): Promise<OfflineStatus> {
   return { offline: false };
 }
 
-// 清掉离线只读副本
-export async function dropCachedSnapshot(): Promise<void> {
-  const { clearSnapshot } = await import('./account-cache');
-  await clearSnapshot();
-  // ★ 副本没了，"读的是副本"这个记账也必须清 ——
-  lastListFellBack = undefined;
-}
-
 export { SESSION_COLORS };

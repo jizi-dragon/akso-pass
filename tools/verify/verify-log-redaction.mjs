@@ -735,15 +735,6 @@ console.log('\n=== 13. 静默失败必须留痕（"失败与成功长得一样"�
         + '"盒子没同步"，诊断包里零痕迹。2026-10-12 那次就查了很久',
     },
     {
-      file: 'background/core/auto-login-cache.ts',
-      fn: 'clearPageLoginState',
-      kind: 'catch',
-      minLevel: 'warn',
-      why: '点"退出"后清页签 localStorage 失败 ⇒ **下个账号进同一页签会读到上一个账号的残留**'
-        + '，而界面一切正常。★ 与 `parallel-session.terminateLoginState`（上面那条）同形：'
-        + '"清理本该发生但没发生"',
-    },
-    {
       file: 'background/core/cloud-device.ts',
       fn: 'pollDeviceFlow',
       kind: 'fallback',
