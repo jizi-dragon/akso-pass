@@ -78,7 +78,13 @@ export type RuntimeRequest =
   /* ---- 数据源（本地 ↔ 云端，v3.14）---- */
   | { kind: 'cloud.state' }
   | { kind: 'cloud.sync' }
-  | { kind: 'cloud.logout' }
+  | { kind: 'cloud.account.login'; email: string; password: string }
+  | { kind: 'cloud.account.registerCode'; email: string }
+  | { kind: 'cloud.account.register'; email: string; password: string; code: string }
+  | { kind: 'cloud.account.profile' }
+  | { kind: 'cloud.account.saveProfile'; displayName: string; avatar?: string | null }
+  | { kind: 'cloud.account.password'; oldPassword: string; newPassword: string }
+  | { kind: 'cloud.account.logout' }
   | { kind: 'cloud.device.start'; clientName?: string }
   | { kind: 'cloud.device.poll' }
   | { kind: 'cloud.device.cancel' }
@@ -163,7 +169,13 @@ export type RuntimeResponse =
   /* ---- 数据源（本地 ↔ 云端，v3.14）---- */
   | { kind: 'cloud.state'; result: Result<CloudState> }
   | { kind: 'cloud.sync'; result: Result<{ accounts: number; sites: number }> }
-  | { kind: 'cloud.logout'; result: Result<{ cleared: string[] }> }
+  | { kind: 'cloud.account.login'; result: Result<CloudLoginResult> }
+  | { kind: 'cloud.account.registerCode'; result: Result<CloudRegisterCodeResult> }
+  | { kind: 'cloud.account.register'; result: Result<CloudLoginResult> }
+  | { kind: 'cloud.account.profile'; result: Result<CloudAccountProfile> }
+  | { kind: 'cloud.account.saveProfile'; result: Result<CloudAccountProfile> }
+  | { kind: 'cloud.account.password'; result: Result<{ ok: true }> }
+  | { kind: 'cloud.account.logout'; result: Result<CloudLogoutResult> }
   | { kind: 'cloud.device.start'; result: Result<CloudDeviceStart> }
   | { kind: 'cloud.device.poll'; result: Result<CloudDevicePoll> }
   | { kind: 'cloud.device.cancel'; result: Result<{ cancelled: boolean }> }
@@ -217,6 +229,31 @@ export interface CloudState {
   avatar: string;
   /** 云端服务地址（缺省 = 内置地址） */
   baseUrl: string;
+}
+
+/** 邮箱密码登录 / 注册成功后的脱敏会话摘要（与 cloud.state 同形）。 */
+export type CloudLoginResult = CloudState;
+
+/** GET/PATCH /api/auth/profile 供个人中心使用的字段（不包含令牌、密钥等其它字段）。 */
+export interface CloudAccountProfile {
+  email: string;
+  displayName: string;
+  avatar: string;
+  maxAvatarBytes: number;
+}
+
+export interface CloudRegisterCodeResult {
+  ok: boolean;
+  sentTo: string;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+}
+
+export interface CloudLogoutResult {
+  cleared: string[];
+  /** 云端吊销已确认；false 时本机已清，但要在界面上如实说明未确认。 */
+  revoked: boolean;
+  warning?: string;
 }
 
 // 设备授权第一拍（可出网部分）

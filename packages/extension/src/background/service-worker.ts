@@ -99,10 +99,17 @@ import {
   fetchCloudBoxes,
   getCloudAuth,
   invalidateCloudCache,
-  setCloudAuth,
 } from './core/cloud-store';
-import { clearSnapshot } from './core/account-cache';
 import { cancelDeviceFlow, pollDeviceFlow, startDeviceFlow } from './core/cloud-device';
+import {
+  changeCloudAccountPassword,
+  getCloudAccountProfile,
+  loginCloudAccount,
+  logoutCloudAccount,
+  registerCloudAccount,
+  saveCloudAccountProfile,
+  sendCloudRegisterCode,
+} from './core/cloud-account';
 import { listFavorites, resetFavorites, resolveFavoriteUrl, saveFavorites } from './core/favorites';
 import { loadObjectWorkflows, resolveDebugLinks } from './core/debug-links';
 import {
@@ -675,20 +682,36 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       });
       return { kind: 'cloud.sync', result: r };
     }
-    case 'cloud.logout': {
-      const r = await tryRun(async () => {
-        const cleared: string[] = [];
-        await setCloudAuth(null);
-        cleared.push('登录令牌');
-        await clearSnapshot();
-        cleared.push('账号缓存');
-        // ③ 短命缓存（站点/盒子）—— 换账号后它们必然过期
-        invalidateCloudCache();
-        cleared.push('站点与盒子缓存');
-        log.info('cloud.logout：已清除 %s（云端数据未动）', cleared.join(' / '));
-        return { cleared };
-      });
-      return { kind: 'cloud.logout', result: r };
+    case 'cloud.account.login': {
+      const r = await tryRun(() => loginCloudAccount(req.email, req.password));
+      return { kind: 'cloud.account.login', result: r };
+    }
+    case 'cloud.account.registerCode': {
+      const r = await tryRun(() => sendCloudRegisterCode(req.email));
+      return { kind: 'cloud.account.registerCode', result: r };
+    }
+    case 'cloud.account.register': {
+      const r = await tryRun(() => registerCloudAccount(req.email, req.password, req.code));
+      return { kind: 'cloud.account.register', result: r };
+    }
+    case 'cloud.account.profile': {
+      const r = await tryRun(() => getCloudAccountProfile());
+      return { kind: 'cloud.account.profile', result: r };
+    }
+    case 'cloud.account.saveProfile': {
+      const r = await tryRun(() => saveCloudAccountProfile({
+        displayName: req.displayName,
+        ...(req.avatar === undefined ? {} : { avatar: req.avatar }),
+      }));
+      return { kind: 'cloud.account.saveProfile', result: r };
+    }
+    case 'cloud.account.password': {
+      const r = await tryRun(() => changeCloudAccountPassword(req.oldPassword, req.newPassword));
+      return { kind: 'cloud.account.password', result: r };
+    }
+    case 'cloud.account.logout': {
+      const r = await tryRun(() => logoutCloudAccount());
+      return { kind: 'cloud.account.logout', result: r };
     }
     case 'cloud.device.start': {
       // 设备流第一拍（无凭据）

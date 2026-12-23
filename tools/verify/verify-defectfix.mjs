@@ -382,10 +382,10 @@ console.log('\n=== H. 授权判定不得被扩展自己的通配声明弄真（v
   } else {
     ok('权限请求不含全站通配 origin');
   }
-  if (/authReloginBtn\.addEventListener\('click',\s*\(\)\s*=>\s*void\s+retryDeviceLogin\(\)\)/.test(parCode)) {
-    ok('登录按钮只绑定设备流重试，不再挂全站授权监听');
+  if (/for \(const btn of \[cloudLoginBtn, loginMaskBtn, authReloginBtn\]\)\s*\{\s*btn\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*window\.location\.href = '\.\.\/profile\/profile\.html';/.test(parCode)) {
+    ok('账号中心三个登录入口都打开个人中心登录页，不申请全站授权');
   } else {
-    fail('登录按钮的点击路径与预期不符：应只调用 retryDeviceLogin，不申请全站授权');
+    fail('登录按钮的点击路径与预期不符：应打开个人中心登录页，不申请全站授权');
   }
 }
 

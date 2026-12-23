@@ -57,6 +57,15 @@ export async function clearPendingAutoLogin(tabId: number): Promise<void> {
   await chrome.storage.session.remove(pendingAutoLoginKey(tabId)).catch(() => undefined);
 }
 
+/** 退出云端账号时清空所有待自动登录凭据（内存与旧版本遗留的 session 键）。 */
+export async function clearAllPendingAutoLogin(): Promise<void> {
+  pending.clear();
+  const prefix = `${SESSION_KEYS.pendingAutoLogins}:`;
+  const all = await chrome.storage.session.get(null).catch(() => ({} as Record<string, unknown>));
+  const keys = Object.keys(all).filter((key) => key.startsWith(prefix));
+  if (keys.length) await chrome.storage.session.remove(keys).catch(() => undefined);
+}
+
 // 清空扩展页签的 localStorage
 export async function clearPageLoginState(tabId: number): Promise<void> {
   try {

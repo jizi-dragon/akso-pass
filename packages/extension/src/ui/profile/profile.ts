@@ -11,6 +11,7 @@ import type { LogLevel, LogRecord } from '../../shared/log';
 import { currentShortcuts } from '../../shared/shortcuts';
 import { clearUsage, readUsage, USAGE_FEATURES, type UsageStats } from '../../shared/usage-stats';
 import { send } from '../send';
+import { initAccountPanel } from './account-panel';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -19,15 +20,6 @@ function el<T extends HTMLElement>(id: string): T {
 }
 
 const verChip = el('ver-chip');
-const avatarEl = el<HTMLImageElement>('pf-avatar');
-const nameEl = el('pf-name');
-const emailEl = el('pf-email');
-const cloudEl = el('pf-cloud');
-const statusEl = el('pf-status');
-const accountsEl = el('pf-accounts');
-const sitesEl = el('pf-sites');
-const boxesEl = el('pf-boxes');
-const onlineEl = el('pf-online');
 const usageEl = el<HTMLUListElement>('pf-usage');
 const totalEl = el('pf-total');
 const refreshEl = el<HTMLButtonElement>('pf-refresh');
@@ -45,74 +37,6 @@ let logs: LogRecord[] = [];
 let logLevel: LogLevel | 'unknown' = 'unknown';
 /** 用户现绑的键位（chrome://extensions/shortcuts 里可能改过） */
 let shortcutLabels: Record<string, string> = {};
-
-/** 云端身份 */
-async function loadIdentity(): Promise<void> {
-  try {
-    const res = await send({ kind: 'cloud.state' });
-    if (!res || res.kind !== 'cloud.state' || !res.result.ok) {
-      throw new Error('取不到云端状态');
-    }
-    const data = res.result.data;
-    if (data.authorized) {
-      const display = data.displayName?.trim() || data.email;
-      nameEl.textContent = display;
-      emailEl.textContent = data.email;
-      statusEl.textContent = '已登录';
-      statusEl.className = 'pf-chip is-ok';
-      if (data.avatar) {
-        avatarEl.src = data.avatar;
-        avatarEl.hidden = false;
-      } else {
-        avatarEl.hidden = true;
-      }
-    } else {
-      nameEl.textContent = '未登录云端';
-      emailEl.textContent = '登录云端后才能同步账号与站点';
-      statusEl.textContent = '未登录';
-      statusEl.className = 'pf-chip is-bad';
-      avatarEl.hidden = true;
-    }
-    cloudEl.textContent = `云端地址：${data.baseUrl || '—'}`;
-  } catch {
-    nameEl.textContent = '未登录云端';
-    emailEl.textContent = '取不到云端状态（后端未应答或未登录）';
-    statusEl.textContent = '未知';
-    statusEl.className = 'pf-chip';
-  }
-}
-
-/** 账号规模 */
-async function loadScale(): Promise<void> {
-  try {
-    const [listRes, siteRes, boxRes] = await Promise.all([
-      send({ kind: 'par.list' }),
-      send({ kind: 'par.sites' }),
-      send({ kind: 'par.boxes' }),
-    ]);
-    if (listRes?.kind === 'par.list' && listRes.result.ok) {
-      const accounts = listRes.result.data ?? [];
-      accountsEl.textContent = String(accounts.length);
-      const hosts = new Set(accounts.map((a) => a.siteHost).filter(Boolean));
-      if (!(siteRes?.kind === 'par.sites' && siteRes.result.ok)) {
-        sitesEl.textContent = String(hosts.size);
-      }
-      const online = accounts.reduce((sum, a) => sum + (a.tabIds?.length ?? 0), 0);
-      onlineEl.textContent = String(online);
-    } else {
-      accountsEl.textContent = '—';
-      onlineEl.textContent = '—';
-    }
-    if (siteRes?.kind === 'par.sites' && siteRes.result.ok) {
-      sitesEl.textContent = String(siteRes.result.data?.length ?? 0);
-    }
-    if (boxRes?.kind === 'par.boxes' && boxRes.result.ok) {
-      boxesEl.textContent = String(boxRes.result.data?.boxes.length ?? 0);
-    }
-  } catch {
-    accountsEl.textContent = '—';
-  }
-}
 
 /** 统计：只列四个功能的累计次数（用户口径：不要图表） */
 function renderStats(): void {
@@ -267,10 +191,12 @@ function exportLogs(): void {
   })();
 }
 
+const accountPanel = initAccountPanel();
+
 refreshEl.addEventListener('click', () => {
   refreshEl.disabled = true;
   void (async () => {
-    await Promise.all([loadIdentity(), loadScale(), refreshStats(), refreshLogs()]);
+    await Promise.all([accountPanel.refresh(), refreshStats(), refreshLogs()]);
     refreshEl.disabled = false;
   })();
 });
@@ -303,8 +229,6 @@ async function loadShortcuts(): Promise<void> {
   renderStats();
 }
 
-void loadIdentity();
 void loadShortcuts();
-void loadScale();
 void refreshStats();
 void refreshLogs();

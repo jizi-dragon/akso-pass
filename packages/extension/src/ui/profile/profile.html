@@ -47,23 +47,210 @@
     <main class="wrap sb-main">
       <header class="pf-head">
         <h2>个人中心</h2>
-        <p class="pf-sub">云端身份、账号规模、各功能用了多少次，以及本机日志。</p>
       </header>
+      <p id="pf-account-notice" class="pf-account-notice" role="status" hidden></p>
 
-      <section class="pf-card pf-identity">
-        <h3>身份与云端</h3>
-        <div class="pf-id-body">
-          <img id="pf-avatar" class="pf-avatar" alt="" hidden />
-          <div class="pf-id-text">
-            <p class="pf-name" id="pf-name">未登录云端</p>
-            <p class="pf-line" id="pf-email">登录云端后才能同步账号与站点</p>
-            <p class="pf-line" id="pf-cloud">云端地址：—</p>
+      <section class="pf-auth-root" aria-label="身份与云端">
+        <div id="pf-auth-loading" class="pf-auth-state">正在读取云端账号状态…</div>
+        <div id="pf-auth-error" class="pf-card pf-auth-state pf-state-error" hidden>
+          <p id="pf-auth-error-text" role="alert">取不到云端登录状态。</p>
+          <button id="pf-auth-retry" class="pf-btn" type="button">重试</button>
+        </div>
+
+        <div id="pf-guest" class="pf-guest" hidden>
+          <div class="pf-auth-card">
+            <div class="pf-auth-title">
+              <span class="pf-auth-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .7-7.94A5.5 5.5 0 0 0 7.1 8.3 4.85 4.85 0 0 0 7 18Z"/></svg>
+              </span>
+              <h3 id="pf-auth-title">登录 Akso Cloud</h3>
+            </div>
+            <div class="pf-auth-tabs" role="tablist" aria-label="Akso Cloud 账号">
+              <button id="pf-tab-login" class="pf-auth-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="pf-login-panel">登录</button>
+              <button id="pf-tab-register" class="pf-auth-tab" type="button" role="tab" aria-selected="false" aria-controls="pf-register-panel">注册</button>
+            </div>
+
+            <form id="pf-login-panel" class="pf-auth-form" role="tabpanel" aria-labelledby="pf-tab-login" novalidate>
+              <div class="pf-form-field">
+                <label for="pf-login-email">邮箱</label>
+                <input id="pf-login-email" type="email" autocomplete="username" placeholder="name@company.com" aria-describedby="pf-login-email-error" />
+                <p id="pf-login-email-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+              <div class="pf-form-field">
+                <label for="pf-login-password">密码</label>
+                <div class="pf-input-wrap">
+                  <input id="pf-login-password" type="password" autocomplete="current-password" placeholder="请输入密码" aria-describedby="pf-login-password-error" />
+                  <button class="pf-input-toggle" type="button" data-target="pf-login-password" aria-label="显示密码" aria-pressed="false">显示</button>
+                </div>
+                <p id="pf-login-password-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+              <div class="pf-forgot-row">
+                <button id="pf-forgot" class="pf-text-btn" type="button">忘记密码？</button>
+              </div>
+              <p id="pf-forgot-hint" class="pf-form-status" role="status" hidden>请联系管理员重置密码。</p>
+              <button id="pf-login-submit" class="pf-submit" type="submit">登录</button>
+              <p id="pf-login-feedback" class="pf-form-status is-error" role="alert" hidden></p>
+              <div class="pf-or" aria-hidden="true"><span>或</span></div>
+              <button id="pf-device-login" class="pf-outline-btn" type="button">使用浏览器授权登录</button>
+            </form>
+
+            <form id="pf-register-panel" class="pf-auth-form" role="tabpanel" aria-labelledby="pf-tab-register" novalidate hidden>
+              <div class="pf-form-field">
+                <label for="pf-register-email">邮箱</label>
+                <input id="pf-register-email" type="email" autocomplete="email" placeholder="name@company.com" aria-describedby="pf-register-email-error" />
+                <p id="pf-register-email-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+              <div class="pf-form-field">
+                <label for="pf-register-code">邮箱验证码</label>
+                <div class="pf-code-row">
+                  <input id="pf-register-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码" aria-describedby="pf-register-code-error pf-register-code-hint" />
+                  <button id="pf-send-code" class="pf-code-btn" type="button">获取验证码</button>
+                </div>
+                <p id="pf-register-code-error" class="pf-field-error" role="alert" hidden></p>
+                <p id="pf-register-code-hint" class="pf-form-status is-ok" role="status" hidden></p>
+              </div>
+              <div class="pf-form-field">
+                <label for="pf-register-password">设置密码</label>
+                <div class="pf-input-wrap">
+                  <input id="pf-register-password" type="password" autocomplete="new-password" placeholder="至少 8 位" aria-describedby="pf-register-password-error" />
+                  <button class="pf-input-toggle" type="button" data-target="pf-register-password" aria-label="显示密码" aria-pressed="false">显示</button>
+                </div>
+                <p class="pf-field-hint">8–128 位。</p>
+                <p id="pf-register-password-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+              <div class="pf-form-field">
+                <label for="pf-register-confirm">确认密码</label>
+                <div class="pf-input-wrap">
+                  <input id="pf-register-confirm" type="password" autocomplete="new-password" placeholder="再输入一次密码" aria-describedby="pf-register-confirm-error" />
+                  <button class="pf-input-toggle" type="button" data-target="pf-register-confirm" aria-label="显示密码" aria-pressed="false">显示</button>
+                </div>
+                <p id="pf-register-confirm-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+              <button id="pf-register-submit" class="pf-submit" type="submit">注册并登录</button>
+              <p id="pf-register-feedback" class="pf-form-status is-error" role="alert" hidden></p>
+            </form>
           </div>
-          <span class="pf-chip" id="pf-status">—</span>
+        </div>
+
+        <div id="pf-member" class="pf-card pf-member" hidden>
+          <div class="pf-member-head">
+            <h3>身份与云端</h3>
+            <span class="pf-chip is-ok">已登录</span>
+          </div>
+          <div class="pf-member-summary">
+            <span class="pf-avatar pf-avatar-lg" id="pf-member-avatar">
+              <span id="pf-member-initial">云</span>
+              <img id="pf-member-avatar-img" alt="" hidden />
+            </span>
+            <div class="pf-member-who">
+              <p class="pf-name" id="pf-name">—</p>
+              <p class="pf-line" id="pf-email">—</p>
+            </div>
+            <button id="pf-logout-btn" class="pf-btn pf-btn-logout" type="button">退出登录</button>
+          </div>
+
+          <div class="pf-subtabs" role="tablist" aria-label="云端账号设置">
+            <button id="pf-tab-profile" class="pf-subtab is-active" type="button" role="tab" aria-selected="true" aria-controls="pf-profile-panel">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>个人资料
+            </button>
+            <button id="pf-tab-security" class="pf-subtab" type="button" role="tab" aria-selected="false" aria-controls="pf-security-panel">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 3 3-2 2-2-2m-3 3 2 2"/></svg>账号安全
+            </button>
+          </div>
+
+          <form id="pf-profile-panel" class="pf-subpanel" role="tabpanel" aria-labelledby="pf-tab-profile" novalidate>
+            <div class="pf-field-row">
+              <span class="pf-field-label">头像</span>
+              <div class="pf-field-content">
+                <div class="pf-avatar-edit">
+                  <span class="pf-avatar pf-avatar-xl" id="pf-edit-avatar">
+                    <span id="pf-edit-initial">云</span>
+                    <img id="pf-edit-avatar-img" alt="" hidden />
+                  </span>
+                  <div class="pf-avatar-controls">
+                    <div class="pf-avatar-buttons">
+                      <button id="pf-avatar-choose" class="pf-btn" type="button">更换头像</button>
+                      <button id="pf-avatar-remove" class="pf-btn" type="button">移除头像</button>
+                    </div>
+                    <p id="pf-avatar-hint" class="pf-field-hint">PNG / JPEG / WebP，最大 5 MB。</p>
+                  </div>
+                </div>
+                <input id="pf-avatar-input" class="pf-visually-hidden" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="pf-avatar-error" />
+                <p id="pf-avatar-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+            </div>
+            <div class="pf-field-row">
+              <label class="pf-field-label" for="pf-display-name">显示名</label>
+              <div class="pf-field-content">
+                <div class="pf-count-wrap">
+                  <input id="pf-display-name" type="text" maxlength="60" autocomplete="name" aria-describedby="pf-display-name-error" />
+                  <span id="pf-name-count" class="pf-count">0/60</span>
+                </div>
+                <p id="pf-display-name-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+            </div>
+            <div class="pf-field-row">
+              <label class="pf-field-label" for="pf-readonly-email">登录邮箱</label>
+              <div class="pf-field-content">
+                <div class="pf-readonly-wrap">
+                  <input id="pf-readonly-email" type="email" readonly />
+                  <span class="pf-lock">不可修改</span>
+                </div>
+              </div>
+            </div>
+            <div class="pf-panel-footer">
+              <p id="pf-profile-feedback" class="pf-form-status" role="status" aria-live="polite" hidden></p>
+              <div class="pf-panel-actions">
+                <button id="pf-profile-reset" class="pf-btn" type="button" disabled>撤销更改</button>
+                <button id="pf-profile-save" class="pf-btn pf-btn-primary" type="submit" disabled>保存修改</button>
+              </div>
+            </div>
+          </form>
+
+          <form id="pf-security-panel" class="pf-subpanel" role="tabpanel" aria-labelledby="pf-tab-security" novalidate hidden>
+            <p class="pf-security-note"><span aria-hidden="true">i</span>修改后其它设备需重新登录；当前扩展保持登录。</p>
+            <div class="pf-field-row">
+              <label class="pf-field-label" for="pf-old-password">原密码</label>
+              <div class="pf-field-content">
+                <div class="pf-input-wrap">
+                  <input id="pf-old-password" type="password" autocomplete="current-password" placeholder="输入当前密码" aria-describedby="pf-old-password-error" />
+                  <button class="pf-input-toggle" type="button" data-target="pf-old-password" aria-label="显示密码" aria-pressed="false">显示</button>
+                </div>
+                <p id="pf-old-password-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+            </div>
+            <div class="pf-field-row">
+              <label class="pf-field-label" for="pf-new-password">新密码</label>
+              <div class="pf-field-content">
+                <div class="pf-input-wrap">
+                  <input id="pf-new-password" type="password" autocomplete="new-password" placeholder="设置新密码" aria-describedby="pf-new-password-error" />
+                  <button class="pf-input-toggle" type="button" data-target="pf-new-password" aria-label="显示密码" aria-pressed="false">显示</button>
+                </div>
+                <p class="pf-field-hint">8–128 位。</p>
+                <p id="pf-new-password-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+            </div>
+            <div class="pf-field-row">
+              <label class="pf-field-label" for="pf-confirm-password">确认新密码</label>
+              <div class="pf-field-content">
+                <div class="pf-input-wrap">
+                  <input id="pf-confirm-password" type="password" autocomplete="new-password" placeholder="再次输入新密码" aria-describedby="pf-confirm-password-error" />
+                  <button class="pf-input-toggle" type="button" data-target="pf-confirm-password" aria-label="显示密码" aria-pressed="false">显示</button>
+                </div>
+                <p id="pf-confirm-password-error" class="pf-field-error" role="alert" hidden></p>
+              </div>
+            </div>
+            <div class="pf-panel-footer pf-panel-footer-end">
+              <p id="pf-password-feedback" class="pf-form-status" role="status" aria-live="polite" hidden></p>
+              <div class="pf-panel-actions">
+                <button id="pf-password-submit" class="pf-btn pf-btn-primary" type="submit">更新密码</button>
+              </div>
+            </div>
+          </form>
         </div>
       </section>
 
-      <section class="pf-card">
+      <section class="pf-card" data-auth-only hidden>
         <h3>账号规模</h3>
         <div class="pf-grid">
           <div class="pf-metric">
@@ -85,7 +272,7 @@
         </div>
       </section>
 
-      <section class="pf-card">
+      <section class="pf-card" data-auth-only hidden>
         <div class="pf-card-head">
           <h3>数据统计</h3>
           <div class="pf-actions">
@@ -102,7 +289,7 @@
         </p>
       </section>
 
-      <section class="pf-card">
+      <section class="pf-card" data-auth-only hidden>
         <div class="pf-card-head">
           <h3>日志信息</h3>
           <div class="pf-actions">
@@ -126,6 +313,19 @@
         <a href="https://www.dragonrain.top/privacy/akso-pass" target="_blank" rel="noopener noreferrer">隐私政策</a>
       </footer>
     </main>
+
+    <div id="pf-logout-modal" class="pf-modal-backdrop" hidden>
+      <div class="pf-modal" role="dialog" aria-modal="true" aria-label="退出登录？">
+        <button id="pf-logout-close" class="pf-modal-close" type="button" aria-label="关闭">×</button>
+        <span class="pf-modal-icon" aria-hidden="true">↪</span>
+        <h3>退出登录？</h3>
+        <p>云端数据会保留，已打开的平台业务页签不受影响。</p>
+        <div class="pf-modal-actions">
+          <button id="pf-logout-cancel" class="pf-btn" type="button">取消</button>
+          <button id="pf-logout-confirm" class="pf-btn pf-btn-danger" type="button">退出登录</button>
+        </div>
+      </div>
+    </div>
 
     <script src="profile.js"></script>
   </body>

@@ -142,7 +142,7 @@
                 <b>同步数据</b><i>从云端重新拉取账号与站点</i>
               </button>
               <button id="cloud-menu-logout" class="cloud-menu-item danger" type="button" role="menuitem">
-                <b>退出账号</b><i>清除本机缓存的账号数据</i>
+                <b>退出账号</b><i>吊销会话并清除本机缓存</i>
               </button>
             </div>
           </div>
@@ -411,6 +411,22 @@
         <div class="modal-actions">
           <button id="device-cancel" class="btn-ghost" type="button">取消</button>
           <button id="device-retry" class="btn-primary hidden" type="button">重试</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 与个人中心共用的退出确认：同一文案、同一行为（吊销云端会话 + 清本机缓存） -->
+    <div id="logout-dialog" class="logout-backdrop" role="dialog" aria-modal="true"
+      aria-label="退出登录？" hidden>
+      <div class="logout-card">
+        <button id="logout-close" class="logout-close" type="button" aria-label="关闭">×</button>
+        <span class="logout-icon" aria-hidden="true">↪</span>
+        <h3>退出登录？</h3>
+        <p>云端数据会保留，已打开的平台业务页签不受影响。</p>
+        <p id="logout-dialog-error" class="logout-error" role="alert" hidden></p>
+        <div class="logout-actions">
+          <button id="logout-cancel" class="btn-ghost" type="button">取消</button>
+          <button id="logout-confirm" class="logout-danger" type="button">退出登录</button>
         </div>
       </div>
     </div>

@@ -304,6 +304,12 @@ const cloudLoginBtn = document.getElementById('cloud-login') as HTMLButtonElemen
 const loginMaskEl = document.getElementById('login-mask') as HTMLDivElement;
 const loginMaskBtn = document.getElementById('login-mask-btn') as HTMLButtonElement;
 const tabbedEl = document.getElementById('tabbed') as HTMLDivElement;
+const logoutDialog = document.getElementById('logout-dialog') as HTMLDivElement;
+const logoutDialogClose = document.getElementById('logout-close') as HTMLButtonElement;
+const logoutDialogCancel = document.getElementById('logout-cancel') as HTMLButtonElement;
+const logoutDialogConfirm = document.getElementById('logout-confirm') as HTMLButtonElement;
+const logoutDialogError = document.getElementById('logout-dialog-error') as HTMLParagraphElement;
+let logoutDialogBusy = false;
 
 /* ---- 设备授权等待面板（RFC 8628） ---- */
 const deviceModal = document.getElementById('device-modal') as HTMLDivElement;
@@ -3512,8 +3518,11 @@ for (const t of Array.from(document.querySelectorAll<HTMLButtonElement>('.tabs .
 
 void restoreTab();
 
-for (const btn of [cloudLoginBtn, loginMaskBtn]) {
-  btn.addEventListener('click', () => authReloginBtn.click());
+// 账号中心三个登录入口统一打开已有的个人中心登录表单；旧设备流入口保留在个人中心登录卡底部。
+for (const btn of [cloudLoginBtn, loginMaskBtn, authReloginBtn]) {
+  btn.addEventListener('click', () => {
+    window.location.href = '../profile/profile.html';
+  });
 }
 
 function closeCloudMenu(): void {
@@ -3580,34 +3589,97 @@ cloudMenuSync.addEventListener('click', () => {
   })();
 });
 
-cloudMenuLogout.addEventListener('click', () => {
-  closeCloudMenu();
-  if (
-    !confirm(
-      '退出云端账号？\n\n'
-        + '· 本机将清除登录令牌与缓存的账号数据\n'
-        + '· 云端账号库里的数据不受影响，重新登录即可恢复\n'
-        + '· 已打开的平台页签不受影响（平台登录态与云端账号库是两件事）',
-    )
-  ) {
-    return;
-  }
-  void (async () => {
-    try {
-      const res = await send({ kind: 'cloud.logout' });
-      if (res.kind === 'cloud.logout' && !res.result.ok) {
-        alert(`退出失败：${res.result.error}`);
-        return;
-      }
-    } catch (e) {
-      alert(`退出失败：${e instanceof Error ? e.message : String(e)}`);
-      return;
+function openLogoutDialog(): void {
+  if (logoutDialogBusy) return;
+  logoutDialogError.hidden = true;
+  logoutDialogError.textContent = '';
+  logoutDialog.hidden = false;
+  document.body.classList.add('logout-dialog-open');
+  logoutDialogCancel.focus();
+}
+
+function closeLogoutDialog(restoreFocus = true): void {
+  if (logoutDialogBusy) return;
+  logoutDialog.hidden = true;
+  document.body.classList.remove('logout-dialog-open');
+  if (restoreFocus) cloudAccountEl.focus();
+}
+
+async function confirmLogoutFromDialog(): Promise<void> {
+  if (logoutDialogBusy) return;
+  logoutDialogBusy = true;
+  logoutDialogClose.disabled = true;
+  logoutDialogCancel.disabled = true;
+  logoutDialogConfirm.disabled = true;
+  logoutDialogConfirm.textContent = '退出中…';
+  logoutDialogError.hidden = true;
+  logoutDialogError.textContent = '';
+  try {
+    const res = await send({ kind: 'cloud.account.logout' });
+    if (res.kind !== 'cloud.account.logout' || !res.result.ok) {
+      const message = res && res.kind === 'cloud.account.logout' && !res.result.ok
+        ? res.result.error
+        : '后台没有响应，请稍后重试。';
+      throw new Error(message);
     }
+    const outcome = res.result.data;
+    logoutDialogBusy = false;
+    logoutDialog.hidden = true;
+    document.body.classList.remove('logout-dialog-open');
     browserAccounts = [];
     lastSitesKey = '';
     siteNames = null;
     await refreshAll();
-  })();
+    if (!outcome.revoked) {
+      flashBanner(
+        `本机登录状态已清除，但云端会话吊销未确认：${outcome.warning || '云端没有应答'}`,
+        'err',
+      );
+    }
+  } catch (error) {
+    logoutDialogError.textContent = `退出失败：${error instanceof Error ? error.message : String(error)}`;
+    logoutDialogError.hidden = false;
+  } finally {
+    logoutDialogBusy = false;
+    logoutDialogClose.disabled = false;
+    logoutDialogCancel.disabled = false;
+    logoutDialogConfirm.disabled = false;
+    logoutDialogConfirm.textContent = '退出登录';
+  }
+}
+
+cloudMenuLogout.addEventListener('click', () => {
+  closeCloudMenu();
+  openLogoutDialog();
+});
+logoutDialogClose.addEventListener('click', () => closeLogoutDialog());
+logoutDialogCancel.addEventListener('click', () => closeLogoutDialog());
+logoutDialogConfirm.addEventListener('click', () => void confirmLogoutFromDialog());
+logoutDialog.addEventListener('click', (event) => {
+  if (event.target === logoutDialog) closeLogoutDialog();
+});
+document.addEventListener('keydown', (event) => {
+  if (logoutDialog.hidden) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeLogoutDialog();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const focusable = [logoutDialogClose, logoutDialogCancel, logoutDialogConfirm].filter(
+    (btn) => !btn.disabled,
+  );
+  if (!focusable.length) return;
+  const first = focusable[0]!;
+  const last = focusable[focusable.length - 1]!;
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !logoutDialog.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || !logoutDialog.contains(active))) {
+    event.preventDefault();
+    first.focus();
+  }
 });
 
 // 云端 origin 授权模式
@@ -3799,8 +3871,6 @@ deviceUserCodeOpen.addEventListener('click', () => {
   setDeviceManualMsg('码与本次会话一致，正在打开批准页…', false);
   void openApprovalTab();
 });
-
-authReloginBtn.addEventListener('click', () => void retryDeviceLogin());
 
 window.addEventListener('pagehide', () => {
   void sendSafe({ kind: 'cloud.device.cancel' });
@@ -4021,7 +4091,7 @@ async function loginCloud(): Promise<boolean> {
 async function retryDeviceLogin(): Promise<void> {
   if (!(await ensureCloudOriginPermission())) {
     openDevicePanel();
-    showDeviceError('未获得云端服务的访问授权：请关闭本面板，再点管理页顶部的「重新登录」，并在浏览器授权提示里选择允许。');
+    showDeviceError('未获得云端服务的访问授权：请关闭本面板，回到个人中心重新点「使用浏览器授权登录」，并在浏览器授权提示里选择允许。');
     return;
   }
   if (!(await loginCloud())) {
@@ -4434,6 +4504,18 @@ window.addEventListener('beforeunload', (e) => {
 void refreshAll();
 void fillHotkeyHints();
 void loadFavoritesEditor();
+
+// 个人中心登录卡底部的「使用浏览器授权登录」沿用既有设备流；批准成功后回到个人中心。
+if (new URLSearchParams(window.location.search).get('device') === '1') {
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.searchParams.delete('device');
+  window.history.replaceState(null, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+  void (async () => {
+    await refreshAll();
+    if (!cloudAuthorized) await retryDeviceLogin();
+    if (cloudAuthorized) window.location.replace('../profile/profile.html');
+  })();
+}
 
 setInterval(() => void refreshAll(), 3000);
 

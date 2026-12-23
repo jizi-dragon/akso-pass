@@ -191,7 +191,7 @@ async function hasHostAccess(baseUrl: string): Promise<boolean> {
 async function requestJson<T>(
   baseUrl: string,
   path: string,
-  init: { method?: string; token?: string; body?: unknown } = {},
+  init: { method?: string; token?: string; body?: unknown; preserveSessionOnAuthError?: boolean } = {},
 ): Promise<T> {
   // 云端请求唯一出口（地址校验）
   const base = normalizeBaseUrl(baseUrl);
@@ -240,7 +240,7 @@ async function requestJson<T>(
     // （服务端回 `{code:'bad_password'}`）。这种不能清会话，否则用户输错一次口令就被登出。
     const structuredDetail = asRecord(asRecord(data).detail);
     const passwordMismatch = res.status === 403 && structuredDetail.code === 'bad_password';
-    if ((res.status === 401 || res.status === 403) && !passwordMismatch) {
+    if ((res.status === 401 || res.status === 403) && !passwordMismatch && !init.preserveSessionOnAuthError) {
       if (init.token) {
         log.warn('云端 %s %s → %d：会话已失效，清 cloudAuth（数据源保持 cloud）',
           init.method ?? 'GET', path, res.status);
@@ -282,6 +282,42 @@ export async function cloudRequest<T>(
     throw new Error(`云端不可用：扩展尚未获得 ${auth.baseUrl} 的访问授权（请在管理页点「重新登录」重新发起授权）`);
   }
   return requestJson<T>(auth.baseUrl, path, { ...init, token: auth.token });
+}
+
+/**
+ * 个人中心的账号请求：401/403 由调用方按接口语义处理，**不能**因为
+ * 「原密码不正确」或登录时的一次 401 就把本机 cloudAuth 清掉。
+ */
+export async function cloudAccountRequest<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<T> {
+  const auth = await getCloudAuth();
+  if (!auth) {
+    throw new Error('请先登录 Akso Cloud。');
+  }
+  if (!(await hasHostAccess(auth.baseUrl))) {
+    throw new Error(`云端不可用：扩展尚未获得 ${auth.baseUrl} 的访问授权。`);
+  }
+  return requestJson<T>(auth.baseUrl, path, { ...init, token: auth.token, preserveSessionOnAuthError: true });
+}
+
+/** 登录/注册/验证码接口：尚未持有（或无需）会话，也不能触发会话过期清理。 */
+export async function cloudPublicAccountRequest<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+  baseUrl: string = CLOUD_DEFAULT_BASE_URL,
+  token?: string,
+): Promise<T> {
+  const base = normalizeBaseUrl(baseUrl);
+  if (!(await hasHostAccess(base))) {
+    throw new Error(`云端不可用：扩展尚未获得 ${base} 的访问授权。`);
+  }
+  return requestJson<T>(base, path, {
+    ...init,
+    ...(token ? { token } : {}),
+    preserveSessionOnAuthError: true,
+  });
 }
 
 // 匿名请求出口（设备授权两步用）

@@ -1352,3 +1352,111 @@
 
 .update-banner { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .update-banner .grow { flex: 1; min-width: 0; }
+
+/* 退出登录确认：与个人中心的退出弹窗同一套样式和行为 */
+.logout-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-4);
+  background: color-mix(in srgb, var(--sb-text) 45%, transparent);
+}
+
+.logout-backdrop[hidden] {
+  display: none;
+}
+
+body.logout-dialog-open {
+  overflow: hidden;
+}
+
+.logout-card {
+  position: relative;
+  width: min(100%, 420px);
+  padding: var(--sp-6);
+  border-radius: var(--sb-radius-lg);
+  background: var(--sb-surface);
+  box-shadow: var(--sb-shadow-lg);
+}
+
+.logout-close {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-3);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sb-radius-sm);
+  background: transparent;
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-18);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.logout-close:hover {
+  background: var(--sb-bg);
+  color: var(--sb-text);
+}
+
+.logout-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--sp-3);
+  border-radius: var(--sb-radius);
+  background: color-mix(in srgb, var(--sb-danger) 11%, transparent);
+  color: var(--sb-danger);
+  font-size: var(--fs-18);
+}
+
+.logout-card h3 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-18);
+  color: var(--sb-text);
+}
+
+.logout-card p {
+  margin: 0 0 var(--sp-5);
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-13);
+  line-height: 1.55;
+}
+
+.logout-error {
+  color: var(--sb-danger) !important;
+}
+
+.logout-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.logout-actions .btn-ghost,
+.logout-danger {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-12);
+}
+
+.logout-danger {
+  border: 0;
+  border-radius: var(--sb-radius);
+  background: var(--sb-danger);
+  color: var(--sb-surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.logout-danger:disabled,
+.logout-card .btn-ghost:disabled,
+.logout-close:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

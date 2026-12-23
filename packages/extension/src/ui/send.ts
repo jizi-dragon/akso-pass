@@ -18,7 +18,7 @@ function synthFailure<K extends RuntimeRequest['kind']>(
   return { kind, result: { ok: false, error } };
 }
 
-export function send(req: RuntimeRequest): Promise<RuntimeResponse> {
+export function send(req: RuntimeRequest, timeoutMs: number = SEND_TIMEOUT_MS): Promise<RuntimeResponse> {
   const kind = req.kind;
   return new Promise<RuntimeResponse>((resolve) => {
     let settled = false;
@@ -33,9 +33,9 @@ export function send(req: RuntimeRequest): Promise<RuntimeResponse> {
 
     const timer = setTimeout(() => {
       log.warn('send(%s) 超时 %dms 无应答 ⇒ 按失败处理（后台忙/SW 未起/页面是重载前的旧页面）',
-        kind, SEND_TIMEOUT_MS);
-      finish(synthFailure(kind, `后台无应答（超时 ${SEND_TIMEOUT_MS / 1000}s）：请重新加载扩展或刷新本页`) as RuntimeResponse);
-    }, SEND_TIMEOUT_MS);
+        kind, timeoutMs);
+      finish(synthFailure(kind, `后台无应答（超时 ${timeoutMs / 1000}s）：请重新加载扩展或刷新本页`) as RuntimeResponse);
+    }, timeoutMs);
 
     try {
       chrome.runtime.sendMessage(req, (res: RuntimeResponse | undefined) => {

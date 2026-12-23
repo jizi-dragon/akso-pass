@@ -130,12 +130,12 @@ const CASES = [
     probe: 'chrome.runtime.lastError',
     //   判据照样绿，于是"没变红"被误读成"判据恒真"。
     apply: () => poke('packages/extension/src/ui/send.ts',
-      'export function send(req: RuntimeRequest): Promise<RuntimeResponse> {',
-      `export function send(req: RuntimeRequest): Promise<RuntimeResponse> {
+      'export function send(req: RuntimeRequest, timeoutMs: number = SEND_TIMEOUT_MS): Promise<RuntimeResponse> {',
+      `export function send(req: RuntimeRequest, _timeoutMs: number = SEND_TIMEOUT_MS): Promise<RuntimeResponse> {
   // @ts-expect-error 反证注入：修复前的实现就是这一行
   return new Promise((resolve) => { chrome.runtime.sendMessage(req, resolve); });
 }
-function sendFixedBody(req: RuntimeRequest): Promise<RuntimeResponse> {`),
+function sendFixedBody(req: RuntimeRequest, timeoutMs: number = SEND_TIMEOUT_MS): Promise<RuntimeResponse> {`),
   },
   {
     name: 'G. 站点地址改回「不校验 host 就直接发云端」',
