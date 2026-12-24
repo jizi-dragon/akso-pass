@@ -30,6 +30,7 @@ const BROWSER_SCRIPTS = new Set([
   'verify-debugjump.mjs',
   'verify-defbox.mjs',
   'verify-defect.mjs',
+  'verify-dingtalk.mjs',
   'verify-dnrscheme.mjs',
   'verify-duplicate.mjs',
   'verify-dynsnap.mjs',

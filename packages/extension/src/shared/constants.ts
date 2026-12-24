@@ -1,5 +1,5 @@
 // 版本号与存储键常量
-export const EXT_VERSION = '4.9.10';
+export const EXT_VERSION = '4.9.12';
 export const IDB_NAME = 'sessionbox-reborn';
 export const IDB_VERSION = 2;
 export const IDB_STORE_SESSIONS = 'sessions';
@@ -12,6 +12,8 @@ export const SESSION_KEYS = {
   /** 并行账号的 tabId ↔ accountId 绑定表 */
   parTabBindings: 'ql:parTabBindings',
   parTokens: 'ql:parTokens',
+  /** 等待钉钉整页授权回调的绑定流程（MV3 service worker 重启后也不能丢） */
+  dingtalkBind: 'ql:dingtalkBindPending',
 } as const;
 
 /** 存在chrome.storage.local中的站点清单键 */

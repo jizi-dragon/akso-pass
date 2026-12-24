@@ -102,6 +102,16 @@ import {
 } from './core/cloud-store';
 import { cancelDeviceFlow, pollDeviceFlow, startDeviceFlow } from './core/cloud-device';
 import {
+  activateDingTalk,
+  ackDingTalkBind,
+  getDingTalkBindStatus,
+  getDingTalkLoginConfig,
+  loginCloudAccountByDingTalk,
+  registerDingTalkHandlers,
+  startDingTalkBind,
+  unbindDingTalk,
+} from './core/cloud-dingtalk';
+import {
   changeCloudAccountPassword,
   getCloudAccountProfile,
   loginCloudAccount,
@@ -712,6 +722,34 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     case 'cloud.account.logout': {
       const r = await tryRun(() => logoutCloudAccount());
       return { kind: 'cloud.account.logout', result: r };
+    }
+    case 'cloud.account.dingtalkConfig': {
+      const r = await tryRun(() => getDingTalkLoginConfig());
+      return { kind: 'cloud.account.dingtalkConfig', result: r };
+    }
+    case 'cloud.account.dingtalkLogin': {
+      const r = await tryRun(() => loginCloudAccountByDingTalk(req.authCode, req.state));
+      return { kind: 'cloud.account.dingtalkLogin', result: r };
+    }
+    case 'cloud.account.dingtalkBindStart': {
+      const r = await tryRun(() => startDingTalkBind());
+      return { kind: 'cloud.account.dingtalkBindStart', result: r };
+    }
+    case 'cloud.account.dingtalkBindStatus': {
+      const r = await tryRun(() => getDingTalkBindStatus());
+      return { kind: 'cloud.account.dingtalkBindStatus', result: r };
+    }
+    case 'cloud.account.dingtalkBindAck': {
+      const r = await tryRun(() => ackDingTalkBind());
+      return { kind: 'cloud.account.dingtalkBindAck', result: r };
+    }
+    case 'cloud.account.dingtalkUnbind': {
+      const r = await tryRun(() => unbindDingTalk());
+      return { kind: 'cloud.account.dingtalkUnbind', result: r };
+    }
+    case 'cloud.account.dingtalkActivate': {
+      const r = await tryRun(() => activateDingTalk());
+      return { kind: 'cloud.account.dingtalkActivate', result: r };
     }
     case 'cloud.device.start': {
       // 设备流第一拍（无凭据）
@@ -1669,6 +1707,7 @@ async function logCommandBindings(): Promise<void> {
 }
 
 registerParallelHandlers();
+registerDingTalkHandlers();
 initContentScriptSync();
 // 更新提醒（v4.2.55）：启动/安装/定时/手动四个触发点
 registerUpdateCheck();

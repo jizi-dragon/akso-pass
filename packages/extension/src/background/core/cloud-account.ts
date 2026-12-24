@@ -5,6 +5,7 @@ import { getLogger } from '../../shared/log';
 import { resolveCloudAvatarUrl } from '../../shared/avatar-url';
 import type {
   CloudAccountProfile,
+  CloudDingTalkBindState,
   CloudLoginResult,
   CloudLogoutResult,
   CloudRegisterCodeResult,
@@ -43,7 +44,7 @@ function errorDetail(error: unknown): string {
 }
 
 /** 账号接口的错误直接对应字段旁的提示；不要把 HTTP 前缀和内部路径带给用户。 */
-function friendlyError(error: unknown, fallback: string): Error {
+export function friendlyError(error: unknown, fallback: string): Error {
   if (isOfflineError(error)) return new Error('网络不可用，请检查网络后重试。');
   const detail = errorDetail(error);
   if (detail) return new Error(/[。！？.!?]$/.test(detail) ? detail : `${detail}。`);
@@ -75,7 +76,7 @@ function stateFromSeed(seed: SessionSeed): CloudLoginResult {
 }
 
 /** 登录与注册共用：拿令牌 → 取 Fernet 密钥 → 写 cloudAuth（先不把旧账号快照留给新账号）。 */
-async function finishSignIn(raw: unknown): Promise<CloudLoginResult> {
+export async function finishSignIn(raw: unknown): Promise<CloudLoginResult> {
   const data = asRecord(raw);
   const token = str(data.token).trim();
   const user = asRecord(data.user);
@@ -179,6 +180,22 @@ function profileFromWire(
   };
 }
 
+/** 云端 GET /api/auth/profile 的 dingtalk 字段（缺字段按未启用/未绑定处理）。 */
+/**
+ * 绑定/解绑/激活接口只回 `dtPublic`（bound/unionId/activated），**不带 enabled**；
+ * 只有 /api/auth/profile 的 dingtalk 才带 enabled。调用动作接口时传 `fallbackEnabled: true`，
+ * 避免把“响应没带 enabled”误读成“云端停用了钉钉”。
+ */
+export function dingTalkStateFromWire(raw: unknown, fallbackEnabled = false): CloudDingTalkBindState {
+  const value = asRecord(raw);
+  return {
+    enabled: typeof value.enabled === 'boolean' ? value.enabled : fallbackEnabled,
+    bound: value.bound === true,
+    unionId: str(value.unionId),
+    activated: value.activated === true,
+  };
+}
+
 export async function getCloudAccountProfile(): Promise<CloudAccountProfile> {
   const auth = await getCloudAuth();
   if (!auth) throw new Error('请先登录 Akso Cloud。');
@@ -208,6 +225,7 @@ export async function getCloudAccountProfile(): Promise<CloudAccountProfile> {
       displayName: next.displayName,
       avatar: next.avatar,
       maxAvatarBytes,
+      dingtalk: dingTalkStateFromWire(wire.dingtalk),
     };
   } catch (error) {
     throw friendlyError(error, '读取云端资料失败，请稍后重试。');

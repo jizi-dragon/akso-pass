@@ -85,6 +85,13 @@ export type RuntimeRequest =
   | { kind: 'cloud.account.saveProfile'; displayName: string; avatar?: string | null }
   | { kind: 'cloud.account.password'; oldPassword: string; newPassword: string }
   | { kind: 'cloud.account.logout' }
+  | { kind: 'cloud.account.dingtalkConfig' }
+  | { kind: 'cloud.account.dingtalkLogin'; authCode: string; state: string }
+  | { kind: 'cloud.account.dingtalkBindStart' }
+  | { kind: 'cloud.account.dingtalkBindStatus' }
+  | { kind: 'cloud.account.dingtalkBindAck' }
+  | { kind: 'cloud.account.dingtalkUnbind' }
+  | { kind: 'cloud.account.dingtalkActivate' }
   | { kind: 'cloud.device.start'; clientName?: string }
   | { kind: 'cloud.device.poll' }
   | { kind: 'cloud.device.cancel' }
@@ -176,6 +183,13 @@ export type RuntimeResponse =
   | { kind: 'cloud.account.saveProfile'; result: Result<CloudAccountProfile> }
   | { kind: 'cloud.account.password'; result: Result<{ ok: true }> }
   | { kind: 'cloud.account.logout'; result: Result<CloudLogoutResult> }
+  | { kind: 'cloud.account.dingtalkConfig'; result: Result<CloudDingTalkLoginConfig> }
+  | { kind: 'cloud.account.dingtalkLogin'; result: Result<CloudLoginResult> }
+  | { kind: 'cloud.account.dingtalkBindStart'; result: Result<CloudDingTalkBindStart> }
+  | { kind: 'cloud.account.dingtalkBindStatus'; result: Result<CloudDingTalkBindStatus> }
+  | { kind: 'cloud.account.dingtalkBindAck'; result: Result<{ ok: true }> }
+  | { kind: 'cloud.account.dingtalkUnbind'; result: Result<CloudDingTalkBindState> }
+  | { kind: 'cloud.account.dingtalkActivate'; result: Result<CloudDingTalkBindState> }
   | { kind: 'cloud.device.start'; result: Result<CloudDeviceStart> }
   | { kind: 'cloud.device.poll'; result: Result<CloudDevicePoll> }
   | { kind: 'cloud.device.cancel'; result: Result<{ cancelled: boolean }> }
@@ -240,6 +254,37 @@ export interface CloudAccountProfile {
   displayName: string;
   avatar: string;
   maxAvatarBytes: number;
+  /** GET /api/auth/profile 还会带钉钉绑定状态；PATCH 资料与登录初始态不一定有。 */
+  dingtalk?: CloudDingTalkBindState;
+}
+
+/** 钉钉绑定状态（来自 GET /api/auth/profile 的 dingtalk 字段）。 */
+export interface CloudDingTalkBindState {
+  enabled: boolean;
+  bound: boolean;
+  unionId: string;
+  activated: boolean;
+}
+
+/** 钉钉扫码登录配置：iframe 地址由后台拼好（含一次性 state），页面只负责加载。 */
+export interface CloudDingTalkLoginConfig {
+  enabled: boolean;
+  iframeUrl: string;
+  state: string;
+  stateExpiresInSeconds: number;
+}
+
+/** 发起钉钉绑定后，后台在新标签页打开整页授权。 */
+export interface CloudDingTalkBindStart {
+  status: 'waiting';
+  /** epoch ms；超过后后台会报超时。 */
+  expiresAt: number;
+}
+
+export interface CloudDingTalkBindStatus {
+  status: 'idle' | 'waiting' | 'working' | 'done' | 'error';
+  dingtalk?: CloudDingTalkBindState;
+  error?: string;
 }
 
 export interface CloudRegisterCodeResult {

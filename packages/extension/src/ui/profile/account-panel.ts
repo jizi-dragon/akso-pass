@@ -3,6 +3,7 @@
 import { LOCAL_KEYS } from '../../shared/constants';
 import type {
   CloudAccountProfile,
+  CloudDingTalkBindState,
   CloudRegisterCodeResult,
 } from '../../shared/messages';
 import { send } from '../send';
@@ -33,6 +34,15 @@ const forgotBtn = el<HTMLButtonElement>('pf-forgot');
 const forgotHint = el('pf-forgot-hint');
 const loginSubmitBtn = el<HTMLButtonElement>('pf-login-submit');
 const loginFeedback = el('pf-login-feedback');
+const loginPasswordMode = el('pf-login-password-mode');
+const loginDivider = el('pf-login-divider');
+const loginAlt = el('pf-login-alt');
+const dingtalkLoginBtn = el<HTMLButtonElement>('pf-dingtalk-login');
+const dingtalkLoginPanel = el('pf-dingtalk-login-panel');
+const dingtalkQr = el('pf-dingtalk-qr');
+const dingtalkLoginFeedback = el('pf-dingtalk-login-feedback');
+const dingtalkRefreshBtn = el<HTMLButtonElement>('pf-dingtalk-refresh');
+const dingtalkBackBtn = el<HTMLButtonElement>('pf-dingtalk-back');
 const deviceLoginBtn = el<HTMLButtonElement>('pf-device-login');
 const registerEmailInput = el<HTMLInputElement>('pf-register-email');
 const registerCodeInput = el<HTMLInputElement>('pf-register-code');
@@ -66,6 +76,12 @@ const displayNameInput = el<HTMLInputElement>('pf-display-name');
 const nameCountEl = el('pf-name-count');
 const displayNameErrorEl = el('pf-display-name-error');
 const readonlyEmailInput = el<HTMLInputElement>('pf-readonly-email');
+const dingtalkStateEl = el('pf-dingtalk-state');
+const dingtalkBindBtn = el<HTMLButtonElement>('pf-dingtalk-bind');
+const dingtalkUnbindBtn = el<HTMLButtonElement>('pf-dingtalk-unbind');
+const dingtalkActivateBox = el('pf-dingtalk-activate');
+const dingtalkActivateBtn = el<HTMLButtonElement>('pf-dingtalk-activate-btn');
+const dingtalkBindFeedback = el('pf-dingtalk-bind-feedback');
 const profileFeedbackEl = el('pf-profile-feedback');
 const profileResetBtn = el<HTMLButtonElement>('pf-profile-reset');
 const profileSaveBtn = el<HTMLButtonElement>('pf-profile-save');
@@ -94,7 +110,7 @@ const passwordToggles = [...document.querySelectorAll<HTMLButtonElement>('.pf-in
 type AuthView = 'loading' | 'error' | 'guest' | 'member';
 type AuthMode = 'login' | 'register';
 type MemberTab = 'profile' | 'security';
-type FeedbackKind = 'ok' | 'error';
+type FeedbackKind = 'ok' | 'error' | 'info';
 
 let view: AuthView = 'loading';
 let accountNotice = '';
@@ -112,6 +128,20 @@ let codeSentFor = '';
 let codeCountdownUntil = 0;
 let codeTimer: number | null = null;
 let lastFocusBeforeModal: HTMLElement | null = null;
+
+/* 钉钉扫码登录状态 */
+let dingTalkLoginProbed = false;
+let dingTalkQrOpen = false;
+let dingTalkQrSeq = 0;
+let dingTalkQrTimer: number | null = null;
+let dingTalkQrState = '';
+let dingTalkQrFrame: HTMLIFrameElement | null = null;
+
+/* 钉钉绑定状态 */
+let dingTalk: CloudDingTalkBindState | null = null;
+let dingTalkBusy = false;
+let dingTalkWaiting = false;
+let dingTalkPollTimer: number | null = null;
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -195,6 +225,7 @@ function setAuthMode(next: AuthMode): void {
   tabRegisterBtn.setAttribute('aria-selected', isLogin ? 'false' : 'true');
   loginPanel.hidden = !isLogin;
   registerPanel.hidden = isLogin;
+  if (dingTalkQrOpen) setDingTalkQrVisible(false);
   authTitleEl.textContent = isLogin ? '登录 Akso Cloud' : '注册 Akso Cloud';
   clearLoginFeedback();
   clearRegisterFeedback();
@@ -288,6 +319,7 @@ function resetGuestFields(): void {
   resetLoginFields();
   resetRegisterFields();
   resetPasswordVisibility();
+  if (dingTalkQrOpen) setDingTalkQrVisible(false);
 }
 
 function validateLogin(): HTMLInputElement | null {
@@ -380,6 +412,185 @@ async function finishSignIn(): Promise<void> {
   if (syncRes?.kind === 'cloud.sync' && !syncRes.result.ok) {
     showAccountNotice(`已登录，但账号库同步失败：${syncRes.result.error}`);
   }
+}
+
+/* ============================== 未登录：钉钉扫码登录 ============================== */
+
+function renderDingTalkQrMessage(message: string): void {
+  dingTalkQrFrame = null;
+  const p = document.createElement('p');
+  p.className = 'pf-dt-loading';
+  p.textContent = message;
+  dingtalkQr.replaceChildren(p);
+}
+
+function setDingTalkQrVisible(open: boolean): void {
+  dingTalkQrOpen = open;
+  loginPasswordMode.hidden = open;
+  loginDivider.hidden = open;
+  loginAlt.hidden = open;
+  dingtalkLoginPanel.hidden = !open;
+  if (dingTalkQrTimer !== null) {
+    window.clearTimeout(dingTalkQrTimer);
+    dingTalkQrTimer = null;
+  }
+  if (open) {
+    dingtalkRefreshBtn.disabled = false;
+    dingtalkBackBtn.disabled = false;
+    setFeedback(dingtalkLoginFeedback, '', 'error');
+    return;
+  }
+  dingTalkQrSeq += 1;
+  dingTalkQrState = '';
+  dingTalkQrFrame = null;
+  dingtalkQr.replaceChildren();
+  setFeedback(dingtalkLoginFeedback, '', 'error');
+  dingtalkRefreshBtn.disabled = false;
+  dingtalkBackBtn.disabled = false;
+}
+
+async function probeDingTalkLogin(): Promise<void> {
+  if (dingTalkLoginProbed) return;
+  try {
+    const res = await send({ kind: 'cloud.account.dingtalkConfig' });
+    if (view !== 'guest' || res.kind !== 'cloud.account.dingtalkConfig' || !res.result.ok) return;
+    dingTalkLoginProbed = true;
+    const enabled = res.result.data.enabled === true;
+    dingtalkLoginBtn.hidden = !enabled;
+    if (!enabled && dingTalkQrOpen) {
+      setDingTalkQrVisible(false);
+      setFeedback(loginFeedback, '钉钉扫码登录当前未启用。', 'error');
+    }
+  } catch {
+    // 探测失败不阻塞邮箱密码登录；下次进入未登录页时再试。
+  }
+}
+
+async function loadDingTalkQr(): Promise<void> {
+  if (!dingTalkQrOpen || authBusy) return;
+  const seq = ++dingTalkQrSeq;
+  if (dingTalkQrTimer !== null) {
+    window.clearTimeout(dingTalkQrTimer);
+    dingTalkQrTimer = null;
+  }
+  dingTalkQrState = '';
+  setFeedback(dingtalkLoginFeedback, '', 'error');
+  renderDingTalkQrMessage('正在加载二维码…');
+  dingtalkRefreshBtn.disabled = true;
+  try {
+    const res = await send({ kind: 'cloud.account.dingtalkConfig' });
+    if (seq !== dingTalkQrSeq || !dingTalkQrOpen) return;
+    if (res.kind !== 'cloud.account.dingtalkConfig' || !res.result.ok) {
+      const message = res && res.kind === 'cloud.account.dingtalkConfig' && !res.result.ok
+        ? res.result.error
+        : '后台没有响应，请刷新页面后重试。';
+      throw new Error(message);
+    }
+    const config = res.result.data;
+    if (!config.enabled) {
+      dingTalkLoginProbed = true;
+      dingtalkLoginBtn.hidden = true;
+      setDingTalkQrVisible(false);
+      setFeedback(loginFeedback, '钉钉扫码登录当前未启用。', 'error');
+      return;
+    }
+    let frameUrl: URL;
+    try {
+      frameUrl = new URL(config.iframeUrl);
+    } catch {
+      throw new Error('钉钉登录地址异常，已停止加载。');
+    }
+    if (frameUrl.protocol !== 'https:' || frameUrl.hostname !== 'login.dingtalk.com') {
+      throw new Error('钉钉登录地址异常，已停止加载。');
+    }
+    const iframe = document.createElement('iframe');
+    iframe.className = 'pf-dt-frame';
+    iframe.title = '钉钉扫码登录';
+    iframe.width = '300';
+    iframe.height = '300';
+    iframe.setAttribute('scrolling', 'no');
+    iframe.setAttribute('frameborder', '0');
+    iframe.setAttribute('referrerpolicy', 'no-referrer');
+    iframe.src = frameUrl.href;
+    dingtalkQr.replaceChildren(iframe);
+    dingTalkQrFrame = iframe;
+    dingTalkQrState = config.state;
+    const ttl = Math.max(1, Number(config.stateExpiresInSeconds) || 600);
+    dingTalkQrTimer = window.setTimeout(() => {
+      if (seq !== dingTalkQrSeq || !dingTalkQrOpen) return;
+      dingTalkQrTimer = null;
+      dingTalkQrState = '';
+      renderDingTalkQrMessage('二维码已过期，请点击「刷新二维码」。');
+      setFeedback(dingtalkLoginFeedback, '二维码已过期，请点击「刷新二维码」重新获取。', 'error');
+    }, ttl * 1000);
+  } catch (error) {
+    if (seq !== dingTalkQrSeq || !dingTalkQrOpen) return;
+    dingTalkQrState = '';
+    renderDingTalkQrMessage('二维码加载失败，请点击「刷新二维码」重试。');
+    setFeedback(dingtalkLoginFeedback, errorMessage(error, '加载钉钉二维码失败，请稍后重试。'), 'error');
+  } finally {
+    if (seq === dingTalkQrSeq) dingtalkRefreshBtn.disabled = false;
+  }
+}
+
+async function completeDingTalkLogin(authCode: string, state: string): Promise<void> {
+  if (authBusy) return;
+  authBusy = true;
+  dingtalkRefreshBtn.disabled = true;
+  dingtalkBackBtn.disabled = true;
+  setFeedback(dingtalkLoginFeedback, '正在登录…', 'info');
+  try {
+    const res = await send({ kind: 'cloud.account.dingtalkLogin', authCode, state });
+    if (res.kind !== 'cloud.account.dingtalkLogin' || !res.result.ok) {
+      const message = res && res.kind === 'cloud.account.dingtalkLogin' && !res.result.ok
+        ? res.result.error
+        : '后台没有响应，请刷新页面后重试。';
+      throw new Error(message);
+    }
+    if (dingTalkQrOpen) setDingTalkQrVisible(false);
+    resetRegisterFields();
+    await finishSignIn();
+  } catch (error) {
+    if (dingTalkQrOpen) {
+      setFeedback(dingtalkLoginFeedback, errorMessage(error, '钉钉扫码登录失败，请刷新二维码重试。'), 'error');
+    }
+  } finally {
+    authBusy = false;
+    dingtalkRefreshBtn.disabled = false;
+    dingtalkBackBtn.disabled = false;
+  }
+}
+
+function onDingTalkFrameMessage(event: MessageEvent): void {
+  if (!dingTalkQrOpen || !dingTalkQrFrame || event.source !== dingTalkQrFrame.contentWindow) return;
+  if (event.origin !== 'https://login.dingtalk.com') return;
+  const data = event.data as unknown;
+  if (!data || typeof data !== 'object') return;
+  const payload = data as Record<string, unknown>;
+  if (payload.success !== true) {
+    const message = typeof payload.errorMsg === 'string' ? payload.errorMsg.trim() : '';
+    if (message) setFeedback(dingtalkLoginFeedback, message, 'error');
+    return;
+  }
+  const redirectUrl = typeof payload.redirectUrl === 'string' ? payload.redirectUrl : '';
+  let code = '';
+  let state = '';
+  try {
+    const url = new URL(redirectUrl);
+    code = (url.searchParams.get('authCode') || url.searchParams.get('code') || '').trim();
+    state = (url.searchParams.get('state') || '').trim();
+  } catch {
+    // 下面统一提示缺少授权信息。
+  }
+  if (!code || !state) {
+    setFeedback(dingtalkLoginFeedback, '钉钉没有返回完整的授权信息，请刷新二维码重试。', 'error');
+    return;
+  }
+  if (!dingTalkQrState || state !== dingTalkQrState) {
+    setFeedback(dingtalkLoginFeedback, '钉钉授权校验失败，请刷新二维码重试。', 'error');
+    return;
+  }
+  void completeDingTalkLogin(code, state);
 }
 
 async function requestRegisterCode(): Promise<void> {
@@ -595,24 +806,272 @@ function resetSecurityForm(): void {
   resetPasswordVisibility();
 }
 
+/* ============================== 已登录：钉钉绑定 ============================== */
+
+function stopDingTalkPolling(): void {
+  if (dingTalkPollTimer !== null) {
+    window.clearTimeout(dingTalkPollTimer);
+    dingTalkPollTimer = null;
+  }
+  dingTalkWaiting = false;
+}
+
+function maskedUnionId(value: string): string {
+  const text = value.trim();
+  if (!text) return '';
+  if (text.length <= 8) return `${text.slice(0, 2)}…${text.slice(-2)}`;
+  return `${text.slice(0, 4)}…${text.slice(-4)}`;
+}
+
+function renderDingTalk(): void {
+  dingtalkBindBtn.hidden = true;
+  dingtalkUnbindBtn.hidden = true;
+  dingtalkActivateBox.hidden = true;
+  const busy = dingTalkBusy || dingTalkWaiting;
+  dingtalkBindBtn.disabled = busy;
+  dingtalkUnbindBtn.disabled = busy;
+  dingtalkActivateBtn.disabled = busy;
+  if (!dingTalk) {
+    dingtalkStateEl.textContent = dingTalkWaiting ? '等待钉钉授权完成…' : '正在读取钉钉绑定状态…';
+    return;
+  }
+  if (!dingTalk.enabled) {
+    dingtalkStateEl.textContent = '当前云端未启用钉钉功能。';
+    return;
+  }
+  if (!dingTalk.bound) {
+    if (dingTalkWaiting) {
+      dingtalkStateEl.textContent = '等待钉钉授权完成…请在打开的钉钉授权页里完成授权。';
+      return;
+    }
+    dingtalkStateEl.textContent = '未绑定钉钉';
+    dingtalkBindBtn.hidden = false;
+    return;
+  }
+  if (dingTalkWaiting) {
+    dingtalkStateEl.textContent = '等待钉钉授权完成…';
+    return;
+  }
+  const masked = maskedUnionId(dingTalk.unionId);
+  const suffix = masked ? `（${masked}）` : '';
+  if (dingTalk.activated) {
+    dingtalkStateEl.textContent = `已绑定钉钉${suffix}，通知已激活。`;
+  } else {
+    dingtalkStateEl.textContent = `已绑定钉钉${suffix}，通知尚未激活。`;
+    dingtalkActivateBox.hidden = false;
+  }
+  dingtalkUnbindBtn.hidden = false;
+}
+
+async function ackDingTalkBindQuietly(): Promise<void> {
+  try {
+    await send({ kind: 'cloud.account.dingtalkBindAck' });
+  } catch {
+    // 确认消费失败只会多显示一次上次的绑定结果。
+  }
+}
+
+function scheduleDingTalkPoll(): void {
+  if (dingTalkPollTimer !== null) window.clearTimeout(dingTalkPollTimer);
+  dingTalkPollTimer = window.setTimeout(() => {
+    dingTalkPollTimer = null;
+    void pollDingTalkBind();
+  }, 1500);
+}
+
+async function pollDingTalkBind(): Promise<void> {
+  if (!dingTalkWaiting || view !== 'member') return;
+  let res: Awaited<ReturnType<typeof send>>;
+  try {
+    res = await send({ kind: 'cloud.account.dingtalkBindStatus' });
+  } catch (error) {
+    if (!dingTalkWaiting || view !== 'member') return;
+    dingTalkWaiting = false;
+    renderDingTalk();
+    setFeedback(dingtalkBindFeedback, `无法查询钉钉绑定状态：${errorMessage(error, '后台未应答。')}`, 'error');
+    return;
+  }
+  if (!dingTalkWaiting || view !== 'member') return;
+  if (res.kind !== 'cloud.account.dingtalkBindStatus' || !res.result.ok) {
+    dingTalkWaiting = false;
+    renderDingTalk();
+    const message = res && res.kind === 'cloud.account.dingtalkBindStatus' && !res.result.ok
+      ? res.result.error
+      : '后台没有响应，请刷新页面后重试。';
+    setFeedback(dingtalkBindFeedback, `无法查询钉钉绑定状态：${message}`, 'error');
+    return;
+  }
+  const status = res.result.data.status;
+  if (status === 'waiting' || status === 'working') {
+    scheduleDingTalkPoll();
+    return;
+  }
+  dingTalkWaiting = false;
+  if (status === 'done') {
+    if (res.result.data.dingtalk) dingTalk = res.result.data.dingtalk;
+    renderDingTalk();
+    setFeedback(dingtalkBindFeedback, dingTalk?.bound ? '钉钉绑定成功。' : '钉钉授权已完成，正在刷新资料…', 'ok');
+    if (!dingTalk?.bound) void hydrateFromCloud(identitySeq);
+    await ackDingTalkBindQuietly();
+    return;
+  }
+  if (status === 'error') {
+    renderDingTalk();
+    setFeedback(dingtalkBindFeedback, res.result.data.error || '钉钉绑定失败，请重新尝试。', 'error');
+    await ackDingTalkBindQuietly();
+    return;
+  }
+  renderDingTalk();
+}
+
+async function resumeDingTalkBind(): Promise<void> {
+  if (view !== 'member' || dingTalkWaiting) return;
+  try {
+    const res = await send({ kind: 'cloud.account.dingtalkBindStatus' });
+    if (view !== 'member' || dingTalkWaiting) return;
+    if (res.kind !== 'cloud.account.dingtalkBindStatus' || !res.result.ok) return;
+    const status = res.result.data.status;
+    if (status === 'waiting' || status === 'working') {
+      dingTalkWaiting = true;
+      renderDingTalk();
+      scheduleDingTalkPoll();
+    } else if (status === 'done') {
+      if (res.result.data.dingtalk) dingTalk = res.result.data.dingtalk;
+      renderDingTalk();
+      setFeedback(dingtalkBindFeedback, dingTalk?.bound ? '钉钉绑定成功。' : '钉钉授权已完成，正在刷新资料…', 'ok');
+      if (!dingTalk?.bound) void hydrateFromCloud(identitySeq);
+      await ackDingTalkBindQuietly();
+    } else if (status === 'error') {
+      renderDingTalk();
+      setFeedback(dingtalkBindFeedback, res.result.data.error || '钉钉绑定失败，请重新尝试。', 'error');
+      await ackDingTalkBindQuietly();
+    }
+  } catch {
+    // 状态恢复失败不阻塞资料页，用户仍可重新点击绑定。
+  }
+}
+
+async function startDingTalkBindFlow(): Promise<void> {
+  if (dingTalkBusy || dingTalkWaiting || !dingTalk?.enabled || dingTalk.bound) return;
+  dingTalkBusy = true;
+  renderDingTalk();
+  setFeedback(dingtalkBindFeedback, '正在打开钉钉授权页…', 'info');
+  let started = false;
+  try {
+    const res = await send({ kind: 'cloud.account.dingtalkBindStart' });
+    if (res.kind !== 'cloud.account.dingtalkBindStart' || !res.result.ok) {
+      const message = res && res.kind === 'cloud.account.dingtalkBindStart' && !res.result.ok
+        ? res.result.error
+        : '后台没有响应，请刷新页面后重试。';
+      throw new Error(message);
+    }
+    if (view === 'member') {
+      dingTalkWaiting = true;
+      started = true;
+    }
+  } catch (error) {
+    dingTalkBusy = false;
+    if (view === 'member') {
+      renderDingTalk();
+      setFeedback(dingtalkBindFeedback, errorMessage(error, '发起钉钉绑定失败，请稍后重试。'), 'error');
+    }
+    return;
+  }
+  dingTalkBusy = false;
+  if (!started) return;
+  renderDingTalk();
+  setFeedback(
+    dingtalkBindFeedback,
+    '已打开钉钉授权页，请在新标签页中完成授权。完成后会自动返回这里。',
+    'info',
+  );
+  scheduleDingTalkPoll();
+}
+
+async function unbindDingTalkFlow(): Promise<void> {
+  if (dingTalkBusy || dingTalkWaiting || !dingTalk?.bound) return;
+  if (!window.confirm('解除钉钉绑定后，就不能再用钉钉扫码登录这个账号了（邮箱密码仍可用）。')) return;
+  dingTalkBusy = true;
+  renderDingTalk();
+  setFeedback(dingtalkBindFeedback, '正在解除钉钉绑定…', 'info');
+  try {
+    const res = await send({ kind: 'cloud.account.dingtalkUnbind' });
+    if (res.kind !== 'cloud.account.dingtalkUnbind' || !res.result.ok) {
+      const message = res && res.kind === 'cloud.account.dingtalkUnbind' && !res.result.ok
+        ? res.result.error
+        : '后台没有响应，请刷新页面后重试。';
+      throw new Error(message);
+    }
+    if (view === 'member') {
+      dingTalk = res.result.data;
+      setFeedback(dingtalkBindFeedback, '已解除钉钉绑定。', 'ok');
+    }
+  } catch (error) {
+    if (view === 'member') {
+      setFeedback(dingtalkBindFeedback, errorMessage(error, '解除钉钉绑定失败，请稍后重试。'), 'error');
+    }
+  } finally {
+    dingTalkBusy = false;
+    if (view === 'member') renderDingTalk();
+  }
+}
+
+async function activateDingTalkFlow(): Promise<void> {
+  if (dingTalkBusy || dingTalkWaiting || !dingTalk?.bound) return;
+  dingTalkBusy = true;
+  renderDingTalk();
+  setFeedback(dingtalkBindFeedback, '正在确认钉钉通知激活…', 'info');
+  try {
+    const res = await send({ kind: 'cloud.account.dingtalkActivate' });
+    if (res.kind !== 'cloud.account.dingtalkActivate' || !res.result.ok) {
+      const message = res && res.kind === 'cloud.account.dingtalkActivate' && !res.result.ok
+        ? res.result.error
+        : '后台没有响应，请刷新页面后重试。';
+      throw new Error(message);
+    }
+    if (view === 'member') {
+      dingTalk = res.result.data;
+      setFeedback(dingtalkBindFeedback, '钉钉通知已激活。', 'ok');
+    }
+  } catch (error) {
+    if (view === 'member') {
+      setFeedback(dingtalkBindFeedback, errorMessage(error, '激活钉钉通知失败，请稍后重试。'), 'error');
+    }
+  } finally {
+    dingTalkBusy = false;
+    if (view === 'member') renderDingTalk();
+  }
+}
+
 function enterMemberView(next: CloudAccountProfile, loadCounts: boolean): void {
   profile = next;
+  stopDingTalkPolling();
+  dingTalkBusy = false;
+  dingTalk = null;
+  setFeedback(dingtalkBindFeedback, '', 'info');
   setAuthView('member');
   setMemberTab('profile');
   applySummary(next);
   applyProfileForm(next);
   resetSecurityForm();
+  renderDingTalk();
   if (loadCounts) void loadScale();
+  void resumeDingTalkBind();
 }
 
 function enterGuestView(resetFields: boolean): void {
   profile = null;
   savedProfile = null;
   avatarChange = undefined;
+  stopDingTalkPolling();
+  dingTalkBusy = false;
+  dingTalk = null;
+  setFeedback(dingtalkBindFeedback, '', 'info');
   setAuthView('guest');
   resetScale();
   if (resetFields) resetGuestFields();
   setAuthMode('login');
+  void probeDingTalkLogin();
 }
 
 async function hydrateFromCloud(seq: number): Promise<void> {
@@ -620,6 +1079,10 @@ async function hydrateFromCloud(seq: number): Promise<void> {
   if (seq !== identitySeq || view !== 'member' || !profile) return;
   if (res.kind === 'cloud.account.profile' && res.result.ok) {
     const fresh = res.result.data;
+    if (fresh.dingtalk) {
+      dingTalk = fresh.dingtalk;
+      renderDingTalk();
+    }
     if (!profileBusy && !isProfileDirty()) {
       profile = fresh;
       applySummary(fresh);
@@ -704,6 +1167,10 @@ async function saveProfile(event: SubmitEvent): Promise<void> {
       throw new Error(message);
     }
     profile = res.result.data;
+    if (profile.dingtalk) {
+      dingTalk = profile.dingtalk;
+      renderDingTalk();
+    }
     applySummary(profile);
     applyProfileForm(profile);
     setFeedback(profileFeedbackEl, '已保存', 'ok');
@@ -955,6 +1422,17 @@ function bindEvents(): void {
   deviceLoginBtn.addEventListener('click', () => {
     window.location.href = '../parallel/parallel.html?device=1';
   });
+  dingtalkLoginBtn.addEventListener('click', () => {
+    if (authBusy || dingTalkQrOpen) return;
+    setDingTalkQrVisible(true);
+    void loadDingTalkQr();
+  });
+  dingtalkRefreshBtn.addEventListener('click', () => void loadDingTalkQr());
+  dingtalkBackBtn.addEventListener('click', () => setAuthMode('login'));
+  dingtalkBindBtn.addEventListener('click', () => void startDingTalkBindFlow());
+  dingtalkUnbindBtn.addEventListener('click', () => void unbindDingTalkFlow());
+  dingtalkActivateBtn.addEventListener('click', () => void activateDingTalkFlow());
+  window.addEventListener('message', onDingTalkFrameMessage);
 
   for (const btn of passwordToggles) {
     btn.addEventListener('click', () => {
