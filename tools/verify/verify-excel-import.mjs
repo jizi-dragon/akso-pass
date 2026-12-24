@@ -124,10 +124,12 @@ if (!(blob instanceof Blob) || blob.size < 100) {
 console.log('\n=== ④ UI 接线（HTML id ↔ TS） ===');
 const html = fs.readFileSync(path.join(ROOT, 'packages', 'extension', 'src', 'ui', 'parallel', 'parallel.html'), 'utf8');
 const ui = fs.readFileSync(path.join(ROOT, 'packages', 'extension', 'src', 'ui', 'parallel', 'parallel.ts'), 'utf8');
-for (const id of ['data-import-excel', 'excel-import-toggle', 'excel-panel', 'excel-import-file', 'excel-pick', 'excel-template', 'excel-run', 'excel-rows']) {
+for (const id of ['add-account-btn', 'add-account-modal', 'import-toggle', 'excel-import-toggle', 'excel-panel', 'excel-import-file', 'excel-pick', 'excel-template', 'excel-run', 'excel-rows']) {
   if (!html.includes(`id="${id}"`)) fail(`HTML 缺少 #${id}`);
   else ok(`HTML 有 #${id}`);
 }
+if (html.includes('id="data-import-excel"')) fail('顶栏仍保留重复的 #data-import-excel');
+else ok('顶栏重复的 Excel 导入入口已移除');
 if (!/from '\.\/excel-import'/.test(ui) || !/parseExcelFile/.test(ui) || !/validateExcelRows/.test(ui)) {
   fail('parallel.ts 没有把 excel-import 接到 UI');
 } else ok('parallel.ts 已接入解析/校验');
@@ -135,27 +137,32 @@ if (!/par\.createBox/.test(ui) || !/par\.bindBoxSite/.test(ui) || !/kind: 'par\.
   fail('导入没有建盒/关联/建账号的完整链路');
 } else ok('导入走建盒 → 关联站点 → 建账号');
 
-// Excel 导入先看提示
-const openExcel = ui.match(/function openExcelPanel\(\): void \{([\s\S]*?)\n\}/);
-if (!openExcel) {
-  fail('parallel.ts 缺少 openExcelPanel()');
+// 添加账号弹窗统一承载表单 / 批量导入 / Excel 导入；打开任一面板时收起另外两个
+const openModal = ui.match(/function openAddAccountModal\([^)]*\): void \{([\s\S]*?)\n\}/);
+if (!openModal) {
+  fail('parallel.ts 缺少 openAddAccountModal()');
 } else {
-  if (/excelFile\.click\(\);/.test(openExcel[1])) fail('打开 Excel 面板时不应直接弹出文件选择器');
+  if (/excelFile\.click\(\);/.test(openModal[1])) fail('打开 Excel 面板时不应直接弹出文件选择器');
   else ok('打开 Excel 面板不直接选文件');
-  if (!/importPanel\.classList\.add\('hidden'\)/.test(openExcel[1])) fail('打开 Excel 面板时没有收起批量面板');
+  if (!/importPanel\.classList\.toggle\('hidden', mode !== 'import'\)/.test(openModal[1])) fail('打开 Excel 面板时没有收起批量面板');
   else ok('打开 Excel 面板时收起批量面板');
+  if (!/excelPanel\.classList\.toggle\('hidden', mode !== 'excel'\)/.test(openModal[1])) fail('打开批量面板时没有收起 Excel 面板');
+  else ok('打开批量面板时收起 Excel 面板');
 }
-const importToggle = ui.match(/importToggle\.addEventListener\('click', \(\) => \{([\s\S]*?)\n\}\);/);
-if (!importToggle) {
-  fail('找不到批量导入 toggle');
-} else if (!/excelPanel\.classList\.add\('hidden'\)/.test(importToggle[1])) {
-  fail('打开批量面板时没有收起 Excel 面板');
+const openExcel = ui.match(/function openExcelPanel\(\): void \{([\s\S]*?)\n\}/);
+if (!openExcel || !/openAddAccountModal\('excel'\)/.test(openExcel[1])) {
+  fail('openExcelPanel() 没有打开添加账号弹窗的 Excel 模式');
 } else {
-  ok('打开批量面板时收起 Excel 面板');
+  ok('openExcelPanel() 打开添加账号弹窗的 Excel 模式');
 }
-if (!/dataImportExcelBtn\.addEventListener\('click', \(\) => openExcelPanel\(\)\)/.test(ui)) {
-  fail('顶部「Excel 导入」没有接到 openExcelPanel');
-} else ok('顶部「Excel 导入」只打开提示面板');
+if (!/excelToggle\.addEventListener\('click', \(\) => openExcelPanel\(\)\)/.test(ui)) {
+  fail('页头「Excel 导入」没有接到 openExcelPanel');
+} else ok('页头「Excel 导入」打开 Excel 模式');
+if (!/importToggle\.addEventListener\('click', \(\) => \{\s*openAddAccountModal\('import'\);\s*\}\);/.test(ui)) {
+  fail('页头「批量导入」没有接到 openAddAccountModal(import)');
+} else ok('页头「批量导入」打开批量导入模式');
+if (/dataImportExcelBtn/.test(ui)) fail('parallel.ts 仍引用已移除的顶栏 Excel 导入按钮');
+else ok('parallel.ts 不再引用旧顶栏 Excel 导入按钮');
 
 fs.rmSync(OUT, { force: true });
 console.log(bad === 0 ? '\nRESULT: OK' : `\nRESULT: ${bad} 处不符`);

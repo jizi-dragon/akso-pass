@@ -1,6 +1,6 @@
 // 账号网格内核
 
-import type { WheelAccount } from './wheel-core';
+import type { WheelAccount, WheelPage } from './wheel-core';
 import { DEFAULT_BOX, truncate } from './wheel-core';
 import { GRID_SLOTS, buildItemGrid, h } from './item-grid';
 import type { GridItem } from './item-grid';
@@ -8,11 +8,50 @@ import type { GridItem } from './item-grid';
 // 账号选择网格
 export interface GridOpts {
   /** 每个盒子一页（**不裁剪**；超过 20 个则网格滚动） */
-  pages: { label: string; accounts: WheelAccount[] }[];
+  pages: WheelPage[];
   pageIndex: number;
   onPage: (delta: number) => void;
   onPick: (accountId: string) => void;
   emptyAction?: { label: string; run: () => void };
+  /** 当前项目条：只显示当前项目一个入口，左右箭头切上一个/下一个项目 */
+  projectBar?: {
+    name: string;
+    index: number;
+    count: number;
+    onPrev: () => void;
+    onNext: () => void;
+  };
+}
+
+function buildProjectBar(bar: NonNullable<GridOpts['projectBar']>): HTMLElement {
+  const row = h('div', 'ag-project');
+  const prev = h('button', 'ag-projnav', { type: 'button', 'aria-label': '上一个项目' }) as HTMLButtonElement;
+  prev.textContent = '‹';
+  prev.disabled = bar.count <= 1;
+  prev.addEventListener('click', () => bar.onPrev());
+
+  const pill = h('div', 'ag-project-pill');
+  const cap = h('span', 'ag-project-cap');
+  cap.textContent = '当前项目';
+  const name = h('span', 'ag-project-name');
+  name.textContent = bar.name;
+  const pos = h('span', 'ag-project-pos');
+  pos.textContent = `${bar.index + 1} / ${bar.count}`;
+  pill.append(cap, name, pos);
+
+  const next = h('button', 'ag-projnav', { type: 'button', 'aria-label': '下一个项目' }) as HTMLButtonElement;
+  next.textContent = '›';
+  next.disabled = bar.count <= 1;
+  next.addEventListener('click', () => bar.onNext());
+
+  const hint = h('div', 'ag-project-hint');
+  const kbdQ = h('kbd', '');
+  kbdQ.textContent = 'Q';
+  const kbdE = h('kbd', '');
+  kbdE.textContent = 'E';
+  hint.append(kbdQ, document.createTextNode(' 上一个项目 · '), kbdE, document.createTextNode(' 下一个项目'));
+  row.append(prev, pill, next, hint);
+  return row;
 }
 
 // 运行态短语
@@ -56,7 +95,7 @@ export function buildAccountGrid(root: HTMLElement, opts: GridOpts): void {
   // 网格容量（下限 20 格）
   const capacity = Math.max(GRID_SLOTS, accounts.length);
   const meta = accounts.length
-    ? `${accounts.length}/${capacity} 个 · 在线 ${onlineCount}${pageCount > 1 ? ` · 盒 ${pagePos + 1}/${pageCount}` : ''}`
+    ? `${accounts.length}/${capacity} 个 · 在线 ${onlineCount}${pageCount > 1 ? ` · 全局盒 ${pagePos + 1}/${pageCount}` : ''}`
     : '空盒子';
 
   const allEmpty = pages.every((p) => p.accounts.length === 0);
@@ -78,6 +117,7 @@ export function buildAccountGrid(root: HTMLElement, opts: GridOpts): void {
       action: opts.emptyAction,
     },
   });
+  if (opts.projectBar) wrap.prepend(buildProjectBar(opts.projectBar));
   root.append(wrap);
 
   if (accounts.length === 0 && pageCount > 1) {

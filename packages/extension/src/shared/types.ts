@@ -27,6 +27,8 @@ export interface ParallelAccount {
   /** 站点标记（来自云端站点；'' / 缺省 = 未标记）—— 页签图标按它上色 */
   siteKind?: SiteKind | '';
   note?: string;
+  /** 盒内排序位置（升序）。 */
+  sortOrder?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -53,6 +55,11 @@ export interface ParBox {
   siteId: string;
   /** 站点名（给人看）。站点被删之后，服务端会把它清成空串。 */
   siteName: string;
+  /** 所属项目（'' = 未归属）。 */
+  projectId: string;
+  projectName: string;
+  /** 项目内排序位置（升序）。 */
+  sortOrder: number;
 }
 
 // 云端站点只读摘要
@@ -78,6 +85,7 @@ export interface CloudProjectSummary {
   note: string;
   siteCount: number;
   accountCount: number;
+  sortOrder: number;
 }
 
 // 一次原子读取的 UI 状态

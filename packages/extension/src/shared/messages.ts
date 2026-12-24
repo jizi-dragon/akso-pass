@@ -34,6 +34,9 @@ export type RuntimeRequest =
   | { kind: 'par.createProject'; name: string; note?: string }
   | { kind: 'par.updateProject'; projectId: string; name?: string; note?: string }
   | { kind: 'par.deleteProject'; projectId: string; password: string }
+  | { kind: 'par.reorderProjects'; ids: string[] }
+  | { kind: 'par.reorderBoxes'; projectId: string; ids: string[] }
+  | { kind: 'par.reorderAccounts'; box: string; ids: string[] }
   | { kind: 'par.wheelContext'; host?: string }
   | { kind: 'par.deleteSite'; host: string; force?: boolean }
   | { kind: 'par.create'; siteHost: string; tabName: string; username: string; password: string; open: boolean; box?: string; scheme?: 'http' | 'https' }
@@ -54,7 +57,7 @@ export type RuntimeRequest =
   | { kind: 'par.batchDelete'; ids: string[] }
   | { kind: 'par.renameBox'; from: string; to: string }
   | { kind: 'par.deleteBox'; name: string }
-  | { kind: 'par.createBox'; name: string }
+  | { kind: 'par.createBox'; name: string; projectId?: string }
   | { kind: 'par.toggleBox'; name: string }
   | { kind: 'par.bindBoxSite'; name: string; siteId: string }
   | { kind: 'par.delete'; id: string }
@@ -143,6 +146,9 @@ export type RuntimeResponse =
   | { kind: 'par.createProject'; result: Result<CloudProjectSummary> }
   | { kind: 'par.updateProject'; result: Result<CloudProjectSummary> }
   | { kind: 'par.deleteProject'; result: Result<CloudDeleteProjectResult> }
+  | { kind: 'par.reorderProjects'; result: Result<{ ok: true }> }
+  | { kind: 'par.reorderBoxes'; result: Result<{ ok: true }> }
+  | { kind: 'par.reorderAccounts'; result: Result<{ ok: true }> }
   | { kind: 'par.wheelContext'; result: Result<{ host: string; preferredBox: string; matched: boolean }> }
   | { kind: 'par.deleteSite'; result: Result<CloudDeleteSiteResult> }
   | { kind: 'par.create'; result: Result<ParallelAccount> }

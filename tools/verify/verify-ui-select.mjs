@@ -105,10 +105,14 @@ try {
   await page.waitForTimeout(800);
 
   /* ---- 前置：表单里的下拉被填好了 ---- */
-  await page.click('[data-tab="add"]');
+  await page.click('#add-account-btn');
+  await page.waitForSelector('#add-account-modal:not(.hidden)', { timeout: 5000 });
   await page.waitForSelector('#p-host option', { state: 'attached', timeout: 15000 });
-  const paneVisible = await page.evaluate(() => !document.getElementById('pane-add').hasAttribute('hidden'));
-  check('「添加账号」面板已打开', paneVisible);
+  const modalVisible = await page.evaluate(() => {
+    const modal = document.getElementById('add-account-modal');
+    return !!modal && !modal.classList.contains('hidden');
+  });
+  check('「添加账号」弹窗已打开', modalVisible);
   // 等一次轮询（3s）落地，确保拿到的是"在线态"填充出来的选项
   await page.waitForTimeout(1200);
 

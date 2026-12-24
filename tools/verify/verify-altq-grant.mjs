@@ -35,7 +35,7 @@ for (const [name, src] of [['页内浮层', overlay], ['扩展轮盘', wheel]]) 
     src.includes('hostPermissionPattern') && /kind: 'par\.open'[\s\S]{0,220}permissionOrigin: hostPermissionPattern\(siteHost\)/.test(src));
 }
 check('页内浮层在发送前从账号数据取 siteHost（不是从页面地址猜）',
-  /const account = pages\.flatMap\(\(p\) => p\.accounts\)\.find\(\(a\) => a\.id === accountId\)/.test(overlay)
+  /const account = (?:pages|ring\.pages)\.flatMap\(\(p\) => p\.accounts\)\.find\(\(a\) => a\.id === accountId\)/.test(overlay)
   && overlay.includes("const siteHost = account?.siteHost?.trim() ?? ''"));
 
 const branch = sw.indexOf('const wheelOpen = req');

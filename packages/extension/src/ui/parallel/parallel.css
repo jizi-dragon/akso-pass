@@ -1460,3 +1460,116 @@ body.logout-dialog-open {
   opacity: 0.55;
   cursor: default;
 }
+
+/* ---- 项目 / 盒子 / 账号排序与添加账号弹窗 ---- */
+.chips-label {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: var(--sp-2) var(--sp-1);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  color: var(--sb-text-secondary);
+}
+
+.sort-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sb-radius-sm);
+  background: transparent;
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-15);
+  line-height: 1;
+  letter-spacing: -2px;
+  user-select: none;
+  cursor: grab;
+}
+.sort-grip:hover {
+  color: var(--sb-brand);
+  background: var(--sb-brand-soft);
+}
+.sort-grip:active {
+  cursor: grabbing;
+}
+.sort-grip:focus-visible {
+  outline: 2px solid var(--sb-brand);
+  outline-offset: 2px;
+}
+
+.box-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  border-radius: var(--sb-radius-sm);
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-12);
+}
+.box-group-index {
+  flex: none;
+  padding: var(--sp-hair) var(--sp-2);
+  border-radius: var(--sb-radius-pill);
+  background: var(--sb-brand-soft);
+  color: var(--sb-brand);
+  font-size: var(--fs-11);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.box-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sb-text);
+  font-size: var(--fs-13);
+  font-weight: 700;
+}
+.box-group-meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+.box-group-head[data-project-key='未归属'] .box-group-index {
+  background: var(--sb-disabled);
+  color: var(--sb-text-secondary);
+}
+
+.account-card.dragging,
+.site-list .site-card.dragging,
+.box-group-head.dragging {
+  opacity: 0.45;
+}
+.account-card.drop-target,
+.site-list .site-card.drop-target {
+  border-color: var(--sb-brand);
+  background: var(--sb-brand-soft-2);
+}
+.box-group-head.drop-target {
+  box-shadow: inset 0 0 0 1px var(--sb-brand);
+  background: var(--sb-brand-soft-2);
+}
+
+.add-account-card {
+  width: min(760px, 94vw);
+  max-height: 90vh;
+}
+.add-account-card .block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.add-account-card .block-head h2 {
+  margin: 0;
+  font-size: var(--fs-18);
+}

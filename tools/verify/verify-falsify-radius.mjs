@@ -84,15 +84,15 @@ const CASES = [
     name: '④ 拿掉 Shadow DOM 那份的兜底（`var(--sb-radius, 12px)` → `var(--sb-radius)`）',
     assert: '无兜底的 --sb-radius* 引用',
     apply: () => poke(GRID,
-      'border-radius: var(--sb-radius, 12px); background: var(--acc, #1e6fff);',
-      'border-radius: var(--sb-radius); background: var(--acc, #1e6fff);'),
+      'border-radius: var(--sb-radius, 12px); background: var(--ag-accent);',
+      'border-radius: var(--sb-radius); background: var(--ag-accent);'),
   },
   {
     name: '⑤ 兜底值与令牌值不一致（`var(--sb-radius, 12px)` → `var(--sb-radius, 8px)`）',
     assert: '兜底值与令牌值一致',
     apply: () => poke(GRID,
-      'border-radius: var(--sb-radius, 12px); background: var(--acc, #1e6fff);',
-      'border-radius: var(--sb-radius, 8px); background: var(--acc, #1e6fff);'),
+      'border-radius: var(--sb-radius, 12px); background: var(--ag-accent);',
+      'border-radius: var(--sb-radius, 8px); background: var(--ag-accent);'),
   },
 ];
 

@@ -2,10 +2,15 @@
 import { LOCAL_KEYS } from '../shared/constants';
 import {
   DEFAULT_BOX,
-  applyPreferredPage,
+  buildFlatWheelRing,
+  buildWheelRing,
   fetchPreferredBox,
-  groupPagesByBox,
+  fetchWheelState,
+  pageIndexOfBox,
+  projectIndexOf,
+  switchProjectIndex,
   type WheelAccount,
+  type WheelRing,
 } from '../ui/wheel/wheel-core';
 import { buildAccountGrid } from '../ui/wheel/grid-core';
 import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
@@ -39,17 +44,14 @@ async function fetchAccounts(): Promise<WheelAccount[]> {
   return res?.result?.ok && Array.isArray(res.result.data) ? res.result.data : [];
 }
 
-// 取轮盘分页（盒子+空盒记忆）
-async function fetchPages(): Promise<{
-  pages: { label: string; accounts: WheelAccount[] }[];
-  defaultBox: string;
-}> {
-  const [accounts, remembered, defaultBoxStore, disabledStore] = await Promise.all([
+// 取轮盘环：优先云端实时状态（项目/盒子/账号三级顺序），离线时回退本地缓存
+async function fetchRing(): Promise<WheelRing> {
+  const state = await fetchWheelState();
+  if (state) {
+    return buildWheelRing(state);
+  }
+  const [accounts, defaultBoxStore, disabledStore] = await Promise.all([
     fetchAccounts(),
-    chrome.storage.local
-      .get(LOCAL_KEYS.boxList)
-      .then((s) => (s[LOCAL_KEYS.boxList] as string[] | undefined) ?? [])
-      .catch(() => [] as string[]),
     chrome.storage.local
       .get(LOCAL_KEYS.defaultBox)
       .then((s) => (s[LOCAL_KEYS.defaultBox] as string | undefined)?.trim() ?? '')
@@ -59,23 +61,13 @@ async function fetchPages(): Promise<{
       .then((s) => (s[LOCAL_KEYS.disabledBoxes] as string[] | undefined) ?? [])
       .catch(() => [] as string[]),
   ]);
-  const disabled = new Set(disabledStore);
-  const def = defaultBoxStore || DEFAULT_BOX;
-  // 轮盘分页（滤掉禁用盒）
-  const pages = groupPagesByBox(accounts, def).filter((p) => !disabled.has(p.label));
-  const seen = new Set(pages.map((p) => p.label));
-  for (const name of remembered) {
-    if (!seen.has(name) && name !== defaultBoxStore && !disabled.has(name)) {
-      pages.push({ label: name, accounts: [] });
-    }
-  }
-  return { pages, defaultBox: def };
+  return buildFlatWheelRing(accounts, defaultBoxStore || DEFAULT_BOX, new Set(disabledStore));
 }
 
 async function mount(): Promise<void> {
-  const boot = await fetchPages();
-  let pages = boot.pages;
-  // 初始停到本站关联盒子
+  const boot = await fetchRing();
+  let ring = boot;
+  // 初始停到当前页所属项目的第一个可用盒
   let pageIndex = 0;
 
   // 宿主节点与 Shadow 根
@@ -92,7 +84,7 @@ async function mount(): Promise<void> {
 
   const hint = document.createElement('div');
   hint.className = 'hint';
-  hint.innerHTML = '<span>滚轮 / ← → / 点页码切盒</span><i></i><span><kbd>Esc</kbd> 关闭</span>';
+  hint.innerHTML = '<span>滚轮 / ← → / 点页码切盒</span><i></i><span><kbd>Q</kbd> <kbd>E</kbd> 切换项目</span><i></i><span><kbd>Esc</kbd> 关闭</span>';
 
   shadow.append(wheelRoot, hint);
 
@@ -120,16 +112,21 @@ async function mount(): Promise<void> {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    if (e.key !== 'Escape') {
+    const key = e.key.toLowerCase();
+    if (e.key !== 'Escape' && key !== 'q' && key !== 'e') {
       return;
     }
     e.preventDefault();
     e.stopPropagation();
-    close();
+    if (e.key === 'Escape') {
+      close();
+      return;
+    }
+    goProject(key === 'q' ? -1 : 1);
   }
 
   async function pick(accountId: string): Promise<void> {
-    const account = pages.flatMap((p) => p.accounts).find((a) => a.id === accountId);
+    const account = ring.pages.flatMap((p) => p.accounts).find((a) => a.id === accountId);
     const siteHost = account?.siteHost?.trim() ?? '';
     close();
     try {
@@ -145,19 +142,46 @@ async function mount(): Promise<void> {
     }
   }
 
+  function goProject(delta: number): void {
+    if (!ring.groups.length) {
+      return;
+    }
+    const next = switchProjectIndex(ring, pageIndex, delta);
+    if (next === pageIndex) {
+      return;
+    }
+    pageIndex = next;
+    render();
+    requestAnimationFrame(() => requestAnimationFrame(() => wheelRoot.classList.add('in')));
+  }
+
   function render(): void {
+    const page = ring.pages[pageIndex];
+    const groupAt = projectIndexOf(ring, pageIndex);
+    const group = groupAt >= 0 ? ring.groups[groupAt] : undefined;
     buildAccountGrid(wheelRoot, {
-      pages,
+      pages: ring.pages,
       pageIndex,
       onPage: (delta) => {
-        if (!pages.length) {
+        if (!ring.pages.length) {
           return;
         }
-        pageIndex = (pageIndex + delta + pages.length) % pages.length;
+        pageIndex = (pageIndex + delta + ring.pages.length) % ring.pages.length;
         render();
         requestAnimationFrame(() => requestAnimationFrame(() => wheelRoot.classList.add('in')));
       },
       onPick: (id) => void pick(id),
+      ...(page && group
+        ? {
+            projectBar: {
+              name: group.projectName || '未归属',
+              index: groupAt,
+              count: ring.groups.length,
+              onPrev: () => goProject(-1),
+              onNext: () => goProject(1),
+            },
+          }
+        : {}),
       emptyAction: {
         label: '去并行管理页添加',
         run: () => {
@@ -169,19 +193,21 @@ async function mount(): Promise<void> {
     requestAnimationFrame(() => requestAnimationFrame(() => wheelRoot.classList.add('in')));
   }
 
+  const fingerprint = (pages: WheelRing['pages']): string =>
+    JSON.stringify(pages.map((p) => [p.label, p.projectId, p.projectName, p.accounts.map((a) => a.id)]));
   // 分页指纹，未变不重绘
-  let lastFingerprint = JSON.stringify(pages.map((p) => [p.label, p.accounts.map((a) => a.id)]));
+  let lastFingerprint = fingerprint(ring.pages);
   const refresh = async (): Promise<void> => {
     try {
-      const grouped = (await fetchPages()).pages;
-      const fp = JSON.stringify(grouped.map((p) => [p.label, p.accounts.map((a) => a.id)]));
+      const next = await fetchRing();
+      const fp = fingerprint(next.pages);
       if (fp === lastFingerprint) {
         return;
       }
       lastFingerprint = fp;
-      pages = grouped;
-      if (pageIndex >= pages.length) {
-        pageIndex = Math.max(0, pages.length - 1);
+      ring = next;
+      if (pageIndex >= ring.pages.length) {
+        pageIndex = Math.max(0, ring.pages.length - 1);
       }
       render();
     } catch {
@@ -205,18 +231,17 @@ async function mount(): Promise<void> {
 
   void (async () => {
     try {
-      // 优先盒子（取不到用默认）
-      const preferred = (await fetchPreferredBox()) || boot.defaultBox;
+      const preferred = await fetchPreferredBox();
       if (closed) {
         return;
       }
-      const idx = applyPreferredPage(pages, preferred, boot.defaultBox);
-      if (idx > 0) {
+      const idx = pageIndexOfBox(ring, preferred);
+      if (idx >= 0 && idx !== pageIndex) {
         pageIndex = idx;
         render();
       }
     } catch {
-      // 偏好只是锦上添花：取不到就停在默认页
+      // 偏好只是锦上添花：取不到就停在全局第一页
     }
   })();
 }

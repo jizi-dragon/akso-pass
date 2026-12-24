@@ -1,76 +1,175 @@
-// 账号轮盘数据模型
-
 import type { ParallelAccount, ParallelAccountStatus } from '../../shared/types';
 
-export type WheelAccount = Pick<ParallelAccount, 'id' | 'tabName' | 'username' | 'color' | 'box'> &
-  Partial<Pick<ParallelAccount, 'siteHost'>> &
-  Partial<ParallelAccountStatus>;
+export type WheelAccount = Pick<ParallelAccount, 'id' | 'tabName' | 'username' | 'color' | 'box'>
+  & Partial<Pick<ParallelAccount, 'siteHost' | 'sortOrder'>>
+  & Partial<ParallelAccountStatus>;
 
-/** 缺省盒子名（调用方可通过参数传入自定义名） */
+export interface WheelBoxMeta {
+  name: string;
+  disabled: boolean;
+  projectId: string;
+  projectName: string;
+  sortOrder?: number;
+}
+
+export interface WheelStateInput {
+  accounts: WheelAccount[];
+  boxes: WheelBoxMeta[];
+  defaultBox: string;
+}
+
+export interface WheelPage {
+  label: string;
+  accounts: WheelAccount[];
+  projectId: string;
+  projectName: string;
+}
+
+export interface WheelGroup {
+  projectId: string;
+  projectName: string;
+  start: number;
+  count: number;
+}
+
+export interface WheelRing {
+  pages: WheelPage[];
+  groups: WheelGroup[];
+  defaultBox: string;
+}
+
 export const DEFAULT_BOX = '默认盒子';
 
 export function truncate(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+  return s.length > max ? s.slice(0, Math.max(1, max - 1)) + '…' : s;
 }
 
-// 按盒子分页
-export function groupPagesByBox(
-  accounts: WheelAccount[],
-  defaultBoxName: string = DEFAULT_BOX,
-): { label: string; accounts: WheelAccount[] }[] {
-  const pages: { label: string; accounts: WheelAccount[] }[] = [];
-  const byName = new Map<string, WheelAccount[]>();
-  for (const a of accounts) {
-    const name = a.box?.trim() || defaultBoxName;
-    if (!byName.has(name)) {
-      byName.set(name, []);
-      pages.push({ label: name, accounts: byName.get(name)! });
-    }
-    byName.get(name)!.push(a);
+export function buildWheelRing(input: WheelStateInput): WheelRing {
+  const defaultBox = (input.defaultBox ?? '').trim() || DEFAULT_BOX;
+  const byBox = new Map<string, WheelAccount[]>();
+  for (const account of input.accounts ?? []) {
+    if (!account || typeof account.id !== 'string') continue;
+    const name = (account.box ?? '').trim() || defaultBox;
+    const list = byBox.get(name);
+    if (list) list.push(account);
+    else byBox.set(name, [account]);
   }
-  return pages;
+  for (const list of byBox.values()) {
+    list.sort((a, b) => (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER));
+  }
+
+  const pages: WheelPage[] = [];
+  const seen = new Set<string>();
+  for (const box of input.boxes ?? []) {
+    if (!box || typeof box.name !== 'string' || !box.name || seen.has(box.name)) continue;
+    seen.add(box.name);
+    if (box.disabled) continue;
+    const accounts = byBox.get(box.name);
+    if (!accounts || accounts.length === 0) continue;
+    const projectId = box.projectId ?? '';
+    pages.push({
+      label: box.name,
+      accounts,
+      projectId,
+      projectName: projectId ? (box.projectName || '未归属') : '未归属',
+    });
+  }
+  for (const [name, accounts] of byBox) {
+    if (seen.has(name) || accounts.length === 0) continue;
+    pages.push({ label: name, accounts, projectId: '', projectName: '未归属' });
+  }
+
+  const groups: WheelGroup[] = [];
+  for (const [index, page] of pages.entries()) {
+    const last = groups[groups.length - 1];
+    if (last && last.projectId === page.projectId) last.count += 1;
+    else groups.push({ projectId: page.projectId, projectName: page.projectName, start: index, count: 1 });
+  }
+  return { pages, groups, defaultBox };
 }
 
-// 取当前站点优先的盒子
-export async function fetchPreferredBox(host = ''): Promise<string> {
-  // 优先盒子的 1.5s 上限
-  const timeout = new Promise<string>((resolve) => {
-    setTimeout(() => resolve(''), 1500);
-  });
+export function pageIndexOfBox(ring: WheelRing, name: string): number {
+  if (!name) return -1;
+  return ring.pages.findIndex((page) => page.label === name);
+}
+
+export function projectIndexOf(ring: WheelRing, pageIndex: number): number {
+  return ring.groups.findIndex((group) => pageIndex >= group.start && pageIndex < group.start + group.count);
+}
+
+export function switchProjectIndex(ring: WheelRing, pageIndex: number, delta: number): number {
+  if (ring.groups.length === 0) return 0;
+  const current = projectIndexOf(ring, pageIndex);
+  const at = current < 0 ? 0 : current;
+  const next = (at + delta + ring.groups.length) % ring.groups.length;
+  return ring.groups[next].start;
+}
+
+export function buildFlatWheelRing(
+  accounts: WheelAccount[],
+  defaultBoxName: string,
+  disabledBoxes: ReadonlySet<string>,
+): WheelRing {
+  const defaultBox = (defaultBoxName || '').trim() || DEFAULT_BOX;
+  const order: string[] = [];
+  const seen = new Set<string>();
+  for (const account of accounts) {
+    const name = (account.box ?? '').trim() || defaultBox;
+    if (!seen.has(name)) {
+      seen.add(name);
+      order.push(name);
+    }
+  }
+  const boxes: WheelBoxMeta[] = order
+    .filter((name) => !disabledBoxes.has(name) && name !== defaultBox)
+    .map((name) => ({ name, disabled: false, projectId: '', projectName: '未归属', sortOrder: 0 }));
+  return buildWheelRing({ accounts, boxes, defaultBox });
+}
+
+interface StateEnvelope {
+  result?: {
+    ok?: boolean;
+    data?: { accounts?: unknown; boxes?: unknown; defaultBox?: unknown };
+  };
+}
+
+export async function fetchWheelState(): Promise<WheelStateInput | null> {
   try {
-    const res = (await Promise.race([
-      chrome.runtime.sendMessage({
-        kind: 'par.wheelContext',
-        ...(host ? { host } : {}),
-      }),
-      timeout,
-    ])) as
-      | { kind?: string; result?: { ok?: boolean; data?: { preferredBox?: string } } }
-      | undefined;
-    const data = res?.result?.ok ? res.result.data : undefined;
-    return typeof data?.preferredBox === 'string' ? data.preferredBox : '';
+    const response = await chrome.runtime.sendMessage({ kind: 'par.state' }) as StateEnvelope | undefined;
+    const data = response?.result?.ok ? response.result.data : undefined;
+    if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.boxes)) return null;
+    const boxes: WheelBoxMeta[] = [];
+    for (const raw of data.boxes) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Record<string, unknown>;
+      if (typeof item.name !== 'string' || !item.name) continue;
+      boxes.push({
+        name: item.name,
+        disabled: item.disabled === true,
+        projectId: typeof item.projectId === 'string' ? item.projectId : '',
+        projectName: typeof item.projectName === 'string' ? item.projectName : '',
+        sortOrder: typeof item.sortOrder === 'number' ? item.sortOrder : 0,
+      });
+    }
+    return {
+      accounts: data.accounts as WheelAccount[],
+      boxes,
+      defaultBox: typeof data.defaultBox === 'string' ? data.defaultBox : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPreferredBox(host = ''): Promise<string> {
+  try {
+    const timer = new Promise<null>((resolve) => { setTimeout(() => resolve(null), 1500); });
+    const response = await Promise.race([
+      chrome.runtime.sendMessage({ kind: 'par.wheelContext', host }) as Promise<{ result?: { ok?: boolean; data?: { preferredBox?: string } } } | undefined>,
+      timer,
+    ]);
+    return response?.result?.ok ? (response.result.data?.preferredBox ?? '') : '';
   } catch {
     return '';
   }
-}
-
-// 把优先盒子落到页序号
-export function applyPreferredPage(
-  pages: { label: string; accounts: WheelAccount[] }[],
-  preferred: string,
-  defaultBoxName: string = DEFAULT_BOX,
-): number {
-  const want = preferred.trim();
-  if (!want) {
-    return -1;
-  }
-  const hit = pages.findIndex((p) => p.label === want);
-  if (hit >= 0) {
-    return hit;
-  }
-  if (want === defaultBoxName) {
-    return -1;
-  }
-  pages.push({ label: want, accounts: [] });
-  return pages.length - 1;
 }

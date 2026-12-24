@@ -413,6 +413,27 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       const r = await tryRun(() => parallelStore.deleteProject(req.projectId, req.password));
       return { kind: 'par.deleteProject', result: r };
     }
+    case 'par.reorderProjects': {
+      const r = await tryRun(async () => {
+        await parallelStore.reorderProjects(req.ids);
+        return { ok: true as const };
+      });
+      return { kind: 'par.reorderProjects', result: r };
+    }
+    case 'par.reorderBoxes': {
+      const r = await tryRun(async () => {
+        await parallelStore.reorderBoxes(req.projectId, req.ids);
+        return { ok: true as const };
+      });
+      return { kind: 'par.reorderBoxes', result: r };
+    }
+    case 'par.reorderAccounts': {
+      const r = await tryRun(async () => {
+        await parallelStore.reorderAccounts(req.box, req.ids);
+        return { ok: true as const };
+      });
+      return { kind: 'par.reorderAccounts', result: r };
+    }
     case 'par.create': {
       const r = await tryRun(async () => {
         const account = await parallelStore.create({
@@ -447,7 +468,7 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       return { kind: 'par.deleteBox', result: r };
     }
     case 'par.createBox': {
-      const r = await tryRun(() => parallelStore.createBox(req.name));
+      const r = await tryRun(() => parallelStore.createBox(req.name, req.projectId ?? ''));
       return { kind: 'par.createBox', result: r };
     }
     case 'par.toggleBox': {
@@ -1422,7 +1443,7 @@ chrome.permissions.onRemoved.addListener((perms) => {
   onBrowserPermissionsChanged(`removed ${(perms.origins ?? []).join(',') || '(无 origins)'}`);
 });
 
-// 取起始盒子：当前页站点关联盒
+// 取起始盒子：当前页站点所属项目的第一个可用盒（顺序即全局项目/盒子顺序）
 async function wheelContextFor(
   hostHint: string,
   tab?: chrome.tabs.Tab,
@@ -1440,52 +1461,28 @@ async function wheelContextFor(
   }
   const bare = hostNoPortOf(host);
 
-  const cloud = await fetchCloudBoxes(false);
-  if (!cloud) {
-    return { host, preferredBox: '', matched: false };
-  }
-  const siteHosts = new Map<string, string>();
+  let state;
   try {
-    for (const s of await parallelStore.listSites(false)) {
-      siteHosts.set(s.id, s.host);
-    }
+    state = await parallelStore.uiState();
   } catch (e) {
-    // 这里的默认盒是云端权威值（`cloud.default`）。
-    //   站点"都会让轮盘停在默认盒，界面上一模一样（规则 29）。
     log.warn(
-      '取站点清单失败 ⇒ 轮盘按默认盒 %s 定位（与"没有关联盒子"不可分）: %s',
-      cloud.default,
+      '轮盘读取云端状态失败 ⇒ 从全局首个可用盒子开始: %s',
       e instanceof Error ? e.message : String(e),
     );
-    return { host, preferredBox: cloud.default, matched: false };
+    return { host, preferredBox: '', matched: false };
   }
 
-  const candidates = cloud.boxes.filter((b) => {
-    if (!b.bindable || !b.siteId || b.disabled) {
-      return false;
-    }
-    const siteHost = siteHosts.get(b.siteId);
-    return Boolean(siteHost) && hostNoPortOf(siteHost!) === bare;
-  });
-  if (!candidates.length) {
-    return { host, preferredBox: cloud.default, matched: false };
+  const site = state.sites.find((s) => hostNoPortOf(s.host) === bare);
+  if (!site || !site.projectId) {
+    return { host, preferredBox: '', matched: false };
   }
-
-  let preferred = candidates[0].name;
-  const tabId = tab?.id;
-  const accountId = tabId !== undefined ? parallelSession.boundAccountOf(tabId) : undefined;
-  if (accountId) {
-    try {
-      const account = await parallelStore.get(accountId);
-      const box = account.box?.trim() || cloud.default;
-      if (candidates.some((b) => b.name === box)) {
-        preferred = box;
-      }
-    } catch {
-      // 取不到账号就退回第一个候选（不影响"优先"这个目标）
-    }
+  const first = state.boxes.find(
+    (b) => !b.disabled && (b.projectId ?? '') === site.projectId && b.count > 0,
+  );
+  if (!first) {
+    return { host, preferredBox: '', matched: false };
   }
-  return { host, preferredBox: preferred, matched: true };
+  return { host, preferredBox: first.name, matched: true };
 }
 
 async function toggleAccountWheel(): Promise<void> {

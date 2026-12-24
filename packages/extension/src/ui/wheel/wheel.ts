@@ -4,10 +4,15 @@ import { getForwardingLogger } from '../../shared/log';
 import { installLogForwarding } from '../../shared/forward-log';
 import {
   DEFAULT_BOX,
-  applyPreferredPage,
+  buildFlatWheelRing,
+  buildWheelRing,
   fetchPreferredBox,
-  groupPagesByBox,
+  fetchWheelState,
+  pageIndexOfBox,
+  projectIndexOf,
+  switchProjectIndex,
   type WheelAccount,
+  type WheelRing,
 } from './wheel-core';
 import { buildAccountGrid } from './grid-core';
 import { hostPermissionPattern } from '../../shared/site-origin';
@@ -68,30 +73,19 @@ async function readBoxConfig(): Promise<{
   };
 }
 
-async function fetchPages(): Promise<{
-  pages: { label: string; accounts: WheelAccount[] }[];
-  defaultBox: string;
-}> {
-  const cfg = await readBoxConfig();
-  const [accounts] = await Promise.all([fetchAccounts()]);
-  const remembered = cfg.boxList;
-  const defaultBoxStore = cfg.defaultBox || DEFAULT_BOX;
-  const disabledStore = cfg.disabledBoxes;
-  const disabled = new Set(disabledStore);
-  // 轮盘分页（滤掉禁用盒）
-  const pages = groupPagesByBox(accounts, defaultBoxStore).filter((p) => !disabled.has(p.label));
-  const seen = new Set(pages.map((p) => p.label));
-  for (const name of remembered) {
-    if (!seen.has(name) && name !== defaultBoxStore && !disabled.has(name)) {
-      pages.push({ label: name, accounts: [] });
-    }
+async function fetchRing(): Promise<WheelRing> {
+  const state = await fetchWheelState();
+  if (state) {
+    return buildWheelRing(state);
   }
-  return { pages, defaultBox: defaultBoxStore };
+  const cfg = await readBoxConfig();
+  const accounts = await fetchAccounts();
+  return buildFlatWheelRing(accounts, cfg.defaultBox || DEFAULT_BOX, new Set(cfg.disabledBoxes));
 }
 
 async function pick(accountId: string): Promise<void> {
   try {
-    const account = pages.flatMap((p) => p.accounts).find((a) => a.id === accountId);
+    const account = ring.pages.flatMap((p) => p.accounts).find((a) => a.id === accountId);
     const siteHost = account?.siteHost?.trim() ?? '';
     // ★ source:'wheel' 让 SW 只在真的成功打开/切换后记一次（失败/离线不计）
     await chrome.runtime.sendMessage({
@@ -105,21 +99,35 @@ async function pick(accountId: string): Promise<void> {
   }
 }
 
-let pages: { label: string; accounts: WheelAccount[] }[] = [];
+let ring: WheelRing = { pages: [], groups: [], defaultBox: '' };
 let pageIndex = 0;
 function render(): void {
+  const page = ring.pages[pageIndex];
+  const groupAt = projectIndexOf(ring, pageIndex);
+  const group = groupAt >= 0 ? ring.groups[groupAt] : undefined;
   buildAccountGrid(wheelEl, {
-    pages,
+    pages: ring.pages,
     pageIndex,
     onPage: (delta) => {
-      if (!pages.length) {
+      if (!ring.pages.length) {
         return;
       }
-      pageIndex = (pageIndex + delta + pages.length) % pages.length;
+      pageIndex = (pageIndex + delta + ring.pages.length) % ring.pages.length;
       render();
       requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
     },
     onPick: (id) => void pick(id),
+    ...(page && group
+      ? {
+          projectBar: {
+            name: group.projectName || '未归属',
+            index: groupAt,
+            count: ring.groups.length,
+            onPrev: () => goProject(-1),
+            onNext: () => goProject(1),
+          },
+        }
+      : {}),
     emptyAction: {
       label: '去并行管理页添加',
       run: async () => {
@@ -131,43 +139,62 @@ function render(): void {
   requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
 }
 
+function goProject(delta: number): void {
+  if (!ring.groups.length) {
+    return;
+  }
+  const next = switchProjectIndex(ring, pageIndex, delta);
+  if (next === pageIndex) {
+    return;
+  }
+  pageIndex = next;
+  render();
+  requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
+}
+
 function onKey(e: KeyboardEvent): void {
-  // 弹窗里只有 Esc 一个快捷键；数字键快选已移除，避免误触
-  if (e.key !== 'Escape') {
+  // 弹窗里 Esc 关闭，Q/E 切换上一个/下一个项目；数字键快选已移除，避免误触
+  const key = e.key.toLowerCase();
+  if (e.key !== 'Escape' && key !== 'q' && key !== 'e') {
     return;
   }
   e.preventDefault();
-  window.close();
+  if (e.key === 'Escape') {
+    window.close();
+    return;
+  }
+  e.stopPropagation();
+  goProject(key === 'q' ? -1 : 1);
 }
 
 // 3s 轮询指纹
 let lastFingerprint = '';
 // 起始盒子只应用一次
 let preferredApplied = false;
-function fingerprint(grouped: { label: string; accounts: WheelAccount[] }[]): string {
-  return JSON.stringify(grouped.map((p) => [p.label, p.accounts.map((a) => a.id)]));
+function fingerprint(pages: WheelRing['pages']): string {
+  return JSON.stringify(pages.map((p) => [p.label, p.projectId, p.projectName, p.accounts.map((a) => a.id)]));
 }
 async function refresh(): Promise<void> {
-  const { pages: grouped, defaultBox: def } = await fetchPages();
-  const fp = fingerprint(grouped);
-  if (fp === lastFingerprint && (preferredApplied || !grouped.length)) {
+  const next = await fetchRing();
+  const fp = fingerprint(next.pages);
+  if (fp === lastFingerprint && (preferredApplied || !next.pages.length)) {
     return;
   }
   lastFingerprint = fp;
-  pages = grouped;
-  if (pageIndex >= pages.length) {
-    pageIndex = Math.max(0, pages.length - 1);
+  ring = next;
+  if (pageIndex >= ring.pages.length) {
+    pageIndex = Math.max(0, ring.pages.length - 1);
   }
   render();
   requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
 
-  if (!preferredApplied && pages.length) {
+  if (!preferredApplied && ring.pages.length) {
     preferredApplied = true;
     void (async () => {
       try {
-        const preferred = (await fetchPreferredBox(bootHost)) || def;
-        const idx = applyPreferredPage(pages, preferred, def);
-        if (idx > 0) {
+        const preferred = await fetchPreferredBox(bootHost);
+        const idx = pageIndexOfBox(ring, preferred);
+        if (idx >= 0 && idx !== pageIndex) {
           pageIndex = idx;
           render();
           requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));

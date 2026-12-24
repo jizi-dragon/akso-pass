@@ -65,8 +65,11 @@ export interface ParallelStore {
   createProject(name: string, note?: string): Promise<CloudProjectSummary>;
   updateProject(projectId: string, patch: { name?: string; note?: string }): Promise<CloudProjectSummary>;
   deleteProject(projectId: string, password: string): Promise<CloudDeleteProjectResult>;
+  reorderProjects(ids: string[]): Promise<void>;
+  reorderBoxes(projectId: string, ids: string[]): Promise<void>;
+  reorderAccounts(box: string, ids: string[]): Promise<void>;
   /** 新建盒子（**打到云端**；重名时抛可读错误） */
-  createBox(name: string): Promise<{ name: string }>;
+  createBox(name: string, projectId?: string): Promise<{ name: string }>;
   /** 禁用/启用（**服务端权威**；返回切换后的状态） */
   toggleBox(name: string): Promise<{ disabled: boolean }>;
   bindBoxSite(name: string, siteId: string): Promise<{ siteId: string; changed: boolean }>;
@@ -241,8 +244,20 @@ export const parallelStore: ParallelStore = {
     return cloudStore.deleteProject(projectId, password);
   },
 
-  createBox(name: string): Promise<{ name: string }> {
-    return cloudStore.createBox(name);
+  reorderProjects(ids: string[]): Promise<void> {
+    return cloudStore.reorderProjects(ids);
+  },
+
+  reorderBoxes(projectId: string, ids: string[]): Promise<void> {
+    return cloudStore.reorderBoxes(projectId, ids);
+  },
+
+  reorderAccounts(box: string, ids: string[]): Promise<void> {
+    return cloudStore.reorderAccounts(box, ids);
+  },
+
+  createBox(name: string, projectId = ''): Promise<{ name: string }> {
+    return cloudStore.createBox(name, projectId);
   },
 
   toggleBox(name: string): Promise<{ disabled: boolean }> {

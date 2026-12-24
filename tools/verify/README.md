@@ -44,7 +44,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 
 | 路径 | 内容 | 何时跑 |
 |---|---|---|
-| `verify-*.mjs` | **68 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
+| `verify-*.mjs` | **69 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
 | `_lib/strip-comments.mjs` | ★ **不是判据，是被判据依赖的公共件**：**字符串感知**的注释剥离器。任何"先剥注释再断言"的脚本都必须用它，**不要自己写剥离正则** —— 非贪婪块注释正则**会跨字符串字面量**匹配，把活代码整段吃掉（`PITFALLS #35`）。 | 写新判据时 |
 | `probe-create.mjs` | **诊断探针**（不是断言用例）：打印扩展创建页签时的实际状态，用于排障 | 排查"页签没建起来"类问题时 |
 | `baseline/*-out.txt` | **历史输出基线**（从 `tmp/` 归档）。用于对照"这次运行与上次是否一致" | 回归出现差异时人工比对 |
@@ -59,6 +59,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 | `verify-jarhygiene.mjs` | 会话卫生三层防线（preJar 基线 / 快照差集清扫 / onChanged 驱逐） | 5/5 | ✔ |
 | `verify-defect.mjs` | 身份叛逃处置（继承 / 重载 / 解绑 / 快照护栏 / 命名空间回滚 / 治愈） | 8/8 | ✔ |
 | `verify-dingtalk.mjs` | ★ **钉钉扫码登录与绑定在真实扩展里的闭环**（v4.9.12，真起 Chromium）：钉钉 iframe 页与云端 `/profile` 回跳页由 Playwright 路由提供本地测试桩，云端 API 由 SW fetch 桩应答（`bind`/`unbind`/`activate` 的 `dingtalk` 与真实后端一样不带 `enabled`）—— 未登录显示「钉钉扫码登录」→ 点击加载钉钉 iframe 且带 redirect_uri / client_id / state → 刷新得到新 state → 派发 SDK 形状的 postMessage 模拟扫码成功 → 进入成员视图显示演示账号 → 资料显示未绑定与「绑定钉钉」→ 发起绑定写入 session pending、打开钉钉授权标签页 → 模拟回跳触发 webNavigation 完成 exchange(bind)+bind → 自动轮询显示已绑定未激活，**无需刷新即显示激活区** → 点击「发送激活通知」显示已通知 → 解除绑定回到未绑定可再次绑定；mock 核对 config/exchange(login)/key/profile/bind/start/exchange(bind)/bind/activate/unbind 调用与页面零未捕获异常 | **23/23** | ✔ |
+| `verify-order-ui.mjs` | ★ **项目 / 盒子 / 账号三级排序的浏览器级回归**（v4.9.13，真起 Chromium + 本地云端桩）：并行账号页的项目筛选条按项目 sortOrder 显示且计数正确 → 全部项目下账号按「盒子顺序 → 盒内账号 sortOrder」排列 → 筛选项目后盒子筛选条只含本项目盒子（按 sortOrder）→ 盒子台账按项目分组顺序排列 → 选具体盒子后账号筛选与排序正确 → 聚焦拖动手柄把盒内账号 / 项目内盒子 / 项目组头拖到目标位后，依次发出 `POST /api/accounts/sort {box,ids}`、`POST /api/boxes/sort {projectId,ids}`、`POST /api/projects/sort {ids}` 且界面更新 → 新建盒子弹窗的站点下拉只列所选项目的站点；mock 为准本地服务，不访问外网 | **11/11** | ✔ |
 | `verify-bindframe.mjs` | ★ **bind 载荷不外溢到跨域 iframe**（v4.2.32 审计 V1 的浏览器级回归）：同一本地站点用 `localhost` / `127.0.0.1` 造两个 origin，把 bind **广播**给所有 frame，断言顶层正常灌种子、跨域 iframe 的 localStorage / `document.cookie` 一个账号键都没有且未被迟到 bind 触发刷新 —— 即 `handleBind` 的 `locationMatchesHost` 自校验真的拦住了 | 8/8 | ✔ |
 | `verify-dnrscheme.mjs` | ★ **凭据不落明文 HTTP**（v4.2.35 Bearer，v4.2.38 Cookie）：本地 `http://qllocal.test` 与 `https://qllocal.test`（自签证书 + host-resolver-rules）各起一个记录请求头的服务；断言带 `regexFilter: '^https://'` 的会话规则只给 https 请求加头 / set Cookie，http 不加，且去掉正则后 http 又带上（证明缺席来自正则而非匹配失败）—— 即 https 账号被降级到 http 时 Authorization 与回放 Cookie 都不会进明文请求；★ F 组还验证了 `initiatorDomains` 写父域时**子域页面发起的请求仍命中**（账号被重定向到子域时 Bearer 不掉） | 8/8 | ✔ |
 | `verify-cookiereplay.mjs` | ★ **回放 Cookie 只给本账号站点自己发起的请求**（v4.2.36，v4.2.37 补 ping）：顶层 `localhost`（账号站点）+ iframe `127.0.0.1`（第三方 origin），按产品的三层优先级装规则 —— strip(1，全类型 remove) + nav(2，main_frame/other set) + sub(2，set + `initiatorDomains`）。断言基线真实 jar 的 `real=1` 会出站、装规则后顶层拿到 `SID=ACC` 且 `real=1` 被剥、跨域 iframe 的请求与 **ping** 都**零 Cookie**、`main_frame` 导航仍回放；★ 反证：去掉 sub 的 `initiatorDomains` 后同一个 iframe 立刻拿到 `SID=ACC`（证明"零 Cookie"不是没匹配上）。<br>★ ping 是独立 resourceType：显式列 `resourceTypes` 时漏掉它就完全不匹配（v4.2.37 修） | 9/9 | ✔ |
@@ -146,7 +147,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 |---|---|---|---|
 | 静态（不需要浏览器） | 41 | ≈68 s | `run-all.mjs --static` |
 | 浏览器（真起 Chromium / Edge） | 26 | ≈155 s | `run-all.mjs --browser-only` |
-| 全部 | 68 | ≈230 s | `run-all.mjs --browser` |
+| 全部 | 69 | ≈240 s | `run-all.mjs --browser` |
 
 而 `akso-cloud/tools/acceptance.py` **已经跑了其中 14 个静态脚本**
 （日志打码 4 个 + 图标/文档 4 个 + 字号/间距/圆角 6 个，见那份脚本的 §6/§8/§9）。
@@ -164,7 +165,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 ★ 而日常迭代**不需要**上面任何一种：改哪跑哪，`--only <名字>` 最快
 （例如 `node tools/verify/run-all.mjs --only css-vars`，1 秒内）。
 
-★ **本表里的"68 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
+★ **本表里的"69 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
 （此前本表长期写着 `14 个` / `37/37` / `3/3`，而实际是 `20 个` / `121` / `23`；
 后来又先后写成 `24 个`（实际 25）、`39/39`（实际 42）、`26 个`（实际 27）、
 `27 个`（实际 28），以及 `28 个`（实际 29）——
@@ -174,7 +175,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 所以这一行现在**直接给出可跑的判据**，而不是一个裸数字：
 
 ```powershell
-(Get-ChildItem tools/verify/verify-*.mjs).Count   # 68
+(Get-ChildItem tools/verify/verify-*.mjs).Count   # 69
 node tools/verify/run-all.mjs --list              # 与上一条应当一致
 ```
 
@@ -195,7 +196,6 @@ node tools/verify/run-all.mjs --list              # 与上一条应当一致
    —— 本目录深度是两层，写一层会**静默**指向 `tools/` 并去找 `tools/dist/manifest.json`。
 4. **断言必须能红**：写完先问"拆掉什么它才会红"，答不上来说明它没在验任何东西
    （同 `akso-mogul` 的 PITFALLS #119）。
-
 
 
 

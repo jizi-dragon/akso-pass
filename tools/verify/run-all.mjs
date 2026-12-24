@@ -42,6 +42,7 @@ const BROWSER_SCRIPTS = new Set([
   'verify-jarhygiene.mjs',
   'verify-load.mjs',
   'verify-llm-key.mjs',
+  'verify-order-ui.mjs',
   'verify-ruleidem.mjs',
   'verify-translate-focus.mjs',
   'verify-ui-select.mjs',

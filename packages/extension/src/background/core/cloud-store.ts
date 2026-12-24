@@ -366,6 +366,7 @@ interface CloudProject {
   note: string;
   siteCount: number;
   accountCount: number;
+  sortOrder: number;
 }
 
 let accountCache: { at: number; rows: Record<string, unknown>[] } | null = null;
@@ -435,6 +436,7 @@ function mapCloudProject(raw: unknown): CloudProject {
     note: str(rec.note),
     siteCount: num(rec.siteCount) ?? 0,
     accountCount: num(rec.accountCount) ?? 0,
+    sortOrder: num(rec.sortOrder) ?? 0,
   };
 }
 
@@ -445,6 +447,7 @@ function projectSummary(p: CloudProject): CloudProjectSummary {
     note: p.note,
     siteCount: p.siteCount,
     accountCount: p.accountCount,
+    sortOrder: p.sortOrder,
   };
 }
 
@@ -461,6 +464,9 @@ function mapParBox(raw: unknown): ParBox {
     bindable: rec.bindable !== false,
     siteId: str(rec.siteId),
     siteName: str(rec.siteName),
+    projectId: str(rec.projectId),
+    projectName: str(rec.projectName),
+    sortOrder: num(rec.sortOrder) ?? 0,
   };
 }
 
@@ -502,7 +508,7 @@ export async function fetchCloudBoxes(force = false): Promise<{ boxes: ParBox[];
 }
 
 // 新建盒子（写云端）
-async function createBoxOnCloud(name: string): Promise<{ name: string }> {
+async function createBoxOnCloud(name: string, projectId = ''): Promise<{ name: string }> {
   const trimmed = name.trim();
   if (!trimmed) {
     throw new Error('盒子名不能为空');
@@ -512,7 +518,10 @@ async function createBoxOnCloud(name: string): Promise<{ name: string }> {
     throw new Error(`盒子「${trimmed}」已存在`);
   }
   const res = asRecord(
-    await cloudRequest<unknown>('/api/boxes', { method: 'POST', body: { name: trimmed } }),
+    await cloudRequest<unknown>('/api/boxes', {
+      method: 'POST',
+      body: { name: trimmed, projectId: projectId.trim() },
+    }),
   );
   invalidateCloudCache();
   return { name: str(res.name) || trimmed };
@@ -590,6 +599,7 @@ function toAccount(rec: Record<string, unknown>, siteById: Map<string, CloudSite
     ...(siteId ? { siteId } : {}),
     ...(site?.kind ? { siteKind: site.kind } : {}),
     ...(str(rec.note) ? { note: str(rec.note) } : {}),
+    sortOrder: num(rec.sortOrder) ?? 0,
     hasPassword: rec.hasPassword === true || Boolean(str(rec.passwordEnc)),
     createdAt: num(rec.createdAt) ?? updatedAt,
     updatedAt,
@@ -832,6 +842,21 @@ async function createProjectOnCloud(name: string, note = ''): Promise<CloudProje
   );
   invalidateCloudCache();
   return projectSummary(mapCloudProject(asRecord(res.project)));
+}
+
+async function reorderProjectsOnCloud(ids: string[]): Promise<void> {
+  await cloudRequest('/api/projects/sort', { method: 'POST', body: { ids } });
+  invalidateCloudCache();
+}
+
+async function reorderBoxesOnCloud(projectId: string, ids: string[]): Promise<void> {
+  await cloudRequest('/api/boxes/sort', { method: 'POST', body: { projectId, ids } });
+  invalidateCloudCache();
+}
+
+async function reorderAccountsOnCloud(box: string, ids: string[]): Promise<void> {
+  await cloudRequest('/api/accounts/sort', { method: 'POST', body: { box, ids } });
+  invalidateCloudCache();
 }
 
 async function updateProjectOnCloud(
@@ -1126,6 +1151,18 @@ export const cloudStore = {
     return deleteProjectOnCloud(projectId, password);
   },
 
+  async reorderProjects(ids: string[]): Promise<void> {
+    return reorderProjectsOnCloud(ids);
+  },
+
+  async reorderBoxes(projectId: string, ids: string[]): Promise<void> {
+    return reorderBoxesOnCloud(projectId, ids);
+  },
+
+  async reorderAccounts(box: string, ids: string[]): Promise<void> {
+    return reorderAccountsOnCloud(box, ids);
+  },
+
   async deleteSite(host: string, force = false): Promise<CloudDeleteSiteResult> {
     return deleteSiteOnCloud(host, force);
   },
@@ -1139,8 +1176,8 @@ export const cloudStore = {
     invalidateCloudCache();
   },
 
-  async createBox(name: string): Promise<{ name: string }> {
-    return createBoxOnCloud(name);
+  async createBox(name: string, projectId = ''): Promise<{ name: string }> {
+    return createBoxOnCloud(name, projectId);
   },
 
   async toggleBox(name: string): Promise<{ disabled: boolean }> {
