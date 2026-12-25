@@ -1,6 +1,7 @@
 // 个人中心 · 软件更新：检查云端清单、下载已授权的短时 ZIP、校验并写入用户选择的扩展目录。
 // 目录选择必须在点击手势中同步发起；下载、校验和写盘都在页面里完成，后台只负责清单、状态和短时 URL。
 import { EXT_VERSION, LOCAL_KEYS } from '../../shared/constants';
+import { extensionsPageText } from '../../shared/browser-env';
 import {
   applyUpdateState,
   formatBytes,
@@ -22,8 +23,13 @@ import {
   rememberDirectory,
 } from './update-directory';
 
-type Phase = 'loading' | 'idle' | 'picking' | 'checking' | 'downloading' | 'verifying' | 'writing' | 'reloading';
+type Phase = 'loading' | 'idle' | 'picking' | 'checking' | 'downloading' | 'verifying' | 'writing' | 'ready' | 'reloading';
+type ProgressStage = 'download' | 'verify' | 'write' | 'reload';
 type FeedbackKind = '' | 'error' | 'ok';
+
+const PROGRESS_STAGES: ProgressStage[] = ['download', 'verify', 'write', 'reload'];
+const DOWNLOAD_PROGRESS_END = 0.70;
+const VERIFY_PROGRESS_END = 0.82;
 
 export interface UpdatePanelOptions {
   isSignedIn(): boolean;
@@ -62,6 +68,27 @@ function truncateNotes(notes: string): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function progressStageOf(phase: Phase): ProgressStage | null {
+  if (phase === 'downloading') return 'download';
+  if (phase === 'verifying') return 'verify';
+  if (phase === 'writing') return 'write';
+  if (phase === 'ready' || phase === 'reloading') return 'reload';
+  return null;
+}
+
+function progressLabelOf(phase: Phase): string {
+  if (phase === 'downloading') return '正在下载更新包';
+  if (phase === 'verifying') return '正在校验更新包';
+  if (phase === 'writing') return '正在写入更新文件';
+  if (phase === 'ready') return '更新已写入，等待重新加载';
+  if (phase === 'reloading') return '正在重新加载扩展';
+  return '';
+}
+
+function progressPercent(progress: number): number {
+  return Math.round(Math.max(0, Math.min(1, progress)) * 100);
 }
 
 /** 下载到内存中的 ZIP；读取流时汇报进度，并拒绝超过清单大小的响应。 */
@@ -126,9 +153,21 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
   const installBtn = el<HTMLButtonElement>('pf-update-install');
   const notesEl = el('pf-update-notes');
   const progressEl = el('pf-update-progress');
+  const progressLabelEl = el('pf-update-progress-label');
+  const progressPercentEl = el('pf-update-progress-percent');
+  const progressBarEl = el('pf-update-bar');
   const barFillEl = el('pf-update-bar-fill');
+  const progressStepEls = Array.from(
+    el('pf-update-progress-steps').querySelectorAll<HTMLElement>('[data-update-step]'),
+  );
   const progressTextEl = el('pf-update-progress-text');
   const feedbackEl = el('pf-update-feedback');
+  const restartModal = el('pf-update-restart-modal');
+  restartModal.setAttribute('aria-labelledby', 'pf-update-restart-title');
+  restartModal.setAttribute('aria-describedby', 'pf-update-restart-desc');
+  const restartCloseBtn = el<HTMLButtonElement>('pf-update-restart-close');
+  const restartLaterBtn = el<HTMLButtonElement>('pf-update-restart-later');
+  const restartConfirmBtn = el<HTMLButtonElement>('pf-update-restart-confirm');
 
   let state: UpdateState | null = null;
   let phase: Phase = 'loading';
@@ -139,6 +178,7 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
   let rememberedHandle: FileSystemDirectoryHandle | null = null;
   let rememberedReady = false;
   let handleEpoch = 0;
+  let lastFocusBeforeRestartModal: HTMLElement | null = null;
   // 读取状态的请求和后台自动检查可能同时完成：以最后到达的 storage 变化为准，避免旧响应盖掉新版本。
   let stateRevision = 0;
 
@@ -169,6 +209,7 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
     if (phase === 'downloading') return `正在下载 v${release?.version ?? ''}…`;
     if (phase === 'verifying') return '正在校验更新包…';
     if (phase === 'writing') return '正在写入更新文件…';
+    if (phase === 'ready') return '更新已写入，等待重新加载';
     if (phase === 'reloading') return '更新已写入，正在重新加载扩展…';
     if (hasNewerRelease(release)) return `发现新版本 v${release.version}`;
     if (state?.error) return '检查更新失败';
@@ -180,11 +221,14 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
     if (phase === 'picking') return '在系统窗口里选择当前正在使用的解压目录（根目录里能看到 manifest.json）。';
     if (phase === 'checking') return '正在连接 Akso Cloud 更新服务。';
     if (phase === 'downloading' && release) {
-      return `v${release.version} · 新包 ${formatBytes(release.zipBytes)} · 已完成 ${Math.round(progress * 100)}%`;
+      return `新版本 v${release.version} · 安装包 ${formatBytes(release.zipBytes)} · 正在从 Akso Cloud 下载。`;
     }
     if (phase === 'verifying') return '正在核对 SHA-256、版本号与包内入口文件。';
-    if (phase === 'writing') return '按安全顺序写入文件；最后才替换 manifest.json 与 background.js。';
-    if (phase === 'reloading') return '扩展重新加载后，会自动切换到新版本。';
+    if (phase === 'writing') return '正在按安全顺序替换文件；最后才写入 manifest.json 与 background.js。';
+    if (phase === 'ready' && release) {
+      return `v${release.version} 已写入安装目录。重新加载扩展后，请刷新已打开的 Akso 业务页面。`;
+    }
+    if (phase === 'reloading') return '正在让浏览器重新加载扩展；账号与数据会保留。';
     if (!state) return '';
     if (hasNewerRelease(release)) {
       const parts = [`当前 v${EXT_VERSION}`, `新包 ${formatBytes(release.zipBytes)}`];
@@ -202,7 +246,8 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
     const release = state?.release ?? null;
     const newer = hasNewerRelease(release);
     const working = phase === 'picking' || phase === 'checking' || phase === 'downloading'
-      || phase === 'verifying' || phase === 'writing' || phase === 'reloading';
+      || phase === 'verifying' || phase === 'writing' || phase === 'ready' || phase === 'reloading';
+    const activeStage = progressStageOf(phase);
 
     statusEl.textContent = statusOf(release);
     metaEl.textContent = metaOf(release);
@@ -213,7 +258,7 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
       : state?.error && !newer && phase === 'idle' ? '重试检查' : '检查更新';
 
     installBtn.hidden = !newer;
-    installBtn.disabled = phase !== 'idle';
+    installBtn.disabled = phase !== 'idle' && phase !== 'ready';
     installBtn.textContent = phase === 'picking'
       ? '选择文件夹…'
       : phase === 'downloading'
@@ -222,15 +267,34 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
           ? '校验中…'
           : phase === 'writing'
             ? '写入中…'
-            : phase === 'reloading'
-              ? '正在重新加载…'
-              : '下载并更新';
+            : phase === 'ready'
+              ? '重新加载扩展…'
+              : phase === 'reloading'
+                ? '正在重新加载…'
+                : '下载并更新';
 
     notesEl.hidden = !(newer && release.notes.trim());
     notesEl.textContent = newer ? `更新说明：${truncateNotes(release.notes)}` : '';
 
-    progressEl.hidden = !(phase === 'downloading' || phase === 'verifying' || phase === 'writing' || phase === 'reloading');
-    barFillEl.style.width = `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`;
+    progressEl.hidden = activeStage === null;
+    const percent = progressPercent(progress);
+    const label = progressLabelOf(phase);
+    progressLabelEl.textContent = label;
+    progressPercentEl.textContent = `${percent}%`;
+    progressBarEl.setAttribute('aria-valuenow', String(percent));
+    progressBarEl.setAttribute('aria-valuetext', `${label}，${percent}%`);
+    barFillEl.style.width = `${percent}%`;
+    progressStepEls.forEach((stepEl, index) => {
+      const activeIndex = activeStage ? PROGRESS_STAGES.indexOf(activeStage) : -1;
+      const done = index < activeIndex;
+      const active = index === activeIndex;
+      stepEl.classList.toggle('is-done', done);
+      stepEl.classList.toggle('is-active', active);
+      if (active) stepEl.setAttribute('aria-current', 'step');
+      else stepEl.removeAttribute('aria-current');
+      const markEl = stepEl.querySelector<HTMLElement>('.pf-update-step-mark');
+      if (markEl) markEl.textContent = done ? '✓' : String(index + 1);
+    });
     progressTextEl.textContent = progressText;
 
     feedbackEl.hidden = !feedback;
@@ -278,6 +342,68 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
       phase = 'idle';
       render();
     }
+  }
+
+  function openRestartModal(): void {
+    if (phase !== 'ready' || !restartModal.hidden) return;
+    const focused = document.activeElement;
+    lastFocusBeforeRestartModal = focused instanceof HTMLElement && focused !== document.body ? focused : installBtn;
+    restartModal.hidden = false;
+    document.body.classList.add('pf-modal-open');
+    restartLaterBtn.focus();
+  }
+
+  function hideRestartModal(restoreFocus = true): void {
+    if (restartModal.hidden) return;
+    restartModal.hidden = true;
+    document.body.classList.remove('pf-modal-open');
+    if (restoreFocus) lastFocusBeforeRestartModal?.focus();
+    lastFocusBeforeRestartModal = null;
+  }
+
+  function trapRestartFocus(event: KeyboardEvent): void {
+    if (restartModal.hidden) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      hideRestartModal();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [restartCloseBtn, restartLaterBtn, restartConfirmBtn].filter((button) => !button.disabled);
+    if (!focusable.length) return;
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !restartModal.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !restartModal.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function requestReload(): void {
+    if (phase !== 'ready') return;
+    hideRestartModal(false);
+    phase = 'reloading';
+    setFeedback('');
+    progressText = '正在重新加载扩展，请稍候…';
+    render();
+    // 让“正在重新加载”的状态先绘制出来；随后由浏览器重载扩展，页面会随上下文一起刷新。
+    window.setTimeout(() => {
+      try {
+        chrome.runtime.reload();
+      } catch (error) {
+        phase = 'ready';
+        progressText = '更新文件已写入。重新加载扩展后，新版本才会生效。';
+        setFeedback(
+          `无法自动重新加载扩展：${errorMessage(error)}。请打开 ${extensionsPageText()}，在 Akso Pass 卡片上点击「重新加载」，然后刷新已打开的业务页面。`,
+          'error',
+        );
+        render();
+      }
+    }, 350);
   }
 
   async function install(): Promise<void> {
@@ -358,7 +484,7 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
 
       phase = 'downloading';
       progress = 0;
-      progressText = '正在准备下载…';
+      progressText = '正在获取更新包下载地址…';
       render();
       const infoRes = await send({ kind: 'update.resolveDownload' }, 20_000);
       if (infoRes.kind !== 'update.resolveDownload' || !infoRes.result.ok) {
@@ -372,7 +498,8 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
 
       let lastPaint = 0;
       const zip = await downloadZip(info.url, release.zipBytes, (received) => {
-        progress = Math.max(0, Math.min(1, received / release.zipBytes));
+        const fraction = Math.max(0, Math.min(1, received / release.zipBytes));
+        progress = fraction * DOWNLOAD_PROGRESS_END;
         const now = performance.now();
         if (now - lastPaint >= 80 || received === release.zipBytes) {
           lastPaint = now;
@@ -382,32 +509,35 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
       });
 
       phase = 'verifying';
-      progress = 1;
-      progressText = '正在校验更新包…';
+      progress = DOWNLOAD_PROGRESS_END;
+      progressText = '正在解包并读取更新包…';
       render();
       const files = await readZip(zip);
+      progress = 0.76;
+      progressText = `已解包 ${files.size} 个文件，正在核对 SHA-256 与入口文件…`;
+      render();
       const verified = await verifyUpdatePackage(zip, files, release);
       const oldFiles = await listRuntimeFiles();
+      progress = VERIFY_PROGRESS_END;
+      progressText = '更新包校验通过，准备写入安装目录…';
+      render();
 
       phase = 'writing';
       progressText = `正在写入 ${verified.files.size} 个文件…`;
       render();
-      const applied = await applyUpdateFiles(handle, verified.files, oldFiles);
+      const applied = await applyUpdateFiles(handle, verified.files, oldFiles, (done, total) => {
+        const fraction = total > 0 ? Math.max(0, Math.min(1, done / total)) : 1;
+        progress = VERIFY_PROGRESS_END + (1 - VERIFY_PROGRESS_END) * fraction;
+        progressText = `正在更新安装目录：${done} / ${total} 项`;
+        render();
+      });
 
-      phase = 'reloading';
+      phase = 'ready';
       progress = 1;
-      progressText = `已写入 ${applied.written} 个文件并清理 ${applied.removed} 个旧文件。正在重新加载扩展…`;
+      progressText = `已写入 ${applied.written} 个文件并清理 ${applied.removed} 个旧文件。请完成重新加载。`;
       setFeedback('');
       render();
-      window.setTimeout(() => {
-        try {
-          chrome.runtime.reload();
-        } catch (error) {
-          phase = 'idle';
-          setFeedback(`更新文件已写入，但自动重新加载失败：${errorMessage(error)}。请在扩展管理页手动点「重新加载」。`, 'error');
-          render();
-        }
-      }, 600);
+      openRestartModal();
     } catch (error) {
       phase = 'idle';
       progressText = '';
@@ -417,7 +547,17 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
   }
 
   checkBtn.addEventListener('click', () => { void check(); });
-  installBtn.addEventListener('click', () => { void install(); });
+  installBtn.addEventListener('click', () => {
+    if (phase === 'ready') openRestartModal();
+    else void install();
+  });
+  restartCloseBtn.addEventListener('click', () => hideRestartModal());
+  restartLaterBtn.addEventListener('click', () => hideRestartModal());
+  restartConfirmBtn.addEventListener('click', () => requestReload());
+  restartModal.addEventListener('click', (event) => {
+    if (event.target === restartModal) hideRestartModal();
+  });
+  document.addEventListener('keydown', trapRestartFocus);
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local' || !changes[LOCAL_KEYS.updateState]) return;

@@ -245,20 +245,32 @@ export async function applyUpdateFiles(
   handle: FileSystemDirectoryHandle,
   files: Map<string, Uint8Array>,
   oldFiles: string[],
+  onProgress?: (done: number, total: number) => void,
 ): Promise<{ written: number; removed: number }> {
   const lastWrites = new Set(['manifest.json', 'background.js']);
   for (const path of files.keys()) safeZipPath(path);
   const ordered = [...files.entries()].filter(([path]) => !lastWrites.has(path)).sort(([a], [b]) => a.localeCompare(b));
-  for (const [path, data] of ordered) await writeDirectoryFile(handle, path, data);
-
   const newPaths = new Set(files.keys());
   const obsolete = [...new Set(oldFiles)].filter((path) => !newPaths.has(path) && !lastWrites.has(path)).sort();
-  for (const path of obsolete) await removeDirectoryFile(handle, path);
-
+  const total = ordered.length + obsolete.length + 2;
+  let done = 0;
+  onProgress?.(done, total);
+  for (const [path, data] of ordered) {
+    await writeDirectoryFile(handle, path, data);
+    done += 1;
+    onProgress?.(done, total);
+  }
+  for (const path of obsolete) {
+    await removeDirectoryFile(handle, path);
+    done += 1;
+    onProgress?.(done, total);
+  }
   for (const path of ['manifest.json', 'background.js']) {
     const data = files.get(path);
     if (!data) throw new Error(`更新包缺少 ${path}`);
     await writeDirectoryFile(handle, path, data);
+    done += 1;
+    onProgress?.(done, total);
   }
   return { written: files.size, removed: obsolete.length };
 }

@@ -194,11 +194,17 @@ ui.dirs.get('old').files.set('gone.js', enc.encode('old'));
 ui.dirs.set('profile', profile);
 root.dirs.set('ui', ui);
 const ops = [];
+const writeProgress = [];
 const result = await dir.applyUpdateFiles(wrapDir(root, '', ops), files, [
   'manifest.json', 'background.js', 'obsolete.js',
   'ui/old/gone.js', 'ui/profile/old-profile.js', 'ui/profile/deeper/old.js',
-]);
+], (done, total) => writeProgress.push({ done, total }));
 check('写入/移除数量统计正确', result.written === 6 && result.removed === 4, JSON.stringify(result));
+check('写入进度从 0 起步并逐项播报到总数', writeProgress[0]?.done === 0
+  && writeProgress.at(-1)?.done === result.written + result.removed
+  && writeProgress.at(-1)?.total === result.written + result.removed
+  && writeProgress.every((item, index) => item.total === result.written + result.removed
+    && (index === 0 || item.done > writeProgress[index - 1].done)));
 check('包内文件全部写入且内容一致', new TextDecoder().decode(root.files.get('manifest.json')) === JSON.stringify(manifest)
   && root.files.get('assets') === undefined && root.dirs.get('assets').files.get('Icon16.png')?.[0] === 1);
 check('不再存在的旧文件被清理（含嵌套目录）', !root.files.has('obsolete.js')

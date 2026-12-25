@@ -296,12 +296,24 @@
         </div>
         <p id="pf-update-notes" class="pf-update-notes" hidden></p>
         <div id="pf-update-progress" class="pf-update-progress" hidden>
-          <div class="pf-update-bar" aria-hidden="true"><span id="pf-update-bar-fill"></span></div>
+          <div class="pf-update-progress-head">
+            <span id="pf-update-progress-label" class="pf-update-progress-label">准备更新</span>
+            <span id="pf-update-progress-percent" class="pf-update-progress-percent">0%</span>
+          </div>
+          <div id="pf-update-bar" class="pf-update-bar" role="progressbar" aria-label="软件更新进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="pf-update-bar-fill"></span>
+          </div>
+          <ol id="pf-update-progress-steps" class="pf-update-steps" aria-label="更新步骤">
+            <li class="pf-update-step" data-update-step="download"><span class="pf-update-step-mark" aria-hidden="true">1</span>下载</li>
+            <li class="pf-update-step" data-update-step="verify"><span class="pf-update-step-mark" aria-hidden="true">2</span>校验</li>
+            <li class="pf-update-step" data-update-step="write"><span class="pf-update-step-mark" aria-hidden="true">3</span>写入</li>
+            <li class="pf-update-step" data-update-step="reload"><span class="pf-update-step-mark" aria-hidden="true">4</span>重新加载</li>
+          </ol>
           <p id="pf-update-progress-text" class="pf-update-progress-text" role="status" aria-live="polite"></p>
         </div>
         <p id="pf-update-feedback" class="pf-form-status" role="status" aria-live="polite" hidden></p>
         <p class="pf-note pf-update-note">
-          更新包会先校验再写入你选择的安装目录，完成后自动重新加载扩展。
+          更新包会先校验再写入你选择的安装目录；写入完成后会弹窗提醒你重新加载扩展。
           下载更新需先登录上方的 Akso Cloud 账号；也可以
           <a href="https://www.dragonrain.top/download" target="_blank" rel="noopener noreferrer">前往下载页手动更新</a>。
         </p>
@@ -374,6 +386,36 @@
         <div class="pf-modal-actions">
           <button id="pf-logout-cancel" class="pf-btn" type="button">取消</button>
           <button id="pf-logout-confirm" class="pf-btn pf-btn-danger" type="button">退出登录</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="pf-update-restart-modal" class="pf-modal-backdrop" hidden>
+      <div class="pf-modal pf-update-restart-modal" role="dialog" aria-modal="true" aria-labelledby="pf-update-restart-title" aria-describedby="pf-update-restart-desc">
+        <button id="pf-update-restart-close" class="pf-modal-close" type="button" aria-label="关闭">×</button>
+        <span class="pf-modal-icon pf-modal-icon-success" aria-hidden="true">✓</span>
+        <h3 id="pf-update-restart-title">更新已就绪，请完成重新加载</h3>
+        <p id="pf-update-restart-desc">新版本已写入安装目录。按下面两步操作后，新版本才会生效。</p>
+        <ol class="pf-restart-steps">
+          <li>
+            <span class="pf-restart-step-number" aria-hidden="true">1</span>
+            <div>
+              <strong>重新加载扩展</strong>
+              <span>点击下方「重新加载扩展」，让浏览器加载新版本。</span>
+            </div>
+          </li>
+          <li>
+            <span class="pf-restart-step-number" aria-hidden="true">2</span>
+            <div>
+              <strong>刷新已打开的业务页面</strong>
+              <span>重新加载后，刷新已打开的 Akso 业务页面，让新版脚本生效。</span>
+            </div>
+          </li>
+        </ol>
+        <p class="pf-restart-note">账号、站点与盒子数据会保留，无需重新登录。若此页面没有自动刷新，请重新打开个人中心确认版本号。</p>
+        <div class="pf-modal-actions">
+          <button id="pf-update-restart-later" class="pf-btn" type="button">稍后</button>
+          <button id="pf-update-restart-confirm" class="pf-btn pf-btn-primary" type="button">重新加载扩展</button>
         </div>
       </div>
     </div>

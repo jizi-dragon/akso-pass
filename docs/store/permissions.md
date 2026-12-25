@@ -1,4 +1,4 @@
-# 权限逐项理由（Version 4.9.19）
+# 权限逐项理由（Version 4.9.20）
 
 来源：`packages/extension/manifest.json`。以下理由可直接改写进 Dashboard 的「权限理由（Permission justification）」；每条都只说明一个权限的**具体用途**与**最小范围**，避免只写「为了正常工作」。
 
@@ -42,11 +42,11 @@
 | `web_accessible_resources` | 只向已授权页面暴露翻译控件/样式等本地静态资源；不暴露可远程加载的脚本。 |
 | `commands` | `Alt+Q` 账号轮盘、`Alt+W`（可选状态快捷键）、`Alt+1` 常用页面、`Ctrl+X` 取译文（仅在翻译面板；用户可在浏览器设置中改键）。 |
 | `key` | 仅本地开发版 `dist/manifest.json` 带有固定公钥；`npm run pack` 的 `stage()` **会移除 `key`**，商店上传包不含它。 |
-| `update_url` | 不写；Chrome Web Store 安装版仍走商店更新。4.9.19 的站外解压版另有个人中心自更新（见下）。 |
+| `update_url` | 不写；Chrome Web Store 安装版仍走商店更新。4.9.20 的站外解压版另有个人中心自更新（见下）。 |
 
 ## 远程代码与审核员备注
 
-- **4.9.19 含自更新（请勿选 Remote code: No）**：扩展启动及每 6 小时从 `https://www.dragonrain.top/downloads/akso-pass/latest.json` 检查新版本；发现新版在扩展图标显示 `NEW` 角标并在个人中心展示。用户点击「下载并更新」后必须选择当前加载的解压目录（验明其中 `manifest.json`、`background.js` 与运行包一致），再登录 Akso Cloud 换取短时 HTTPS 地址，下载并校验更新 ZIP（大小、SHA-256、版本号、manifest/入口、路径与 CRC）后写入该目录、清理旧文件并调用 `chrome.runtime.reload()`。更新包来自云端，不能在「Remote code」问卷中声明不使用远程代码。清单仅靠 HTTPS 域名真实性，无独立离线签名；写盘失败没有完整事务回滚。
+- **4.9.20 含自更新（请勿选 Remote code: No）**：扩展启动及每 6 小时从 `https://www.dragonrain.top/downloads/akso-pass/latest.json` 检查新版本；发现新版在扩展图标显示 `NEW` 角标并在个人中心展示。用户点击「下载并更新」后必须选择当前加载的解压目录（验明其中 `manifest.json`、`background.js` 与运行包一致），再登录 Akso Cloud 换取短时 HTTPS 地址，下载并校验更新 ZIP（大小、SHA-256、版本号、manifest/入口、路径与 CRC）；更新卡片显示下载、校验、写入、重新加载四阶段进度条与实时文件进度。写入该目录、清理旧文件并替换入口后，弹窗提示用户确认「重新加载扩展」并刷新已打开的业务页面，确认后才调用 `chrome.runtime.reload()`（也可选择稍后）。更新包来自云端，不能在「Remote code」问卷中声明不使用远程代码。清单仅靠 HTTPS 域名真实性，无独立离线签名；写盘失败没有完整事务回滚。
 - 除自更新外，扩展不动态执行其它远程 JavaScript，不使用 `eval` / `new Function`；CSP 仅允许 `'self'`。账号库、翻译结果与更新清单是数据；翻译内容仅作为数据发送，绝不作为代码执行。
-- **Chrome Web Store 核查提示**：CWS 远程代码政策可能把上述自更新视为不被允许；提交 4.9.19 前先向平台确认，或单独提供不含自更新与相关权限的商店构建。
+- **Chrome Web Store 核查提示**：CWS 远程代码政策可能把上述自更新视为不被允许；提交 4.9.20 前先向平台确认，或单独提供不含自更新与相关权限的商店构建。
 - 如审核员要求解释为何权限出现警告标签：`tabs`/`cookies`/`webRequest`/`webNavigation` 是多账号会话隔离与切换所必需，删除会直接破坏核心功能；`host_permissions` 已压缩到只列自己的 Akso Cloud 域名，其它站点全部走可选授权。
