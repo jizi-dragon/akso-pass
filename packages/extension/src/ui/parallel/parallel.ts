@@ -16,7 +16,6 @@ import type {
   UiStatePayload,
 } from '../../shared/messages';
 import { DEFAULT_FAVORITES, EXT_VERSION, FAVORITES_MAX, LOCAL_KEYS } from '../../shared/constants';
-import { isNewerMinorVersion, shouldPrompt, type UpdateState } from '../../shared/update-logic';
 import { getForwardingLogger } from '../../shared/log';
 import { stampLocal } from '../../shared/time';
 import { fillHotkeyHints } from '../../shared/shortcuts';
@@ -41,179 +40,6 @@ type BrowserAccount = ParallelAccount & ParallelAccountStatus & { password: bool
 
 const verChip = document.getElementById('ver-chip') as HTMLSpanElement;
 verChip.textContent = `v${EXT_VERSION}`;
-// 更新提醒横幅
-const updateBannerEl = document.getElementById('update-banner') as HTMLDivElement;
-const updateTextEl = document.getElementById('update-text') as HTMLSpanElement;
-const updateOpenBtn = document.getElementById('update-open') as HTMLButtonElement;
-const updateLaterBtn = document.getElementById('update-later') as HTMLButtonElement;
-const updateDismissBtn = document.getElementById('update-dismiss') as HTMLButtonElement;
-// 手动检查更新按钮
-const updateCheckBtn = document.getElementById('update-check') as HTMLButtonElement;
-
-// 手动检查结果弹窗
-const updateModalEl = document.getElementById('update-modal') as HTMLDivElement;
-const updateModalTitleEl = document.getElementById('update-modal-title') as HTMLHeadingElement;
-const updateModalStatusEl = document.getElementById('update-modal-status') as HTMLParagraphElement;
-const updateModalVersionsEl = document.getElementById('update-modal-versions') as HTMLParagraphElement;
-const updateModalDetailEl = document.getElementById('update-modal-detail') as HTMLParagraphElement;
-const updateModalOpenBtn = document.getElementById('update-modal-open') as HTMLButtonElement;
-const updateModalCloseBtn = document.getElementById('update-modal-close') as HTMLButtonElement;
-
-let updateState: UpdateState | null = null;
-let updateSnoozed = false;
-
-function updateChipTitle(): void {
-  if (updateState === null) return;
-  const checked = updateState.checkedAt === null
-    ? '尚未检查更新'
-    : `上次检查：${new Date(updateState.checkedAt).toLocaleString('zh-CN')}`;
-  verChip.title = updateState.error === null ? checked : `${checked}；检查失败：${updateState.error}`;
-}
-
-function renderUpdateBanner(): void {
-  if (updateState === null) return;
-  const pending = shouldPrompt(updateState) && !updateSnoozed;
-  updateBannerEl.classList.toggle('hidden', !pending);
-  if (pending) {
-    updateTextEl.textContent =
-      `发现新版本 v${updateState.latestVersion}（当前 v${updateState.currentVersion}）。`
-      + 'Akso Pass 不会自动更新，请点「下载更新包」下载最新版。';
-  }
-  updateChipTitle();
-}
-
-// 同步横幅文案
-function syncBannerText(): void {
-  if (updateState === null || updateState.latestVersion === null) return;
-  if (updateBannerEl.classList.contains('hidden')) return;
-  updateTextEl.textContent =
-    `发现新版本 v${updateState.latestVersion}（当前 v${updateState.currentVersion}）。`
-    + 'Akso Pass 不会自动更新，请点「下载更新包」下载最新版。';
-}
-
-type UpdateDialogKind = 'newer' | 'latest' | 'error';
-
-/** 把后台/网络层的原始错误翻译成用户能据以行动的一句话。 */
-function explainUpdateError(raw: string): string {
-  if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) {
-    return '无法连接更新服务器，请检查网络或代理。';
-  }
-  if (/HTTP 403/i.test(raw)) {
-    return '更新服务器拒绝访问（HTTP 403）。';
-  }
-  if (/HTTP 404/i.test(raw)) {
-    return '没有找到更新信息（HTTP 404）。';
-  }
-  if (/HTTP 5\d\d/i.test(raw)) {
-    return `更新服务器暂时不可用（${raw}）。`;
-  }
-  return raw;
-}
-
-function showUpdateDialog(kind: UpdateDialogKind, options: { message?: string } = {}): void {
-  const current = updateState?.currentVersion ?? EXT_VERSION;
-  const latest = updateState?.latestVersion ?? null;
-  updateModalEl.classList.remove('hidden');
-  updateModalTitleEl.textContent = kind === 'error' ? '检查更新失败' : '检查更新';
-  updateModalOpenBtn.classList.toggle('hidden', kind !== 'newer');
-  if (kind === 'newer') {
-    updateModalStatusEl.textContent = `发现新版本 v${latest ?? ''}`;
-    updateModalVersionsEl.textContent = `当前 v${current} · 最新 v${latest ?? ''}`;
-    updateModalDetailEl.textContent = '点「下载更新包」保存最新版压缩包。';
-    updateModalDetailEl.classList.remove('hidden');
-  } else if (kind === 'latest') {
-    updateModalStatusEl.textContent = '已是最新版本';
-    updateModalVersionsEl.textContent = `当前 v${current} · 最新 v${latest ?? current}`;
-    updateModalDetailEl.classList.add('hidden');
-  } else {
-    const raw = options.message ?? '未知原因';
-    updateModalStatusEl.textContent = explainUpdateError(raw);
-    updateModalVersionsEl.textContent = `当前 v${current}`;
-    updateModalDetailEl.textContent = raw === explainUpdateError(raw) ? '' : raw;
-    updateModalDetailEl.classList.toggle('hidden', updateModalDetailEl.textContent === '');
-  }
-  updateModalCloseBtn.focus();
-}
-
-function closeUpdateDialog(): void {
-  updateModalEl.classList.add('hidden');
-}
-
-updateModalCloseBtn.addEventListener('click', closeUpdateDialog);
-updateModalEl.addEventListener('click', (e) => {
-  // 点遮罩关闭；点卡片内部不关。
-  if (e.target === updateModalEl) closeUpdateDialog();
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !updateModalEl.classList.contains('hidden')) closeUpdateDialog();
-});
-
-async function refreshUpdateState(): Promise<void> {
-  const res = await sendSafe({ kind: 'update.state' });
-  if (res !== null && res.kind === 'update.state' && res.result.ok) {
-    updateState = res.result.data;
-    renderUpdateBanner();
-  }
-}
-
-updateOpenBtn.addEventListener('click', () => {
-  void sendSafe({ kind: 'update.download' });
-});
-updateLaterBtn.addEventListener('click', () => {
-  updateSnoozed = true;
-  renderUpdateBanner();
-});
-updateDismissBtn.addEventListener('click', async () => {
-  const res = await sendSafe({ kind: 'update.dismiss' });
-  if (res !== null && res.kind === 'update.dismiss' && res.result.ok) {
-    updateState = res.result.data;
-    updateSnoozed = false;
-    renderUpdateBanner();
-  }
-});
-// 手动检查更新
-async function runUpdateCheck(from: 'chip' | 'button'): Promise<void> {
-  if (from === 'chip' && updateState !== null && shouldPrompt(updateState)) {
-    void sendSafe({ kind: 'update.download' });
-    return;
-  }
-  const idleText = '检查更新';
-  updateCheckBtn.disabled = true;
-  updateCheckBtn.textContent = '检查中…';
-  try {
-    const res = await sendSafe({ kind: 'update.check' });
-    if (res === null || res.kind !== 'update.check') {
-      showUpdateDialog('error', { message: '后台没有响应：请重新加载扩展后再试。' });
-      return;
-    }
-    if (!res.result.ok) {
-      showUpdateDialog('error', { message: res.result.error });
-      return;
-    }
-    const data = res.result.data;
-    updateState = data;
-    updateSnoozed = false;
-    updateChipTitle();
-    syncBannerText();
-    if (data.error !== null) {
-      showUpdateDialog('error', { message: data.error });
-      return;
-    }
-    const newer = data.latestVersion !== null && isNewerMinorVersion(data.latestVersion, data.currentVersion);
-    showUpdateDialog(newer ? 'newer' : 'latest');
-  } finally {
-    updateCheckBtn.disabled = false;
-    updateCheckBtn.textContent = idleText;
-  }
-}
-
-updateCheckBtn.addEventListener('click', () => {
-  void runUpdateCheck('button');
-});
-verChip.addEventListener('click', () => {
-  void runUpdateCheck('chip');
-});
-void refreshUpdateState();
 
 const browserListEl = document.getElementById('browser-list') as HTMLUListElement;
 const parForm = document.getElementById('par-form') as HTMLFormElement;
@@ -5243,7 +5069,6 @@ setInterval(() => void refreshAll(), 3000);
 
 // 关闭瞬时弹层
 function dismissTransientSurfaces(): void {
-  closeUpdateDialog();
   hideBoxModal();
   hideSiteModal();
   closeCloudMenu();

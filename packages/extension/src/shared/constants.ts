@@ -1,5 +1,5 @@
 // 版本号与存储键常量
-export const EXT_VERSION = '4.9.17';
+export const EXT_VERSION = '4.9.18';
 export const IDB_NAME = 'sessionbox-reborn';
 export const IDB_VERSION = 2;
 export const IDB_STORE_SESSIONS = 'sessions';
@@ -34,7 +34,8 @@ export const LOCAL_KEYS = {
   forensics: 'ql:forensics',
   logPersist: 'ql:log',
   cloudAuth: 'ql:cloudAuth',
-  updateState: 'ql:updateState',
+  /** 旧版自更新检查遗留的状态键名（仅用于升级清理） */
+  legacyUpdateState: 'ql:updateState',
   usageStats: 'ql:usageStats',
 } as const;
 

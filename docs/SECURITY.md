@@ -1,6 +1,6 @@
 # 安全模型与残余风险
 
-适用版本：**v4.9.17**（界面文案精简与死按钮清理不改变保护对象与信任边界；4.9.14 起按用户要求将 DeepSeek API Key 恢复保存在本机扩展存储，更新或重启后保留）。本文回答三个问题：**保护什么**、
+适用版本：**v4.9.18**（4.9.18 移除扩展自更新入口及 `alarms` / `downloads/*` 权限，更新改由 Chrome Web Store 分发；4.9.14 起按用户要求将 DeepSeek API Key 恢复保存在本机扩展存储，更新或重启后保留）。本文回答三个问题：**保护什么**、
 **防谁**、**哪些风险是有意接受而不是漏修**。改动涉及信任边界时，请同步更新本文与
 `tools/verify/verify-frameisolation.mjs` 的对应断言；权限、隐私同意与内存存储边界另见第四节之后的
 「4.9.1 隐私与权限基线」。
@@ -117,7 +117,7 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
 - **静态 `content_scripts` 已移除**：`manifest.json` 只保留 `optional_host_permissions: ["*://*/*"]`
   作为站点管理页、账号卡「打开」及 Alt+Q 轮盘选择时在用户手势里逐个请求具体 origin 的入口；没有 `<all_urls>` host 权限，不再申请
   「在所有网站上读取数据」。`permissions` 保留 `tabs/activeTab/scripting/cookies/storage/webRequest/
-  declarativeNetRequestWithHostAccess/webNavigation/alarms`，每一项均在 `docs/INSTALL.md` 权限表写明用途。
+  declarativeNetRequestWithHostAccess/webNavigation`，每一项均在 `docs/INSTALL.md` 权限表写明用途。
 - **同意先于注入**：首次安装（或升级后未同意新政策）打开 `ui/onboarding/onboarding.html`，同意前
   不注册任何页面脚本；`background/content-scripts.ts` 仅按 `grantedSiteOrigins()` 返回的、
   已在具体 origin 上授予的主机权限动态注册基础 6 脚本；只有同意且翻译总开关开启才追加翻译脚本。
@@ -125,7 +125,7 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
 - **翻译默认关闭**：`TRANSLATE_DEFAULTS` 的 `translate_enabled`、`floating_icon_enabled`、
   `icon_fill_enabled` 均为 `false`；未同意时翻译/测试连接/页面翻译消息返回明确错误，不向第三方
   发请求；`translate.ts` 在页面上保留常驻的隐私政策链接。
-- **数据最小化**：设备信息、站点/盒子等元数据、截图、统计、更新状态等仍可存
+- **数据最小化**：设备信息、站点/盒子等元数据、截图、统计等仍可存
   `chrome.storage.local`。**4.9.4 起云端授权令牌 `cloudAuth` 也保存在本机 `storage.local`**
   （仅本机、不参与同步，退出账号/授权失效/撤回同意/卸载时清除）；**4.9.14 起按用户要求，DeepSeek API Key
   也保存在本机 `storage.local` 的 `ql:llmSettings`**（仅本机、不参与同步，扩展更新/重新加载/重启后保留，
@@ -134,6 +134,8 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
   在升级后迁移一次并立即从 `local` 删除；4.9.1–4.9.3 暂存在会话里的 `cloudAuth` 会在同一浏览器
   会话内升级时迁回 `local`。同意页「撤回同意」会注销脚本、关闭翻译并调用 `clearMemorySecrets()`
   清空内存敏感数据与云端登录令牌。
+- **4.9.18 起自更新已移除**：不再申请 `alarms` 与 `downloads/*` 主机权限，不再检查版本、下载更新包或显示更新提示；
+  更新统一由 Chrome Web Store 分发。升级时清理一次遗留的 `ql:updateState` 本机状态（如存在）。
 - **截图最小权限**：`ui/shot` 的录制操作必须由工具栏弹窗点击触发（`activeTab`）；录制中仅在当前
   录制页签位于前台时 `captureVisibleTab` 并标注，事件来源必须是该页签的 `sender.tab` 与同一录屏
   `sessionId`，新开页签/其他页签不会被接入，页签关闭即结束。

@@ -17,7 +17,7 @@
 
 ## 给审核员的步骤
 
-1. 从 Chrome Web Store 安装 **Akso Pass · 多账号并行**（版本 4.9.17）。首次打开会显示隐私告知页；阅读后点同意继续。扩展默认不启用页面脚本、不开启翻译。
+1. 从 Chrome Web Store 安装 **Akso Pass · 多账号并行**（版本 4.9.18）。首次打开会显示隐私告知页；阅读后点同意继续。扩展默认不启用页面脚本、不开启翻译。
 2. 点击扩展工具栏图标 →「打开管理页」，进入账号中心。点击右下/登录区的「登录 Akso Cloud」，使用上表的审核账号登录。
 3. **账号中心 → 并行账号**：确认可以看到审核账号库中的项目、盒子与账号；切换项目、展开/收起盒子；点击「＋ 添加账号」可看到两列表单（提交前可取消，不要实际改账号库）。可拖动卡片右侧手柄或用 ↑↓ 调整盒内顺序。
 4. **Alt+Q 账号轮盘**：在已授权的测试站点标签页按 `Alt+Q`，确认只显示当前项目的一组盒子，滚轮可跨盒子滚动；或用账号卡片「打开」按钮打开测试站点标签页。如弹出站点访问授权请求，请允许（这是按站点申请的可选权限）。
@@ -28,8 +28,8 @@
 ## 权限相关说明
 
 - 扩展只在用户同意隐私告知并**主动添加/打开具体站点**时，通过 `chrome.permissions.request` 申请该站点的访问权限；可选主机声明的 `*://*/*` 是 Chrome 要求的申请范围，不代表默认读取所有网站。
-- `cookies` / `webRequest` / `webNavigation` / `declarativeNetRequestWithHostAccess` 用于多账号会话隔离与自动填表；`tabs` 用于账号标签页绑定与切换；`activeTab` + `scripting` 用于用户点击后的页面功能与可选截图；`alarms` 只用于版本检查提示。
-- 扩展**不加载或执行远程代码**，不自动安装更新；版本检查只显示提示。
+- `cookies` / `webRequest` / `webNavigation` / `declarativeNetRequestWithHostAccess` 用于多账号会话隔离与自动填表；`tabs` 用于账号标签页绑定与切换；`activeTab` + `scripting` 用于用户点击后的页面功能与可选截图。
+- 扩展**不加载或执行远程代码**；不检查、不下载、不自行安装更新，更新统一由 Chrome Web Store 分发。
 - 数据流详见[隐私政策](https://www.dragonrain.top/privacy/akso-pass)与本目录 [`data-disclosure.md`](data-disclosure.md)。
 
 ## 联系方式（建议同时填在 Dashboard）

@@ -47,7 +47,6 @@ const BROWSER_SCRIPTS = new Set([
   'verify-translate-focus.mjs',
   'verify-ui-select.mjs',
   'verify-v310.mjs',
-  'verify-update-ui.mjs',
 ]);
 
 // 发现全部验证脚本

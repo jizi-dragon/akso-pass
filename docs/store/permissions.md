@@ -1,4 +1,4 @@
-# 权限逐项理由（Version 4.9.17）
+# 权限逐项理由（Version 4.9.18）
 
 来源：`packages/extension/manifest.json`。以下理由可直接改写进 Dashboard 的「权限理由（Permission justification）」；每条都只说明一个权限的**具体用途**与**最小范围**，避免只写「为了正常工作」。
 
@@ -14,14 +14,12 @@
 | `webNavigation` | 跟踪页面跳转与登录重定向：把新开的账号标签页绑定到账号、识别网页登录页以触发自动填表，以及完成钉钉 OAuth 回跳后把授权结果交回扩展。只在扩展自身的受控标签页/已授权站点上处理。 | `parallel-session.ts`（新窗口/导航绑定）、`cloud-dingtalk.ts`（OAuth 回调）、`service-worker.ts`（错误页）。 |
 | `activeTab` | 自动截图的「录制当前页签」只在用户点击扩展图标时由浏览器授予当前页签的临时访问，用于截图和采集点击/输入步骤；不申请全站常驻访问。 | `shot-capture` 消息、`shot` 页面与 popup 的录制按钮；授权在用户手势内发起。 |
 | `scripting` | 在用户已授权的站点上运行隔离/自动登录/翻译等脚本；在执行前通过可选主机权限或 activeTab 的用户授权取得该页 access。 | `content-scripts` 注册、`scripting.executeScript`（自动填表/翻译控件/页面调试辅助等）。 |
-| `alarms` | 定时（约每 6 小时）检查扩展是否有新版本，并把结果只读显示给用户；不会自动安装更新。 | `service-worker.ts` 的 update-check alarm；`onStartup` / `onInstalled` 也会触发。 |
 
 ## 主机权限（host permissions）
 
 | 声明 | 理由 |
 |---|---|
 | `https://www.dragonrain.top/api/*` | Akso Cloud 账号库 API：登录、账号/站点/盒子/项目配置与云端凭据服务的调用。 |
-| `https://www.dragonrain.top/downloads/*` | 读取 Akso Cloud 的版本清单（`workbench` 的同类发布命名）与在用户主动点击时下载新版本说明/安装包；不在后台执行远程代码。 |
 
 ## 可选主机权限（optional_host_permissions）
 
@@ -41,11 +39,11 @@
 | `web_accessible_resources` | 只向已授权页面暴露翻译控件/样式等本地静态资源；不暴露可远程加载的脚本。 |
 | `commands` | `Alt+Q` 账号轮盘、`Alt+W`（可选状态快捷键）、`Alt+1` 常用页面、`Ctrl+X` 取译文（仅在翻译面板；用户可在浏览器设置中改键）。 |
 | `key` | 仅本地开发版 `dist/manifest.json` 带有固定公钥；`npm run pack` 的 `stage()` **会移除 `key`**，商店上传包不含它。 |
-| `update_url` | 不写；商店版由 Chrome 本身推送更新。扩展内置的「检查更新」只是提示，不安装远程代码。 |
+| `update_url` | 不写；由 Chrome Web Store 推送更新。扩展内不提供检查更新、下载更新包或自行安装入口。 |
 
 ## 远程代码与审核员备注
 
 - 扩展**不加载远程 JavaScript**，不使用 `eval` / `new Function` / 远程可执行脚本；CSP 仅允许 `'self'`。
-- 所有网络响应均为 JSON 数据（账号库、翻译结果、版本清单）；翻译内容作为数据发送，绝不作为代码执行。
-- 更新检查只读取版本 JSON 并显示提示；下载由用户主动点击后通过 HTTPS 取得安装包，不在扩展中执行下载的远程代码。
+- 所有网络响应均为 JSON 数据（账号库、翻译结果）；翻译内容作为数据发送，绝不作为代码执行。
+- 扩展不检查扩展版本、不下载或安装更新包；更新统一由 Chrome Web Store 分发。
 - 如审核员要求解释为何权限出现警告标签：`tabs`/`cookies`/`webRequest`/`webNavigation` 是多账号会话隔离与切换所必需，删除会直接破坏核心功能；`host_permissions` 已压缩到只列自己的 Akso Cloud 域名，其它站点全部走可选授权。

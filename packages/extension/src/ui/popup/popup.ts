@@ -2,7 +2,6 @@
 
 import { EXT_VERSION } from '../../shared/constants';
 import type { ShotRunningState } from '../../shared/types';
-import { isNewerMinorVersion, UPDATE_DOWNLOAD_PAGE_URL } from '../../shared/update-logic';
 import { getForwardingLogger } from '../../shared/log';
 import { installLogForwarding } from '../../shared/forward-log';
 import { fillHotkeyHints } from '../../shared/shortcuts';
@@ -61,102 +60,6 @@ async function refreshStats(): Promise<void> {
 void refreshStats();
 void fillHotkeyHints();
 
-// 刷新更新提醒
-async function refreshUpdateHint(): Promise<void> {
-  const el = document.getElementById('update-hint') as HTMLAnchorElement | null;
-  if (el === null) return;
-  try {
-    const res = (await chrome.runtime.sendMessage({ kind: 'update.state' })) as
-      | { kind: 'update.state'; result: { ok: boolean; data?: { currentVersion: string; latestVersion: string | null; releaseUrl: string | null; dismissedVersion: string | null } } }
-      | undefined;
-    const data = res?.result?.ok ? res.result.data : undefined;
-    if (data === undefined || data.latestVersion === null) return;
-    if (!isNewerMinorVersion(data.latestVersion, data.currentVersion)) return;
-    if (data.dismissedVersion === data.latestVersion) return;
-    el.textContent = `发现新版本 v${data.latestVersion} · 下载更新包`;
-    el.href = data.releaseUrl !== null && data.releaseUrl !== '' ? data.releaseUrl : UPDATE_DOWNLOAD_PAGE_URL;
-    el.classList.remove('hidden');
-  } catch (e) {
-    log.warn('更新提醒查询失败 ⇒ 弹窗不显示新版本（看着像"已是最新"）: %s', e instanceof Error ? e.message : String(e));
-  }
-}
-
-void refreshUpdateHint();
-
-// 手动检查按钮
-const popupCheck = document.getElementById('popup-check') as HTMLButtonElement | null;
-const updateStatus = document.getElementById('update-status') as HTMLSpanElement | null;
-const updateHintEl = document.getElementById('update-hint') as HTMLAnchorElement | null;
-
-// 点击更新提示：让后台用云端会话换 COS 预签名链接，直接下载最新发布版（v4.8.1 起不再去 GitHub）
-updateHintEl?.addEventListener('click', (event) => {
-  event.preventDefault();
-  void (async () => {
-    if (updateStatus !== null) updateStatus.textContent = '正在准备下载…';
-    try {
-      const res = (await chrome.runtime.sendMessage({ kind: 'update.download' })) as
-        | { kind: 'update.download'; result: { ok: boolean; data?: { url: string; target: 'cos' | 'page' }; error?: string } }
-        | undefined;
-      if (res === undefined || res.kind !== 'update.download' || !res.result.ok) {
-        if (updateStatus !== null) updateStatus.textContent = `下载失败：${res?.result?.error ?? '后台没有响应'}`;
-        return;
-      }
-      if (updateStatus !== null) {
-        updateStatus.textContent = res.result.data?.target === 'cos'
-          ? '已开始从 COS 下载更新包…'
-          : '已打开云端下载页（登录后可下载）';
-      }
-    } catch (e) {
-      if (updateStatus !== null) updateStatus.textContent = '下载失败';
-      log.warn('打开更新下载失败: %s', e instanceof Error ? e.message : String(e));
-    }
-  })();
-});
-
-popupCheck?.addEventListener('click', async () => {
-  const idleText = popupCheck.textContent ?? '检查更新';
-  popupCheck.disabled = true;
-  popupCheck.textContent = '检查中…';
-  if (updateStatus !== null) updateStatus.textContent = '';
-  try {
-    const res = (await chrome.runtime.sendMessage({ kind: 'update.check' })) as
-      | { kind: 'update.check'; result: { ok: boolean; data?: { currentVersion: string; latestVersion: string | null; releaseUrl: string | null; error: string | null }; error?: string } }
-      | undefined;
-    if (res === undefined || res.kind !== 'update.check') {
-      if (updateStatus !== null) updateStatus.textContent = '检查失败：后台没有响应';
-      return;
-    }
-    if (!res.result.ok) {
-      if (updateStatus !== null) updateStatus.textContent = `检查失败：${res.result.error ?? '未知原因'}`;
-      return;
-    }
-    const data = res.result.data;
-    if (data === undefined) {
-      if (updateStatus !== null) updateStatus.textContent = '检查失败：后台没有返回结果';
-      return;
-    }
-    if (data.error !== null) {
-      if (updateStatus !== null) updateStatus.textContent = `检查失败：${data.error}`;
-      return;
-    }
-    if (data.latestVersion !== null && isNewerMinorVersion(data.latestVersion, data.currentVersion)) {
-      if (updateStatus !== null) updateStatus.textContent = `发现 v${data.latestVersion}`;
-      if (updateHintEl !== null) {
-        updateHintEl.textContent = `发现新版本 v${data.latestVersion} · 下载更新包`;
-        updateHintEl.href = data.releaseUrl !== null && data.releaseUrl !== '' ? data.releaseUrl : UPDATE_DOWNLOAD_PAGE_URL;
-        updateHintEl.classList.remove('hidden');
-      }
-    } else {
-      if (updateStatus !== null) updateStatus.textContent = `已是最新（v${data.currentVersion}）`;
-    }
-  } catch (e) {
-    log.warn('手动检查更新失败（弹出层显示「检查失败」）: %s', e instanceof Error ? e.message : String(e));
-    if (updateStatus !== null) updateStatus.textContent = '检查失败';
-  } finally {
-    popupCheck.disabled = false;
-    popupCheck.textContent = idleText;
-  }
-});
 // 录制入口按钮
 const shotBtn = document.getElementById('shot-btn') as HTMLButtonElement | null;
 const shotBtnText = document.getElementById('shot-btn-text');

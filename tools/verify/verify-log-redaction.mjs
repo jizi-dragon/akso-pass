@@ -744,14 +744,6 @@ console.log('\n=== 13. 静默失败必须留痕（"失败与成功长得一样"�
         + '`if (!email)` 的 else 分支 ⇒ 用 `fallback` 形态断言',
     },
     {
-      file: 'ui/popup/popup.ts',
-      fn: 'refreshUpdateHint',
-      kind: 'catch',
-      minLevel: 'warn',
-      why: '更新提醒查询失败 ⇒ 弹窗**不显示新版本** ⇒ 与"已是最新"长得一样。'
-        + '★ 本文件此前**零 logger**（4 处静默 catch）',
-    },
-    {
       file: 'content/translate.ts',
       fn: 'getSettings',
       kind: 'catch',

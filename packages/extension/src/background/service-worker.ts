@@ -6,7 +6,6 @@ import { CONTENT_MESSAGE, DEBUG_HOTKEY_MESSAGE, EXT_VERSION, LOCAL_KEYS, SHOT_ME
 import { drain, getLogLevel, getLogger, peek, restoreToRing, setSink } from '../shared/log';
 import { stampLocal } from '../shared/time';
 import type { LogRecord } from '../shared/log';
-import { checkForUpdate, dismissUpdate, downloadLatestRelease, getUpdateState, registerUpdateCheck } from './update-check';
 import { browserFamily, browserLabel, browserTag, browserVersion } from '../shared/browser-env';
 
 // 本模块 logger
@@ -173,18 +172,6 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
   //
   log.debug('dispatch kind=%s', String((req as { kind?: unknown }).kind));
   switch (req.kind) {
-    case 'update.state': {
-      return { kind: 'update.state', result: await tryRun(() => getUpdateState()) };
-    }
-    case 'update.check': {
-      return { kind: 'update.check', result: await tryRun(() => checkForUpdate({ force: true })) };
-    }
-    case 'update.dismiss': {
-      return { kind: 'update.dismiss', result: await tryRun(() => dismissUpdate(req.version)) };
-    }
-    case 'update.download': {
-      return { kind: 'update.download', result: await tryRun(() => downloadLatestRelease()) };
-    }
     case 'par.grantChanged': {
       invalidateEnforcementCache();
       return { kind: 'par.grantChanged', result: ok(true) };
@@ -1701,11 +1688,23 @@ async function logCommandBindings(): Promise<void> {
   }
 }
 
+/** 旧版自更新功能可能留下的角标与状态：升级后清理一次，新版本不再维护它们。 */
+async function clearLegacyUpdateReminder(): Promise<void> {
+  try {
+    const stored = await chrome.storage.local.get(LOCAL_KEYS.legacyUpdateState);
+    if (stored[LOCAL_KEYS.legacyUpdateState] === undefined) return;
+    await chrome.storage.local.remove(LOCAL_KEYS.legacyUpdateState);
+    await chrome.action.setBadgeText({ text: '' });
+    await chrome.action.setTitle({ title: 'Akso Pass · 多账号并行' });
+  } catch (e) {
+    log.warn('清理旧版更新提醒失败：%s', e instanceof Error ? e.message : String(e));
+  }
+}
+
+void clearLegacyUpdateReminder();
 registerParallelHandlers();
 registerDingTalkHandlers();
 initContentScriptSync();
-// 更新提醒（v4.2.55）：启动/安装/定时/手动四个触发点
-registerUpdateCheck();
 void logCommandBindings();
 
 chrome.runtime.onInstalled.addListener(() => {

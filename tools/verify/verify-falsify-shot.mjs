@@ -33,8 +33,8 @@ const CASES = [
   },
   {
     file: join(EXT, 'manifest.json'),
-    find: '  "host_permissions": [\n    "https://www.dragonrain.top/downloads/*",',
-    replace: '  "host_permissions": [\n    "*://*/*",\n    "https://www.dragonrain.top/downloads/*",',
+    find: '  "host_permissions": [\n    "https://www.dragonrain.top/api/*"',
+    replace: '  "host_permissions": [\n    "*://*/*",\n    "https://www.dragonrain.top/api/*"',
     expect: 'host_permissions 不含全站通配',
     why: '把通配写进必选主机权限会触发全站读取警告，且启动时无法按需授权',
   },

@@ -1360,9 +1360,6 @@
   }
 }
 
-.update-banner { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.update-banner .grow { flex: 1; min-width: 0; }
-
 /* 退出登录确认：与个人中心的退出弹窗同一套样式和行为 */
 .logout-backdrop {
   position: fixed;

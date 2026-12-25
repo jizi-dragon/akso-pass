@@ -13,7 +13,6 @@ import type {
   SiteKind,
 } from './types';
 import type { ShotRunningState, ShotSessionMeta, ShotStepMeta } from './types';
-import type { UpdateState } from './update-logic';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -112,11 +111,7 @@ export type RuntimeRequest =
   | { kind: 'debug.resolve'; tabId?: number }
   | { kind: 'debug.open'; url: string }
   /** 列该对象上**启用**的工作流（v4.2.50，浮层第二层） */
-  | { kind: 'debug.workflows'; objectId: string }
-  | { kind: 'update.state' }
-  | { kind: 'update.check' }
-  | { kind: 'update.dismiss'; version?: string }
-  | { kind: 'update.download' };
+  | { kind: 'debug.workflows'; objectId: string };
 
 // 备份文件结构（不含凭据）
 export interface DataBackup {
@@ -211,11 +206,7 @@ export type RuntimeResponse =
   | { kind: 'favorites.resolve'; result: Result<{ url: string }> }
   | { kind: 'debug.resolve'; result: Result<DebugLinks> }
   | { kind: 'debug.open'; result: Result<null> }
-  | { kind: 'debug.workflows'; result: Result<{ workflows: DebugWorkflowRef[] }> }
-  | { kind: 'update.state'; result: Result<UpdateState> }
-  | { kind: 'update.check'; result: Result<UpdateState> }
-  | { kind: 'update.dismiss'; result: Result<UpdateState> }
-  | { kind: 'update.download'; result: Result<{ url: string; target: 'cos' | 'page' }> };
+  | { kind: 'debug.workflows'; result: Result<{ workflows: DebugWorkflowRef[] }> };
 
 // 实例状态上下文
 export interface StatusContext {
