@@ -85,10 +85,7 @@
                   </div>
                   <p id="pf-login-password-error" class="pf-field-error" role="alert" hidden></p>
                 </div>
-                <div class="pf-forgot-row">
-                  <button id="pf-forgot" class="pf-text-btn" type="button">忘记密码？</button>
-                </div>
-                <p id="pf-forgot-hint" class="pf-form-status" role="status" hidden>请联系管理员重置密码。</p>
+                <p class="pf-forgot-row pf-field-hint">忘记密码？请联系管理员重置。</p>
                 <button id="pf-login-submit" class="pf-submit" type="submit">登录</button>
                 <p id="pf-login-feedback" class="pf-form-status is-error" role="alert" hidden></p>
               </div>
@@ -222,7 +219,7 @@
                   <button id="pf-dingtalk-unbind" class="pf-btn pf-btn-danger" type="button" hidden>解除绑定</button>
                 </div>
                 <div id="pf-dingtalk-activate" class="pf-dingtalk-activate" hidden>
-                  <p class="pf-field-hint">点击下方按钮，钉钉机器人会主动给你发送一条消息来确认激活通知，无需先在钉钉里给机器人发消息。</p>
+                  <p class="pf-field-hint">点击后到钉钉确认机器人发来的消息。</p>
                   <button id="pf-dingtalk-activate-btn" class="pf-btn" type="button">发送激活通知</button>
                 </div>
                 <p id="pf-dingtalk-bind-feedback" class="pf-form-status" role="status" aria-live="polite" hidden></p>
@@ -310,9 +307,7 @@
             <button id="pf-clear" class="pf-btn pf-btn-danger" type="button">清空统计</button>
           </div>
         </div>
-        <p class="pf-note">
-          四个走快捷键的功能各用了多少次。只在<strong>用成功之后</strong>记一次（失败、取消都不计）；不记页面、不记账号、不记翻译文本。
-        </p>
+        <p class="pf-note">仅统计成功完成的操作，不记录页面、账号或文本。</p>
         <ul class="pf-usage" id="pf-usage"></ul>
         <p class="pf-usage-total">
           累计 <strong id="pf-total">0</strong> 次
@@ -328,13 +323,9 @@
             <button id="pf-log-export" class="pf-btn pf-btn-primary" type="button">导出日志</button>
           </div>
         </div>
-        <p class="pf-note">
-          最近 200 条扩展日志（已打码：不含口令与令牌）。导出为 <code>.log</code> 文本，可直接发给维护人员。
-        </p>
+        <p class="pf-note">最近 200 条日志（已脱敏），可导出为 <code>.log</code> 文件发给维护人员。</p>
         <div class="pf-log" id="pf-log" role="log" tabindex="0">加载中…</div>
-        <p class="pf-log-empty" id="pf-log-empty" hidden>
-          还没有日志：用一次功能，或把日志级别调到 debug 再试。
-        </p>
+        <p class="pf-log-empty" id="pf-log-empty" hidden>暂无日志。</p>
       </section>
 
       <footer class="pf-legal" aria-label="隐私与授权">

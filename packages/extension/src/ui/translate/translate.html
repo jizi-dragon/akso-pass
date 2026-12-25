@@ -68,14 +68,14 @@
           <h1>翻译面板</h1>
           <!-- ★ 键位文案不在 HTML 里写死：`[data-hotkey]` 由 translate.ts 用
                `chrome.commands.getAll()` 的**实际键位**填充（此处只是无 JS 时的兜底）。 -->
-          <p>光标放进输入框 → <kbd data-hotkey>Ctrl+X</kbd> → 译文进剪贴板</p>
+          <p>输入框中按 <kbd data-hotkey>Ctrl+X</kbd> 取译文</p>
         </div>
         <label class="t-power" for="translate_enabled">
           <input id="translate_enabled" type="checkbox" class="t-switch-input" />
           <span class="t-switch" aria-hidden="true"><i></i></span>
           <span class="t-power-text">
             <b id="enabled_label">翻译功能已开启</b>
-            <small id="enabled_sub">页面会出现翻译图标，Ctrl+X 可用</small>
+            <small id="enabled_sub">页面图标与 Ctrl+X 可用</small>
           </span>
         </label>
       </header>
@@ -88,7 +88,7 @@
 
       <!-- 总开关关闭时的整页提示（比"控件灰掉"更明确：一眼知道为什么点不动） -->
       <div id="disabled-banner" class="notice warn hidden" role="status">
-        翻译功能已关闭：页面上不会出现翻译图标，<kbd data-hotkey>Ctrl+X</kbd> 也不会响应。打开右上角开关即可恢复。
+        翻译功能已关闭，页面图标与快捷键暂不可用。打开右上角开关即可恢复。
       </div>
 
       <!-- ============================================================
@@ -97,7 +97,6 @@
       <section class="card block">
         <div class="block-head">
           <h2>怎么用</h2>
-          <p class="desc">两条路径并存，语义不同 —— 别再猜哪个是哪个。</p>
         </div>
 
         <div class="t-paths">
@@ -105,16 +104,16 @@
             <div class="t-path-key"><kbd data-hotkey>Ctrl+X</kbd></div>
             <div class="t-path-body">
               <b>取译文到剪贴板</b>
-              <span>光标在输入框内时按一下。翻译并复制，<b>原输入一字不动</b>，到下一个框直接 <kbd>Ctrl+V</kbd>。</span>
+              <span>在输入框内按快捷键，复制译文，原文保持不变。</span>
             </div>
-            <button id="test-btn" class="btn-ghost btn-sm" type="button" title="在当前页面上试一次（需先聚焦某个输入框）">试一次</button>
+            <button id="test-btn" class="btn-ghost btn-sm" type="button" title="需先聚焦页面中的输入框">试一次</button>
           </div>
 
           <div class="t-path">
             <div class="t-path-key t-path-key-icon" aria-hidden="true">🔵</div>
             <div class="t-path-body">
               <b id="icon-path-title">点图标回填原文</b>
-              <span id="icon-action-desc">翻译并覆盖原框（会改掉你写的中文）。</span>
+              <span id="icon-action-desc">翻译并替换输入框内容。</span>
               <label class="t-inline-switch" for="icon_fill_enabled">
                 <input id="icon_fill_enabled" type="checkbox" class="t-switch-input" />
                 <span class="t-switch t-switch-sm" aria-hidden="true"><i></i></span>
@@ -123,25 +122,17 @@
               <label class="t-inline-switch" for="floating_icon_enabled">
                 <input id="floating_icon_enabled" type="checkbox" class="t-switch-input" />
                 <span class="t-switch t-switch-sm" aria-hidden="true"><i></i></span>
-                <span>显示这个图标</span>
+                <span>显示页面图标</span>
               </label>
             </div>
           </div>
         </div>
 
-        <p class="hint">
-          译文统一按<b>命名规范</b>转成 <code>snake_case</code>（可直接当字段名 / API 参数名 / 变量名）：
-          含换行的段落原样保留，单行不论多长都转换，超 60 字符按<b>完整单词</b>截断，结果短于 3 字符保留原文。
-        </p>
+        <p class="hint">译文自动转为 <code>snake_case</code>，段落格式保持不变。</p>
 
         <p class="hint">
-          快捷键改键去
-          <!-- ★ 文案由 `init()` 按浏览器家族填（Chrome `chrome://extensions/shortcuts` /
-               Edge `edge://extensions/shortcuts`）。这里放中性字样，免得脚本没跑时
-               给 Edge 用户显示一个他地址栏里不会出现的协议。 -->
-          <a id="shortcut-link" href="#">扩展快捷键页</a>
-          —— 当前生效键位：<b id="hotkey-display" data-hotkey>Ctrl+X</b>。
-          若显示「未设置」，说明被别的扩展占用了，请到该页面重新指定。
+          当前快捷键：<b id="hotkey-display" data-hotkey>Ctrl+X</b>
+          · <a id="shortcut-link" href="#">修改快捷键</a>
         </p>
       </section>
 
@@ -162,20 +153,12 @@
               <span>翻译成</span>
               <select id="target_language"></select>
             </label>
-            <p class="hint">
-              源语言固定为<b>自动检测</b>。
-              <b>有道</b>只服务中↔英方向且不接受语言参数，选其它语言时它会失败并由 MyMemory 接管。
-            </p>
+            <p class="hint">源语言自动检测。</p>
           </div>
 
           <div class="t-sub">
             <h3>翻译引擎</h3>
             <div id="engine-list" class="t-engines" role="radiogroup" aria-label="翻译引擎"></div>
-            <p class="hint">
-              免费引擎<b>无需 API Key</b>；自动模式在有 DeepSeek Key 时先试大模型，失败再回落免费链路
-              （有道查词 → MyMemory 翻整句）。
-              <b>返回词典释义（含「/」或 sth/sb）的引擎会被自动跳过</b>，不会把词条当译文给你。
-            </p>
           </div>
 
           <div class="t-llm" id="llm-panel">
@@ -198,19 +181,17 @@
               <button id="deepseek-clear" class="btn-ghost btn-sm" type="button">清除 Key</button>
             </div>
             <p class="hint">
-              保存后立即生效。Key 保存在本机扩展存储 <code>chrome.storage.local</code>，<b>更新或重新加载扩展、重启浏览器后仍保留</b>；只在这台设备、不参与浏览器账号同步，也不会写进日志/诊断包。退出/撤回同意或点「清除 Key」会删除。
-              翻译请求由浏览器直接发往 <code>api.deepseek.com</code>，不经过本项目服务器。
-              填好后点「保存 Key」或底部「保存设置」；留空保存会<b>保留</b>当前 Key，要删除请点「清除 Key」。
+              Key 只保存在本机，不参与账号同步，也不会写入日志；<b>更新或重新加载扩展、重启浏览器后仍保留</b>。
+              翻译请求直连 <code>api.deepseek.com</code>。留空保存会保留当前 Key，删除请点「清除 Key」。
             </p>
             <p id="deepseek-feedback" class="t-llm-feedback" role="status" aria-live="polite"></p>
           </div>
 
           <div class="notice warn t-privacy">
             <span>
-              <b>翻译内容会发送到第三方。</b>
-              免费请求发往网易有道 / MyMemory 的公开接口；
-              配置 DeepSeek 后还会发往 <code>api.deepseek.com</code>。
-              <b>不经过本项目任何服务器</b>。含敏感信息的字段请不要翻译。
+              <b>翻译内容会发送给第三方。</b>
+              免费引擎使用网易有道 / MyMemory；配置 DeepSeek 后还会发送到 <code>api.deepseek.com</code>。
+              请求不经过本项目服务器，请勿翻译敏感信息。
             </span>
           </div>
         </div>
@@ -223,12 +204,12 @@
         <div class="block-head row">
           <div>
             <h2>翻译历史</h2>
-            <p class="desc">只保存在本次浏览器会话内存，最多 100 条；这里展示最近 20 条。关闭浏览器自动清除，不同步、不落盘。</p>
+            <p class="desc">仅本次浏览器会话，关闭后清除。</p>
           </div>
           <button id="history-clear" class="btn-ghost btn-sm" type="button">清空历史</button>
         </div>
         <div id="history-empty" class="t-history-empty">
-          还没有翻译记录。按一次 <kbd data-hotkey>Ctrl+X</kbd> 后，最近的译文会出现在这里。
+          暂无翻译记录。
         </div>
         <div id="history-list" class="t-history-list" role="list"></div>
       </section>
@@ -239,7 +220,7 @@
       <section class="card block t-stats-card">
         <div class="block-head">
           <h2>使用统计</h2>
-          <p class="desc">只统计<b>成功</b>的翻译；数据存本机，保留最近 90 天 / 12 个月。</p>
+          <p class="desc">仅统计成功翻译，数据保存在本机。</p>
         </div>
         <div class="t-stats">
           <span class="stat"><b id="stat-today">0</b><span>今日</span></span>
@@ -252,7 +233,6 @@
            ⑥ 保存：钉在内容之后（流式，不浮在内容上）
            ============================================================ -->
       <div class="t-savebar">
-        <span class="t-savebar-hint">改开关会立即保存；语言与引擎改完点这里。</span>
         <span id="save-feedback" class="t-feedback" role="status" aria-live="polite"></span>
         <button id="btn-save" class="btn-primary" type="button">保存设置</button>
       </div>

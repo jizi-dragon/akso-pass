@@ -49,10 +49,7 @@
         <div class="head">
           <div class="brand-text">
             <h2>自动截图</h2>
-            <p class="desc">
-              在「站点管理」里配置过的站点中，从工具栏点「录制当前页签」开录：每次点击 / 输入自动截一张带描边的图，
-              最后导出成可读的操作手册（Word / Markdown）。
-            </p>
+            <p class="desc">录制当前页签的操作与截图，导出可读的操作手册。</p>
           </div>
         </div>
 
@@ -62,11 +59,7 @@
             <span id="rec-chip" class="status-chip shot-rec hidden">● REC</span>
           </div>
 
-          <p class="desc">
-            开始：在要录制的普通网页上，点浏览器工具栏上的 <b>Akso Pass</b> 图标 →「录制当前页签」。
-            录制范围只有<b>开始时的当前页签</b>；截图使用点击扩展图标获得的 activeTab 临时权限，不申请全站读取权限。
-            做完操作回到这一页点「停止录制」。
-          </p>
+          <p class="desc">在要录制的网页点工具栏 Akso Pass 图标 →「录制当前页签」；完成后回到本页点「停止录制」。</p>
 
           <div class="shot-actions">
             <button id="stop" class="btn-ghost hidden" type="button">停止录制</button>
@@ -86,7 +79,7 @@
             <ul id="sessions" class="shot-sessions"></ul>
 
             <div class="shot-detail">
-              <p id="detail-empty" class="desc">左边选一次录制，这里会列出它的时间线。</p>
+              <p id="detail-empty" class="desc">选择左侧录制查看时间线。</p>
               <div id="detail" class="hidden">
                 <div class="shot-detail-head">
                   <input id="session-name" class="shot-name" aria-label="录制名称" />

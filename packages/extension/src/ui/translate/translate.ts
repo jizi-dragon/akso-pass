@@ -96,25 +96,25 @@ const ENGINES: EngineMeta[] = [
     id: 'auto',
     name: '自动模式',
     tag: '推荐',
-    desc: '配置 DeepSeek Key 时先试大模型，失败再回落免费链路；未配置时先用有道查词（短词 20–50ms），查不到再用 MyMemory 翻整句（1–2s）。',
+    desc: '有 DeepSeek Key 时优先使用，失败自动回退免费引擎。',
   },
   {
     id: 'deepseek',
     name: 'DeepSeek',
     tag: '自带 Key',
-    desc: '使用你自己的 DeepSeek API Key，翻译质量更高；Key 只存本机，不随账号同步。未配置 Key 时选择它会直接报错，不会悄悄换成免费引擎。',
+    desc: '使用自己的 API Key，翻译质量更高。',
   },
   {
     id: 'youdao',
     name: '网易有道词典',
     tag: '国内·查词',
-    desc: '词典式「网络释义」，短词/术语质量高（字段名场景好）。★ 只服务中↔英方向，选其它目标语言会失败并由 MyMemory 接管。',
+    desc: '词典释义，适合短词和术语；仅支持中英互译。',
   },
   {
     id: 'mymemory',
     name: 'MyMemory',
     tag: '海外·整句',
-    desc: '国际公共接口，翻整句；每天约 1000 次免费额度，实测 0.4–2.1s。',
+    desc: '免费整句翻译。',
   },
 ];
 
@@ -309,8 +309,8 @@ function applyHotkeyText(): void {
 function renderEnabledState(enabled: boolean): void {
   el.enabledLabel.textContent = enabled ? '翻译功能已开启' : '翻译功能已关闭';
   el.enabledSub.textContent = enabled
-    ? `页面会出现翻译图标，${hotkeyLabel} 可用`
-    : `图标不会出现，${hotkeyLabel} 也不响应`;
+    ? `${hotkeyLabel} 与页面图标可用`
+    : `${hotkeyLabel} 与页面图标已暂停`;
   el.disabledBanner.classList.toggle('hidden', enabled);
 }
 
@@ -318,9 +318,9 @@ function renderEnabledState(enabled: boolean): void {
 function renderIconFillState(fill: boolean): void {
   el.iconPathTitle.textContent = fill ? '点图标回填原文' : '点图标复制译文';
   el.iconActionDesc.textContent = fill
-    ? '翻译并覆盖原框（会改掉你写的中文）。'
-    : '翻译并复制到剪贴板（原输入一字不动），到别处直接粘贴。';
-  el.iconFillLabel.textContent = fill ? '点图标时填充输入框' : '点图标时复制到剪贴板';
+    ? '翻译并替换输入框内容。'
+    : '翻译并复制译文，原文保持不变。';
+  el.iconFillLabel.textContent = fill ? '点图标时填充输入框' : '点图标时复制译文';
 }
 
 /* ── 渲染：翻译历史 ── */
@@ -586,7 +586,6 @@ async function init(): Promise<void> {
   renderEnabledState(settings.translate_enabled);
   renderIconFillState(settings.icon_fill_enabled);
 
-  el.adv.open = true;
 
   el.enabled.addEventListener('change', () => {
     renderEnabledState(el.enabled.checked);

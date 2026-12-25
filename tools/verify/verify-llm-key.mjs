@@ -241,6 +241,9 @@ try {
   // A. 从未配置：不显示丢失提醒或旧按钮，文案说明 Key 保存在本机
   await reset({ 'ql:privacyConsent': CONSENT }, {});
   await reload();
+  check('高级设置默认折叠，不把配置说明堆在首屏',
+    await page.evaluate(() => document.getElementById('adv')?.open === false));
+  await page.evaluate(() => { const adv = document.getElementById('adv'); if (adv) adv.open = true; });
   let s = await snap();
   check('从未配置：显示“未配置”、无丢失提醒、保存/清除按钮均禁用',
     s.state === '未配置' && !s.hasLostBanner && s.saveDisabled && s.clearDisabled, JSON.stringify(s));
@@ -332,6 +335,7 @@ try {
     st.local[LLM]?.api_key === newKey && st.local[LLM]?.model === 'deepseek-v4-pro' && !(LLM in st.session));
 
   // H. 主动清除 Key：本机为空，并且不会出现“已丢失”提醒
+  await page.evaluate(() => { const adv = document.getElementById('adv'); if (adv) adv.open = true; });
   await page.locator('#deepseek-clear').click();
   await page.waitForFunction(() => document.getElementById('llm-state')?.textContent?.trim() === '未配置');
   s = await snap();

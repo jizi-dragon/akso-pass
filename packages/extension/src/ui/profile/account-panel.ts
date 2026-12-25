@@ -30,8 +30,6 @@ const loginEmailInput = el<HTMLInputElement>('pf-login-email');
 const loginPasswordInput = el<HTMLInputElement>('pf-login-password');
 const loginEmailError = el('pf-login-email-error');
 const loginPasswordError = el('pf-login-password-error');
-const forgotBtn = el<HTMLButtonElement>('pf-forgot');
-const forgotHint = el('pf-forgot-hint');
 const loginSubmitBtn = el<HTMLButtonElement>('pf-login-submit');
 const loginFeedback = el('pf-login-feedback');
 const loginPasswordMode = el('pf-login-password-mode');
@@ -209,7 +207,6 @@ function resetPasswordVisibility(): void {
 }
 
 function clearLoginFeedback(): void {
-  forgotHint.hidden = true;
   setFeedback(loginFeedback, '', 'error');
 }
 
@@ -1416,9 +1413,6 @@ function bindEvents(): void {
   profilePanel.addEventListener('submit', (event) => void saveProfile(event));
   securityPanel.addEventListener('submit', (event) => void submitPasswordChange(event));
   sendCodeBtn.addEventListener('click', () => void requestRegisterCode());
-  forgotBtn.addEventListener('click', () => {
-    forgotHint.hidden = false;
-  });
   deviceLoginBtn.addEventListener('click', () => {
     window.location.href = '../parallel/parallel.html?device=1';
   });

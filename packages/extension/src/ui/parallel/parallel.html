@@ -120,12 +120,9 @@
               aria-expanded="false" aria-controls="cloud-help-pop" title="账号存在哪里？离线能用吗？">?</button>
             <div id="cloud-help-pop" class="help-pop hidden" role="dialog" aria-label="云端账号库说明">
               <h4>账号存在云端</h4>
-              <p><b>只有云端一种数据源</b>：账号存在服务器上的账号库里，换一台电脑登录就能用。
-                本机<b>不再保存账号库</b>，也不再有"本地 / 云端"的切换。</p>
-              <p><b>离线时</b>：本机会保留一份**只读副本**，用于断网时查看与打开页签。
-                副本<b>不含平台口令</b>，所以离线时<b>不能新增 / 编辑，自动填表也不生效</b>。
-                恢复到在线后会自动切回实时数据。</p>
-              <p><b>口令</b>：由服务端加密存放，本机不落明文。</p>
+              <p>账号保存在云端账号库，登录后可在其他电脑使用。</p>
+              <p>离线时本机保留只读快照（不含口令），可查看和打开页签，不能新增、编辑或自动填表。</p>
+              <p>口令由服务端加密保存，本机不存明文。</p>
             </div>
           </div>
           <!-- 已登录的云端账号。**整块可点** —— 点开是「同步数据 / 退出账号」。
@@ -135,13 +132,13 @@
               aria-haspopup="menu" aria-expanded="false"></button>
             <div id="cloud-account-menu" class="cloud-menu hidden" role="menu">
               <button id="cloud-menu-open" class="cloud-menu-item" type="button" role="menuitem">
-                <b>打开 Akso Cloud</b><i>在浏览器中打开云端账号库管理页</i>
+                <b>打开 Akso Cloud</b><i>打开云端账号库管理页</i>
               </button>
               <button id="cloud-menu-sync" class="cloud-menu-item" type="button" role="menuitem">
-                <b>同步数据</b><i>从云端重新拉取账号与站点</i>
+                <b>同步数据</b><i>重新拉取云端账号与站点</i>
               </button>
               <button id="cloud-menu-logout" class="cloud-menu-item danger" type="button" role="menuitem">
-                <b>退出账号</b><i>吊销会话并清除本机缓存</i>
+                <b>退出账号</b><i>退出并清除本机缓存</i>
               </button>
             </div>
           </div>
@@ -178,7 +175,7 @@
         <div class="block-head row">
           <div>
             <h2>并行账号</h2>
-            <p class="desc">按 项目 → 盒子 → 账号 排列，顺序即 Alt+Q 的显示顺序。</p>
+            <p class="desc">顺序即 Alt+Q 的显示顺序。</p>
           </div>
           <div class="head-actions">
             <button id="batch-toggle" class="btn-ghost btn-sm" type="button">批量管理</button>
@@ -193,7 +190,7 @@
         </div>
         <div class="chips-row">
           <div id="box-chips" class="chips"></div>
-          <span class="order-hint">拖动卡片右侧手柄，调整盒内顺序</span>
+          <span class="order-hint">拖动手柄调整顺序</span>
         </div>
 
         <div id="batch-bar" class="batch-bar hidden">
@@ -215,7 +212,7 @@
           <h2>添加账号</h2>
           <button id="add-account-close" class="btn-ghost btn-sm" type="button" aria-label="关闭">×</button>
         </div>
-        <p id="par-hint" class="desc">页签名即标签页标题；密码保存在云端账号库。</p>
+        <p id="par-hint" class="desc">页签名用于标签页标题。</p>
         <form id="par-form" class="form">
             <div class="field-pair">
               <label class="field">
@@ -248,7 +245,7 @@
           </form>
 
           <div id="import-panel" class="import-panel hidden">
-            <p class="desc">每行一条：<code>页签名,账号名,密码</code>（也支持 JSON 数组）。导入到上方所选站点与盒子。</p>
+            <p class="desc">每行一条：<code>页签名,账号名,密码</code>，导入到上方所选站点与盒子。</p>
             <textarea id="import-text" rows="6" spellcheck="false"
               placeholder="管理员A, userA, passA&#10;管理员B, userB, passB"></textarea>
             <div class="btn-group">
@@ -260,11 +257,8 @@
           <input id="excel-import-file" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
           <div id="excel-panel" class="import-panel hidden">
             <p class="desc">
-              <strong>第一次使用请先下载模板。</strong>
-              Excel 表头固定为五项，且都必填：<code>站点名称</code> /
-              <code>站点地址</code> / <code>用户名</code> / <code>密码</code> /
-              <code>页签名</code>。盒子不填：每个站点会自动创建同名盒子并关联站点，
-              该站点下所有账号都放进这个盒子。有问题的行会标红并写明原因。
+              表头固定且必填：<code>站点名称</code>、<code>站点地址</code>、<code>用户名</code>、<code>密码</code>、<code>页签名</code>。
+              首次使用请先下载模板；盒子会按站点自动创建并关联。
             </p>
             <div class="btn-group">
               <button id="excel-template" class="btn-primary" type="button">下载模板</button>
@@ -332,10 +326,8 @@
             <span id="fav-count" class="fav-count"></span>
           </span>
         </div>
-        <p class="desc">按 <kbd data-hotkey="quick-favorites">Alt+1</kbd> 呼出书签轮盘，点一下就在<b>新标签页</b>打开。
-          路径可以写 <code>/admin/…</code>（相对当前站点）或完整网址；只接受 <code>http(s)</code>。
-          如果目标页地址带 <code>?bid=…</code>，建议直接粘贴平台地址栏里的完整路径；
-          扩展也会尝试从平台菜单自动解析出带 query 的完整地址。</p>
+        <p class="desc">按 <kbd data-hotkey="quick-favorites">Alt+1</kbd> 在新标签页打开。
+          支持相对路径 <code>/admin/…</code> 或完整 <code>http(s)</code> 地址；带 <code>?bid=…</code> 时请粘贴完整路径。</p>
 
         <div class="fav-editor">
           <div class="fav-head-row" aria-hidden="true">
@@ -370,7 +362,7 @@
     <div id="box-modal" class="modal hidden">
       <div class="modal-card">
         <h3 id="box-modal-title">移入盒子</h3>
-        <p class="desc">选择目标盒子（单选），或在下方输入新盒子名（自动创建）。</p>
+        <p class="desc">选择盒子，或输入新盒子名。</p>
         <div id="box-modal-list" class="box-options"></div>
         <input id="box-modal-new" placeholder="或输入新盒子名…" autocomplete="off" />
         <div class="modal-actions">
@@ -384,7 +376,7 @@
     <div id="site-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="site-modal-title">
       <div class="modal-card">
         <h3 id="site-modal-title">关联站点</h3>
-        <p id="site-modal-desc" class="desc">选择一个站点。一个盒子只能关联一个站点。</p>
+        <p id="site-modal-desc" class="desc">选择要关联的站点。</p>
         <div id="site-modal-list" class="box-options"></div>
         <div class="modal-actions">
           <button id="site-modal-cancel" class="btn-ghost" type="button">取消</button>
@@ -398,7 +390,7 @@
         <div class="modal-head">
           <div>
             <h3>新建盒子</h3>
-            <p class="desc">新盒子会排到所选项目的最后。</p>
+            <p class="desc">新盒子会排在所选项目末尾。</p>
           </div>
           <button id="new-box-close" class="btn-ghost btn-sm" type="button" aria-label="关闭">×</button>
         </div>
@@ -434,14 +426,11 @@
           <span id="device-spinner" class="spinner" aria-hidden="true"></span>
           <p id="device-status" class="device-status-text" role="status" aria-live="polite">正在向云端申请授权…</p>
         </div>
-        <p class="desc">已打开浏览器批准页：请在那边的页面上登录并点「批准」。完成后这里会自动继续，不用回来操作。</p>
-        <p class="desc">如果浏览器没有打开，请手动访问
-          <a id="device-url" href="#" target="_blank" rel="noreferrer noopener">批准页链接</a>。
-        </p>
+        <p class="desc">请在浏览器批准页登录并点「批准」，完成后这里会自动继续。</p>
+        <p class="desc">没有自动打开？<a id="device-url" href="#" target="_blank" rel="noreferrer noopener">手动打开批准页</a></p>
         <details id="device-manual" class="device-manual">
-          <summary>浏览器没打开？手动输入 8 位码</summary>
-          <p class="desc">批准页向你索要 8 位授权码时，可在这里输入本次会话的码并重新打开批准页。
-            这个码只在服务端的批准页使用（扩展不会拿它去换令牌）。</p>
+          <summary>需要手动输入授权码？</summary>
+          <p class="desc">批准页要求授权码时，输入本次会话的 8 位码并打开批准页。</p>
           <div class="device-manual-row">
             <input id="device-user-code-input" inputmode="numeric" autocomplete="off" maxlength="8"
               placeholder="8 位数字" aria-label="8 位授权码" />

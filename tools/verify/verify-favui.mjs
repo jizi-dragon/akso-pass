@@ -71,13 +71,18 @@ ctx.on('page', (p) => {
 const url = `chrome-extension://${extId}/ui/parallel/parallel.html`;
 const page = await ctx.newPage();
 
-/** 打开管理页 → 切到「常用页面」→ 等清单装载完 */
-async function openFavorites() {
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
+/** 这个回归不模拟云端登录；认证态回归会重新加上遮罩，点击前再解开一次。 */
+async function unlockWithoutCloud() {
   await page.evaluate(() => {
     document.getElementById('login-mask')?.remove();
     document.getElementById('tabbed')?.classList.remove('is-locked');
   });
+}
+
+/** 打开管理页 → 切到「常用页面」→ 等清单装载完 */
+async function openFavorites() {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await unlockWithoutCloud();
   await page.click('.tabs .tab[data-tab="favorites"]');
   await page.waitForSelector('#fav-rows .fav-row', { timeout: 5000 }).catch(() => null);
   await page.waitForTimeout(250);
@@ -111,6 +116,7 @@ try {
   }
 
   // ② 添加一行并聚焦
+  await unlockWithoutCloud();
   await page.click('#fav-add');
   await page.waitForTimeout(120);
   const n1 = await rowCount();
@@ -139,7 +145,8 @@ try {
   }
 
   // ④ 保存 → 后台归一化并写盘
-  await page.click('#fav-save');
+  await unlockWithoutCloud();
+  await page.evaluate(() => document.getElementById('fav-save')?.click());
   await page.waitForFunction(() => (document.querySelector('#fav-tip')?.textContent ?? '').includes('已保存'), null, {
     timeout: 5000,
   });
@@ -180,7 +187,8 @@ try {
   }
 
   // ⑥ 恢复默认：删用户键、回 6 条
-  await page.click('#fav-reset');
+  await unlockWithoutCloud();
+  await page.evaluate(() => document.getElementById('fav-reset')?.click());
   await page.waitForFunction(() => document.querySelectorAll('#fav-rows .fav-row').length === 6, null, {
     timeout: 5000,
   });

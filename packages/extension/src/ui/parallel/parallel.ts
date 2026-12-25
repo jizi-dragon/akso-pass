@@ -77,7 +77,7 @@ function renderUpdateBanner(): void {
   if (pending) {
     updateTextEl.textContent =
       `发现新版本 v${updateState.latestVersion}（当前 v${updateState.currentVersion}）。`
-      + 'Akso Pass 不会自动更新，请点「下载更新包」到云端 COS 下载最新版（需登录云端账号）。';
+      + 'Akso Pass 不会自动更新，请点「下载更新包」下载最新版。';
   }
   updateChipTitle();
 }
@@ -88,7 +88,7 @@ function syncBannerText(): void {
   if (updateBannerEl.classList.contains('hidden')) return;
   updateTextEl.textContent =
     `发现新版本 v${updateState.latestVersion}（当前 v${updateState.currentVersion}）。`
-    + 'Akso Pass 不会自动更新，请点「下载更新包」到云端 COS 下载最新版（需登录云端账号）。';
+    + 'Akso Pass 不会自动更新，请点「下载更新包」下载最新版。';
 }
 
 type UpdateDialogKind = 'newer' | 'latest' | 'error';
@@ -96,13 +96,13 @@ type UpdateDialogKind = 'newer' | 'latest' | 'error';
 /** 把后台/网络层的原始错误翻译成用户能据以行动的一句话。 */
 function explainUpdateError(raw: string): string {
   if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) {
-    return '无法访问更新服务器 www.dragonrain.top（网络或代理拦截）。';
+    return '无法连接更新服务器，请检查网络或代理。';
   }
   if (/HTTP 403/i.test(raw)) {
     return '更新服务器拒绝访问（HTTP 403）。';
   }
   if (/HTTP 404/i.test(raw)) {
-    return '更新信息不存在（latest.json 返回 404）。';
+    return '没有找到更新信息（HTTP 404）。';
   }
   if (/HTTP 5\d\d/i.test(raw)) {
     return `更新服务器暂时不可用（${raw}）。`;
@@ -119,7 +119,7 @@ function showUpdateDialog(kind: UpdateDialogKind, options: { message?: string } 
   if (kind === 'newer') {
     updateModalStatusEl.textContent = `发现新版本 v${latest ?? ''}`;
     updateModalVersionsEl.textContent = `当前 v${current} · 最新 v${latest ?? ''}`;
-    updateModalDetailEl.textContent = 'Akso Pass 不会自动更新；点「下载更新包」会用云端会话直接下载 COS 里的最新版。';
+    updateModalDetailEl.textContent = '点「下载更新包」保存最新版压缩包。';
     updateModalDetailEl.classList.remove('hidden');
   } else if (kind === 'latest') {
     updateModalStatusEl.textContent = '已是最新版本';
@@ -4299,7 +4299,7 @@ function renderAuthBar(): void {
   loginMaskEl.classList.toggle('hidden', cloudAuthorized);
 
   // ④ 说明文案：**只有云端一种形态**，不再分叉
-  parHintEl.textContent = '页签名用于标签页标题；密码加密保存在云端账号库。';
+  parHintEl.textContent = '页签名用于标签页标题。';
 }
 
 // 提示条唯一渲染点

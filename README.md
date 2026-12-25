@@ -1,6 +1,6 @@
 # akso-pass · 多账号并行
 
-[![version](https://img.shields.io/badge/version-4.9.16-informational)](#安装)
+[![version](https://img.shields.io/badge/version-4.9.17-informational)](#安装)
 
 纯浏览器扩展（Chrome / Edge，MV3）：在同一个浏览器窗口里同时在线多个内部低代码平台账号。每个账号一个独立标签页，账号之间存储、Cookie、请求头、缓存、Service Worker 与 IndexedDB 全链路隔离；账号轮盘（Alt+Q / Ctrl+Shift+Q）一键切换。账号与口令由服务端加密保管。
 
@@ -39,4 +39,4 @@
 
 ## 更多
 
-用户手册见 [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md)，安全边界见 [`docs/SECURITY.md`](docs/SECURITY.md)，开发规则见 [`AGENTS.md`](AGENTS.md)。
+用户手册见 [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md)，安全边界见 [`docs/SECURITY.md`](docs/SECURITY.md)，Chrome Web Store 上架材料见 [`docs/store/README.md`](docs/store/README.md)，开发规则见 [`AGENTS.md`](AGENTS.md)。

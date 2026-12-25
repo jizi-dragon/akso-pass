@@ -175,7 +175,7 @@ function renderShot(): void {
   if (shotStatus !== null) {
     shotStatus.textContent = rec
       ? (shotHint ?? `正在录制 ${shotRunning?.host ?? ''} · 已记 ${shotRunning?.stepCount ?? 0} 步`)
-      : (shotHint ?? '仅录制当前页签：点击与输入各记一步，截图使用点击扩展图标获得的临时页面授权。');
+      : (shotHint ?? '仅录制当前页签。');
   }
 }
 

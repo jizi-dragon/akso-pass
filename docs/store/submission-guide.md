@@ -1,0 +1,60 @@
+# Chrome Web Store 提交指南（v4.9.17）
+
+> 2026-12-25 整理。Developer Dashboard 的菜单名称会随版本变化，但流程基本一致；如遇界面更新，按字段含义对应使用本目录的文案。
+
+## A. 助手已经完成
+
+- [x] 代码与文档版本统一为 4.9.17，重新 typecheck / build / check-deps。
+- [x] 相关验证通过（含 `verify-order-ui` 28/28、`verify-load` 26/26、静态套件 41/41、`verify-favui` RESULT: OK）。具体以最终回复中的验证摘要为准。
+- [x] `akso-cloud/web/privacy-akso-pass.html` 已提交（commit `a914a6e`）并同步到生产，线上隐私政策生效日期为 2026-12-25。
+- [x] 已运行 `npm run pack` 生成官方命名发布物：`release/akso-pass-4.9.17.zip`、`release/akso-pass-4.9.17.sha256`、`release/latest.json`。**上传 Dashboard 的只有一个文件：`akso-pass-4.9.17.zip`**。
+- [x] 5 张商店截图（1280×800）与可粘贴的 listing / 权限理由 / 隐私问卷草案。
+
+## B. 提交前只有你能做的
+
+### 1. 开发者账号
+
+1. 打开 <https://chrome.google.com/webstore/devconsole>，用你的 Google 账号登录。
+2. 若是第一次发布：完成发布者验证（显示名称、联系邮箱验证、可能的身份确认）和一次性开发者注册费（金额以页面为准）。
+3. 开启 Google 账号两步验证（Dashboard 会提醒）。
+
+### 2. 准备审核测试资料（最重要）
+
+按 [`reviewer-notes.md`](reviewer-notes.md) 把 `{待填写}` 替换为真实可用的：
+- 一个仅供审核的 Akso Cloud 账号（建议独立、可重置）；
+- 一个审核员可以打开并登录的业务测试站点与账号。
+
+**不要把真实密码写入仓库、聊天或截图**；只在 Dashboard 的 reviewer notes 或密码共享处填写。测试数据应尽量少、与个人主账号分开，审核结束后可修改密码。
+
+### 3. 新商品上传
+
+1. Dashboard →「新增项目 / New item」→ 上传 `release/akso-pass-4.9.17.zip`（确保是本地刚打的包，不是仓库源码目录或旧 zip）。
+2. **Store listing（商品详情）**：逐项粘贴 [`listing.md`](listing.md) 的名称、简短说明、详细说明、单一用途；类别选 Productivity；语言中文（简体）；隐私政策 URL 用 <https://www.dragonrain.top/privacy/akso-pass>。
+3. **Graphic assets（图片素材）**：上传 `docs/store/screenshots/` 下 5 张图（1280×800）。若 Dashboard 要求截图顺序：01 账号中心 → 02 盒子管理 → 03 添加账号 → 04 翻译 → 05 自动截图。不要在截图里放真实数据。
+4. **Permissions / 权限理由**：从 [`permissions.md`](permissions.md) 粘贴每项理由；重点解释 `tabs`、`cookies`、`webNavigation` 与 optional host 的按站点授权。
+5. **Privacy practices（隐私实践）**：按 [`data-disclosure.md`](data-disclosure.md) 勾选并粘贴；Limited Use 声明全部确认；`Remote code` 选择“不使用远程代码”。
+6. **Distribution（分发）**：Public、免费；选择你要发布的国家/地区。
+7. **Reviewer notes**：粘贴 [`reviewer-notes.md`](reviewer-notes.md) 的步骤与账号（账号只留在此处，不入库）。
+8. 通读确认后点「提交审核 / Submit for review」。第一次审核可能需要数天；留意 Dashboard 邮件。
+
+## C. 审核反馈时的快速处置
+
+- **被问“为什么需要 tabs / cookies 等”**：直接引用 `permissions.md` 的逐项理由；不要只回答“核心功能所需”。
+- **被问 optional host `*://*/*`**：强调是 Chrome 可选主机权限的语法要求，实际只对用户主动添加/点击的 origin 调用 `chrome.permissions.request`；无全站常驻 content_scripts。
+- **被质疑更新入口或单一用途**：可出「商店构建」关闭更新检查/下载入口，必要时关闭翻译入口；需重新 bump 版本、重新 build/pack、在问卷中保持一致。当前包未关闭这些功能。
+- **被质疑缺测试账号**：补充 reviewer notes（不要改代码）后重新提交说明。
+- **被质疑隐私披露不全**：对照 `data-disclosure.md` 中的本地处理说明与线上隐私政策；若 Dashboard 新增类别，以界面口径补充。
+
+## D. 提交后不要做
+
+- 不要手工改 release zip、sha256 或最新版本清单。
+- 不要在没有告知用户的情况下运行 `npm run release`（那是站外自动分发用的 COS 上传/更新清单流程）。
+- 不要把 Dashboard 密码、验证码、审核账号密码写进仓库或截图。
+
+## E. 官方链接
+
+- Developer Dashboard：<https://chrome.google.com/webstore/devconsole>
+- Chrome Web Store User Data FAQ：<https://developer.chrome.com/docs/webstore/program-policies/user-data-faq>
+- 权限政策：<https://developer.chrome.com/docs/webstore/program-policies/permissions>
+- 远程代码政策：<https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements>
+- 隐私政策（已上线）：<https://www.dragonrain.top/privacy/akso-pass>
