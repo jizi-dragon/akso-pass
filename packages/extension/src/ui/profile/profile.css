@@ -1073,9 +1073,122 @@ body.pf-modal-open {
   margin-top: var(--sp-2);
 }
 
+/* —— 软件更新 —— */
+.pf-update-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.pf-update-current {
+  background: var(--sb-brand-soft-2);
+  color: var(--sb-brand);
+}
+
+.pf-update-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius);
+  background: var(--sb-brand-soft-2);
+}
+
+.pf-update-info {
+  min-width: 0;
+}
+
+.pf-update-status {
+  margin: 0;
+  color: var(--sb-text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.pf-update-meta {
+  margin: var(--sp-1) 0 0;
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pf-update-install {
+  flex: 0 0 auto;
+  padding: var(--sp-2) var(--sp-5);
+  font-size: var(--fs-13);
+}
+
+.pf-update-notes {
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-3);
+  border-radius: var(--sb-radius);
+  background: var(--sb-bg);
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pf-update-progress {
+  margin-top: var(--sp-3);
+}
+
+.pf-update-bar {
+  height: var(--sp-1);
+  overflow: hidden;
+  border-radius: var(--sb-radius-pill);
+  background: var(--sb-border);
+}
+
+.pf-update-bar span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--sb-brand), var(--sb-brand-hover));
+  transition: width 0.2s ease;
+}
+
+.pf-update-progress-text {
+  margin: var(--sp-2) 0 0;
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pf-update .pf-form-status {
+  margin-top: var(--sp-2);
+}
+
+.pf-update-note {
+  margin: var(--sp-3) 0 0;
+  line-height: 1.6;
+}
+
+.pf-update-note a {
+  color: var(--sb-brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 @media (max-width: 720px) {
   .pf-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pf-update-body {
+    flex-wrap: wrap;
+  }
+
+  .pf-update-install {
+    width: 100%;
   }
 
   .pf-auth-card {

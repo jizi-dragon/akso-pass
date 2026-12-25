@@ -1,3 +1,13 @@
+## 4.9.19（2026-12-26）
+
+**恢复扩展内更新，支持在个人中心一键下载并更新**
+
+- 新增「个人中心 → 软件更新」面板：启动/每 6 小时自动检查云端 `latest.json`，也可手动「检查更新」；发现新版本时显示版本、大小、发布日期与更新说明，并在扩展图标上显示 `NEW` 角标。检查失败不会清掉已有更新提示。
+- 点击「下载并更新」后先让用户选择当前加载的解压安装目录（记住的目录仅在浏览器仍授权读写时复用），核对目录里的 `manifest.json` / `background.js` 与当前运行版本逐字节一致；登录 Akso Cloud 后才通过云端会话换取短时下载地址。
+- 下载到内存后校验 ZIP 大小、SHA-256、版本号、入口文件、路径与 CRC；先写新文件、清理旧文件，最后替换 `manifest.json` / `background.js` 并调用 `chrome.runtime.reload()`。任一步失败都给明确提示且不重载；下载失败时保留云端下载页兜底。
+- 恢复 `alarms`、`https://www.dragonrain.top/downloads/akso-pass/*` 与 `https://jizi-1345427022.cos.ap-shanghai.myqcloud.com/*` 主机权限；新增 `tools/verify/verify-update.mjs` 与浏览器 E2E 回归（共 30 项）。**注意：恢复自更新后扩展会下载并加载云端更新包，与 Chrome Web Store「不使用远程代码」政策可能冲突，商店分发方式需另行确认。**
+- 版本 `4.9.19`；未打包或发布正式 Release。
+
 ## 4.9.18（2026-12-25）
 
 **Chrome Web Store 版移除扩展自更新**

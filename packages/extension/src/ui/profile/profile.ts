@@ -12,6 +12,7 @@ import { currentShortcuts } from '../../shared/shortcuts';
 import { clearUsage, readUsage, USAGE_FEATURES, type UsageStats } from '../../shared/usage-stats';
 import { send } from '../send';
 import { initAccountPanel } from './account-panel';
+import { initUpdatePanel } from './update-panel';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -192,11 +193,12 @@ function exportLogs(): void {
 }
 
 const accountPanel = initAccountPanel();
+const updatePanel = initUpdatePanel({ isSignedIn: () => accountPanel.isSignedIn() });
 
 refreshEl.addEventListener('click', () => {
   refreshEl.disabled = true;
   void (async () => {
-    await Promise.all([accountPanel.refresh(), refreshStats(), refreshLogs()]);
+    await Promise.all([accountPanel.refresh(), updatePanel.refresh(), refreshStats(), refreshLogs()]);
     refreshEl.disabled = false;
   })();
 });

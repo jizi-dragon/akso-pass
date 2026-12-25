@@ -120,6 +120,7 @@ import {
   sendCloudRegisterCode,
 } from './core/cloud-account';
 import { listFavorites, resetFavorites, resolveFavoriteUrl, saveFavorites } from './core/favorites';
+import { checkForUpdate, initUpdateManager, paintUpdateBadge, readUpdateState, resolveUpdateDownload } from './core/update-manager';
 import { loadObjectWorkflows, resolveDebugLinks } from './core/debug-links';
 import {
   changeInstanceStatus,
@@ -772,6 +773,18 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     case 'cloud.device.cancel': {
       const r = await tryRun(async () => ({ cancelled: cancelDeviceFlow() }));
       return { kind: 'cloud.device.cancel', result: r };
+    }
+    case 'update.state': {
+      const r = await tryRun(() => readUpdateState());
+      return { kind: 'update.state', result: r };
+    }
+    case 'update.check': {
+      const r = await tryRun(() => checkForUpdate({ force: req.force === true }));
+      return { kind: 'update.check', result: r };
+    }
+    case 'update.resolveDownload': {
+      const r = await tryRun(() => resolveUpdateDownload());
+      return { kind: 'update.resolveDownload', result: r };
     }
     //
     //   一句"点了没反应"背后**没有任何线索**。
@@ -1670,7 +1683,8 @@ async function flashBadge(text: string): Promise<void> {
     await chrome.action.setBadgeBackgroundColor({ color: '#1E6FFF' });
     await chrome.action.setBadgeText({ text });
     setTimeout(() => {
-      void chrome.action.setBadgeText({ text: '' });
+      // 临时角标结束后不能盖掉常驻的新版本提醒。
+      void readUpdateState().then(paintUpdateBadge).catch(() => chrome.action.setBadgeText({ text: '' }));
     }, 1200);
   } catch {
     // 角标不可用忽略
@@ -1688,20 +1702,7 @@ async function logCommandBindings(): Promise<void> {
   }
 }
 
-/** 旧版自更新功能可能留下的角标与状态：升级后清理一次，新版本不再维护它们。 */
-async function clearLegacyUpdateReminder(): Promise<void> {
-  try {
-    const stored = await chrome.storage.local.get(LOCAL_KEYS.legacyUpdateState);
-    if (stored[LOCAL_KEYS.legacyUpdateState] === undefined) return;
-    await chrome.storage.local.remove(LOCAL_KEYS.legacyUpdateState);
-    await chrome.action.setBadgeText({ text: '' });
-    await chrome.action.setTitle({ title: 'Akso Pass · 多账号并行' });
-  } catch (e) {
-    log.warn('清理旧版更新提醒失败：%s', e instanceof Error ? e.message : String(e));
-  }
-}
-
-void clearLegacyUpdateReminder();
+void initUpdateManager();
 registerParallelHandlers();
 registerDingTalkHandlers();
 initContentScriptSync();

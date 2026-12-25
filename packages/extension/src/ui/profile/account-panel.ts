@@ -1527,6 +1527,7 @@ function bindEvents(): void {
 
 export interface AccountPanelHandle {
   refresh(): Promise<void>;
+  isSignedIn(): boolean;
 }
 
 export function initAccountPanel(): AccountPanelHandle {
@@ -1534,5 +1535,6 @@ export function initAccountPanel(): AccountPanelHandle {
   void reloadAuth();
   return {
     refresh: () => reloadAuth(true),
+    isSignedIn: () => view === 'member',
   };
 }

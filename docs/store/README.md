@@ -1,8 +1,10 @@
 # Akso Pass · Chrome Web Store 上架材料
 
-适用版本：**4.9.18**（2026-12-25）
+> **2026-12-26 已恢复扩展内自更新（4.9.19，用户明确要求）**。本目录原有「无自更新 / 无远程代码」口径只适用于 4.9.18；4.9.19 的扩展会从云端下载更新 ZIP、写入用户选择的解压目录并调用 `chrome.runtime.reload()`。Chrome Web Store 将下载并执行更新包视为远程代码；4.9.19 **不能**沿用「Remote code: No」的声明。上架前请先确认政策，或另外提供不含自更新的商店构建。以下上架内容仍需按该事实复核，不能直接提交。
 
-分发方式：**Unlisted（不公开列出，仅持链接者可安装）**，免费。更新统一由 Chrome Web Store 分发。
+当前开发版本：**4.9.19**（2026-12-26，已本地 pack；未上传云端、未发正式 Release）
+
+分发方式：如获准上架，仍按 **Unlisted**（不公开列出，仅持链接者可安装）、免费；商店安装版的更新由 Chrome 分发。站外解压版另有 4.9.19 的个人中心自更新。
 
 本目录是提交 Chrome Web Store 用的文案、问卷草案与截图。产品事实以源码、[`USER-MANUAL.md`](../USER-MANUAL.md)、[`INSTALL.md`](../INSTALL.md) 与线上[隐私政策](https://www.dragonrain.top/privacy/akso-pass)为准。
 
@@ -19,26 +21,21 @@
 | [`screenshots/`](screenshots/) | 5 张 1280×800 截图，顺序可直接按文件名使用 |
 | [`promo-440x280.png`](promo-440x280.png) / [`promo-1400x560.png`](promo-1400x560.png) | 可选商店宣传图（小图 / 宽幅 Marquee），按 Dashboard 是否提供该栏位使用 |
 
-## 本轮已完成
+## 当前事实与风险（4.9.19）
 
-- **自更新已移除**：不再检查扩展版本、下载更新包、显示更新角标/横幅/弹窗；权限移除 `alarms` 与 `downloads/*`。升级统一走 Chrome Web Store，商店版本为 **4.9.18**。
-- `npm run pack` 生成官方命名的 **4.9.18** 商店安装包（构建产物）与 `release/akso-pass-4.9.18.zip.sha256`、`release/latest.json`；**上传 Dashboard 的只有一个文件：`release/akso-pass-4.9.18.zip`**。
-- 5 张 **1280×800** 实测界面截图 + 2 张可选宣传图（440×280 / 1400×560）。截图来自加载真实 `dist/` 的隔离测试配置，使用合成演示数据，不含真实账号/凭据/站点。
-- 线上隐私政策：<https://www.dragonrain.top/privacy/akso-pass>，生效日期 **2026-12-25**；DeepSeek API Key 保存在 `chrome.storage.local`、更新/重载/重启后仍保留。4.9.18 仅移除自更新入口，不新增数据收集。
-- 文案、权限理由、数据披露问卷草案、审核员步骤模板与可复制总表已同步到 4.9.18。
+- **自更新已恢复**：启动和每 6 小时检查 `latest.json`，发现新版时显示更新提示与 `NEW` 角标。用户在个人中心点击「下载并更新」→ 选择当前加载的解压目录 → 登录云端换取短时下载地址 → 校验 ZIP 的大小、SHA-256、版本、路径与 CRC → 写新文件、清理旧文件 → 替换 `manifest.json`、`background.js` 并 `chrome.runtime.reload()`。没有登录不会下载；失败不会重载。
+- 权限恢复 `alarms`、`https://www.dragonrain.top/downloads/akso-pass/*`、`https://jizi-1345427022.cos.ap-shanghai.myqcloud.com/*`；原 `api/*` 与 optional host 还在。
+- **远程代码风险**：扩展会下载并在用户选定的本地目录执行云端更新包。更新清单依赖 HTTPS 域名真实性，没有独立离线签名，写盘失败没有完整事务回滚。这与商店「不使用远程代码」政策存在直接冲突；`上架说明.md`、`permissions.md`、`data-disclosure.md` 等已据此纠正，**不要再用 4.9.18 的 No 声明提交 4.9.19**。
+- 5 张 **1280×800** 实测界面截图 + 2 张可选宣传图仍可用；均为 4.9.18 合成演示数据，未含 4.9.19 更新面板。
+- DeepSeek API Key 仍保存在 `chrome.storage.local`，更新/重载/重启后保留。
+- 4.9.19 已构建本地 `dist/` 并执行 `npm run pack` 生成 `release/akso-pass-4.9.19.zip`（46 个文件，537,267 字节）；未发 Release、未上传或修改云端下载清单（线上仍是 4.9.13）。
 
 ## 提交前仍需开发者本人确认（不能由助手代办）
 
-1. **Google 账号与开发者注册**：登录 Chrome Web Store Developer Dashboard、一次性注册费、发布者身份验证、两步验证。
-2. **审核测试账号**：按 [`reviewer-notes.md`](reviewer-notes.md) 填入一个可供 Google 审核员登录的 Akso Cloud 测试账号，以及一个已授权的测试站点/业务账号。Akso Pass 的账号库核心功能需要 Akso Cloud 登录；没有测试凭据审核员可能无法完成核心流程验证。
-3. **对问卷和声明作最终确认并提交**：数据披露、Limited Use 承诺、地区、价格（免费）等必须由账号持有人确认后提交。助手已填写可直接粘贴的草案，但不能代替本人作法律声明或点击最终提交。
-
-## 提交前需要知道的风险
-
-- **Visibility 选择 Unlisted**：不是 Public；不要把链接公开发布到无关渠道，只发给拿到链接的用户。
-- **单一用途**：主功能是多账号隔离工作台，翻译是默认关闭的可选辅助。若审核员认为两者不属于同一用途，可另出商店构建隐藏翻译入口（需同步隐私问卷），当前包保留可选翻译。
-- **权限范围**：`optional_host_permissions: ["*://*/*"]` 只作为用户主动添加/打开站点时通过 `chrome.permissions.request` 申请具体 origin 的入口，不代表默认拥有全站访问；账号库依赖远端服务，商店页面应明说需要 Akso Cloud 账号。
-- **升级清理**：4.9.18 首次启动会清理旧版留在 `chrome.storage.local` 的 `ql:updateState` 及遗留角标；不含用户数据，也不影响登录与 Key。
+1. **先确认分发方式**：若坚持 Chrome Web Store，请先向平台确认 4.9.19 的自更新是否符合远程代码政策，或另做不含自更新的商店构建（需 bumped 版本、重建验证与诚实问卷）。
+2. **Google 账号与开发者注册**：登录 Chrome Web Store Developer Dashboard、一次性注册费、发布者身份验证、两步验证。
+3. **审核测试账号**：按 [`reviewer-notes.md`](reviewer-notes.md) 填入一个可供 Google 审核员登录的 Akso Cloud 测试账号，以及一个已授权的测试站点/业务账号。Akso Pass 的账号库核心功能需要 Akso Cloud 登录；没有测试凭据审核员可能无法完成核心流程验证。
+4. **对问卷和声明作最终确认并提交**：数据披露、Limited Use 承诺、地区、价格（免费）等必须由账号持有人确认后提交。助手已填写可直接粘贴的草案，但不能代替本人作法律声明或点击最终提交。
 
 ## 相关命令
 
@@ -46,6 +43,7 @@
 npm run typecheck
 npm run build
 node tools/verify/run-all.mjs --static
+node tools/verify/verify-update.mjs
 npm run pack
 ```
 

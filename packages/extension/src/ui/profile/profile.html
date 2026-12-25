@@ -277,6 +277,36 @@
         </div>
       </section>
 
+      <section id="pf-update" class="pf-card pf-update">
+        <div class="pf-card-head">
+          <div class="pf-update-heading">
+            <h3>软件更新</h3>
+            <span id="pf-update-current" class="pf-chip pf-update-current">当前 v—</span>
+          </div>
+          <div class="pf-actions">
+            <button id="pf-update-check" class="pf-btn" type="button">检查更新</button>
+          </div>
+        </div>
+        <div class="pf-update-body">
+          <div class="pf-update-info">
+            <p id="pf-update-status" class="pf-update-status" aria-live="polite">正在读取更新状态…</p>
+            <p id="pf-update-meta" class="pf-update-meta"></p>
+          </div>
+          <button id="pf-update-install" class="pf-btn pf-btn-primary pf-update-install" type="button" hidden>下载并更新</button>
+        </div>
+        <p id="pf-update-notes" class="pf-update-notes" hidden></p>
+        <div id="pf-update-progress" class="pf-update-progress" hidden>
+          <div class="pf-update-bar" aria-hidden="true"><span id="pf-update-bar-fill"></span></div>
+          <p id="pf-update-progress-text" class="pf-update-progress-text" role="status" aria-live="polite"></p>
+        </div>
+        <p id="pf-update-feedback" class="pf-form-status" role="status" aria-live="polite" hidden></p>
+        <p class="pf-note pf-update-note">
+          更新包会先校验再写入你选择的安装目录，完成后自动重新加载扩展。
+          下载更新需先登录上方的 Akso Cloud 账号；也可以
+          <a href="https://www.dragonrain.top/download" target="_blank" rel="noopener noreferrer">前往下载页手动更新</a>。
+        </p>
+      </section>
+
       <section class="pf-card" data-auth-only hidden>
         <h3>账号规模</h3>
         <div class="pf-grid">

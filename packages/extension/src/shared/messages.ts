@@ -13,6 +13,7 @@ import type {
   SiteKind,
 } from './types';
 import type { ShotRunningState, ShotSessionMeta, ShotStepMeta } from './types';
+import type { UpdateState } from './update-logic';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -111,7 +112,11 @@ export type RuntimeRequest =
   | { kind: 'debug.resolve'; tabId?: number }
   | { kind: 'debug.open'; url: string }
   /** 列该对象上**启用**的工作流（v4.2.50，浮层第二层） */
-  | { kind: 'debug.workflows'; objectId: string };
+  | { kind: 'debug.workflows'; objectId: string }
+  /* ---- 扩展自更新（4.9.19）---- */
+  | { kind: 'update.state' }
+  | { kind: 'update.check'; force?: boolean }
+  | { kind: 'update.resolveDownload' };
 
 // 备份文件结构（不含凭据）
 export interface DataBackup {
@@ -206,7 +211,21 @@ export type RuntimeResponse =
   | { kind: 'favorites.resolve'; result: Result<{ url: string }> }
   | { kind: 'debug.resolve'; result: Result<DebugLinks> }
   | { kind: 'debug.open'; result: Result<null> }
-  | { kind: 'debug.workflows'; result: Result<{ workflows: DebugWorkflowRef[] }> };
+  | { kind: 'debug.workflows'; result: Result<{ workflows: DebugWorkflowRef[] }> }
+  /* ---- 扩展自更新（4.9.19）---- */
+  | { kind: 'update.state'; result: Result<UpdateState> }
+  | { kind: 'update.check'; result: Result<UpdateState> }
+  | { kind: 'update.resolveDownload'; result: Result<UpdateDownloadInfo> };
+
+/** 预签名下载信息：短时效 URL；ZIP 字节由页面校验后落入用户选择的目录。 */
+export interface UpdateDownloadInfo {
+  version: string;
+  fileName: string;
+  url: string;
+  zipSha256: string;
+  zipBytes: number;
+  releaseUrl: string;
+}
 
 // 实例状态上下文
 export interface StatusContext {

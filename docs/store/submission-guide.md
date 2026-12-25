@@ -1,15 +1,17 @@
-# Chrome Web Store 提交指南（v4.9.18）
+# Chrome Web Store 提交指南（v4.9.19）
 
+> **重要：v4.9.19 已恢复扩展内自更新（个人中心下载更新包并重载），与 4.9.18 的「无自更新 / 无远程代码」口径不同。** Chrome Web Store 将下载并执行更新包视为远程代码；提交 4.9.19 前请先确认政策，或另出不含自更新的商店构建。本页以下有关 Remote code 的旧文字已更正；本目录 4.9.18 的现成上传包不适用于 4.9.19。
+>
 > 2026-12-25 整理。Developer Dashboard 的菜单名称会随版本变化，但流程基本一致；如遇界面更新，按字段含义对应使用。**直接复制用的字段在 [`上架说明.md`](上架说明.md)。**
 
 分发方式：**Unlisted**（不公开列出，仅拿到链接者可安装），免费。更新由 Chrome Web Store 分发。
 
 ## A. 助手已经完成
 
-- [x] 代码与文档版本统一为 **4.9.18**；移除扩展自更新（版本检查 / 下载更新包 / 更新角标 / 横幅 / 弹窗），移除 `alarms` 权限与 `downloads/*` 主机权限。
-- [x] 重新 typecheck / build / pack，并跑相关验证（详见 `npm run pack` 与最终回复中的验证摘要）。
-- [x] `akso-cloud/web/privacy-akso-pass.html` 已提交（commit `a914a6e`）并同步到生产，线上隐私政策生效日期为 2026-12-25；4.9.18 不新增数据收集。
-- [x] 已运行 `npm run pack` 生成官方命名发布物：`release/akso-pass-4.9.18.zip`、`release/akso-pass-4.9.18.zip.sha256`、`release/latest.json`。**上传 Dashboard 的只有一个文件：`release/akso-pass-4.9.18.zip`**。
+- [x] 代码与文档版本统一为 **4.9.19**；恢复个人中心自更新（检查版本 / 登录后下载 / 角标 / 校验后写入用户选定目录并重载），恢复 `alarms`、下载清单与 COS 主机权限。
+- [x] typecheck / build、`tools/verify/verify-update.mjs` 与全量静态验证通过；已在本地运行 `npm run pack` 生成 `release/akso-pass-4.9.19.zip`，**尚未**上传或发布到云端。
+- [x] `akso-cloud/web/privacy-akso-pass.html` 已提交（commit `a914a6e`）并同步到生产，线上隐私政策生效日期为 2026-12-25；4.9.19 不新增数据收集。
+- [ ] 确认分发方向后，才上传本地构建的 4.9.19 包；当前仓库里的 `release/akso-pass-4.9.18.zip` 是旧构建，不能代替新包。
 - [x] 5 张商店截图（1280×800）与可粘贴的 listing / 权限理由 / 隐私问卷草案；新增 [`上架说明.md`](上架说明.md) 作为唯一复制页。
 
 ## B. 提交前只有你能做的
@@ -30,30 +32,30 @@
 
 ### 3. 新商品上传
 
-1. Dashboard →「新增项目 / New item」→ 上传 `release/akso-pass-4.9.18.zip`（确保是本地刚打的包，不是仓库源码目录或旧 zip）。
+1. Dashboard →「新增项目 / New item」→ 在确认自更新政策合规并打包后，上传 `release/akso-pass-4.9.19.zip`（不要上传旧 4.9.18 包、源码目录或未打包目录）。
 2. **Store listing（商品详情）**：逐项粘贴 [`上架说明.md`](上架说明.md) 的商品名称、简短说明、详细说明、单一用途；类别选 Productivity；语言中文（简体）；隐私政策 URL 用 <https://www.dragonrain.top/privacy/akso-pass>。
 3. **Graphic assets（图片素材）**：上传 `docs/store/screenshots/` 下 5 张图（1280×800）。若 Dashboard 要求截图顺序：01 账号中心 → 02 盒子管理 → 03 添加账号 → 04 翻译 → 05 自动截图。不要在截图里放真实数据。
    - 可选宣传图：`docs/store/promo-440x280.png`（小宣传图）、`docs/store/promo-1400x560.png`（宽幅 Marquee）；Dashboard 显示对应栏位时可直接上传。
-4. **Permissions / 权限理由**：从 [`上架说明.md`](上架说明.md) 的「权限理由」复制每项；重点解释 `tabs`、`cookies`、`webNavigation` 与 optional host 的按站点授权。本版不再有 `alarms` 或 `downloads/*`。
-5. **Privacy practices（隐私实践）**：按 [`上架说明.md`](上架说明.md) 的「隐私实践问卷」复制并勾选；Limited Use 声明全部确认；`Remote code` 选择「不使用远程代码」。
+4. **Permissions / 权限理由**：从 [`上架说明.md`](上架说明.md) 的「权限理由」复制每项；重点解释 `tabs`、`cookies`、`webNavigation`、optional host 的按站点授权，以及 `alarms`、发布清单和 COS 下载主机。
+5. **Privacy practices（隐私实践）**：按 [`上架说明.md`](上架说明.md) 的「隐私实践问卷」复制并勾选；Limited Use 声明全部确认。**4.9.19 含自更新，不能选「不使用远程代码 / Remote code: No」**；先确认政策，或提供不含自更新的商店构建再选。
 6. **Distribution（分发）→ Visibility（可见性）**：选 **Unlisted（不公开列出）**；免费；选择你要发布的国家/地区。
 7. **Reviewer notes**：粘贴 [`上架说明.md`](上架说明.md) 的「给审核员的说明」；`{待填写}` 的真实测试账号只留在 Dashboard，不入库。
 8. 通读确认后点「提交审核 / Submit for review」。第一次审核可能需要数天；留意 Dashboard 邮件。
 
 ### 4. 上传前最后过一遍
 
-- [ ] 上传的是 `release/akso-pass-4.9.18.zip`，不是旧包、不是源码，也没有手动改 zip。
-- [ ] 隐私政策 URL 可公开打开且免登录；4.9.18 不新增数据收集。
+- [ ] 已确认 4.9.19 自更新与远程代码政策相容（否则提供商店专用构建）；上传的才是对应的新包，不是旧 4.9.18 包、源码或手改 zip。
+- [ ] 隐私政策 URL 可公开打开且免登录。
 - [ ] 截图/listing/reviewer notes 不含真实账号、口令、邮箱或客户名称（截图使用合成演示数据）。
 - [ ] Dashboard 的 Visibility 是 **Unlisted**，不是 Public；价格免费。
 - [ ] `{待填写}` 的审核账号已补到 Dashboard 表单里。
-- [ ] Permissions 框里没有 `alarms` / `downloads/*` 的旧理由残留；权限声明来自 4.9.18。
+- [ ] Permissions 框已包含 `alarms`、`https://www.dragonrain.top/downloads/akso-pass/*`、`https://jizi-1345427022.cos.ap-shanghai.myqcloud.com/*` 的理由；权限声明来自 4.9.19。
 
 ## C. 审核反馈时的快速处置
 
 - **被问“为什么需要 tabs / cookies 等”**：直接引用 [`上架说明.md`](上架说明.md) 的逐项理由；不要只回答“核心功能所需”。
 - **被问 optional host `*://*/*`**：强调是 Chrome 可选主机权限的语法要求，实际只对用户主动添加/点击的 origin 调用 `chrome.permissions.request`；没有全站常驻 content_scripts。
-- **被问更新机制**：说明 4.9.18 已移除扩展内自更新入口和 `alarms` / `downloads/*` 权限，更新由 Chrome Web Store 分发；扩展不会下载安装包或执行远程代码。
+- **被问更新机制**：如实说明 4.9.19 的个人中心有扩展内自更新：启动/每 6 小时检查清单，用户点下载并选择安装目录后下载经校验的更新包并重载。不得回答「扩展不下载或执行远程代码」；如审核不接受，另出商店构建。
 - **被质疑单一用途**：可另出商店构建隐藏翻译入口；当前包保留默认关闭的可选翻译。需重新 bump 版本、重新 build/pack，并同步问卷。
 - **被质疑缺测试账号**：补充 reviewer notes（不要改代码）后重新提交说明。
 - **被质疑隐私披露不全**：对照 `data-disclosure.md` 中的本地处理说明与线上隐私政策；若 Dashboard 新增类别，以界面口径补充。
