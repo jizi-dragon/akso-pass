@@ -1207,7 +1207,6 @@ async function handleTranslateRequest(rawText: string): Promise<{
   text?: string;
   engine?: string;
   error?: string;
-  notice?: string;
 }> {
   const text = rawText.trim();
   if (!text) {
@@ -1261,7 +1260,6 @@ async function handleTranslateRequest(rawText: string): Promise<{
       success: true,
       text: finalText,
       engine: result.engine,
-      ...(result.notice ? { notice: result.notice } : {}),
     };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

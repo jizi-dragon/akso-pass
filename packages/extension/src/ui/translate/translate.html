@@ -91,18 +91,6 @@
         翻译功能已关闭：页面上不会出现翻译图标，<kbd data-hotkey>Ctrl+X</kbd> 也不会响应。打开右上角开关即可恢复。
       </div>
 
-      <!-- Key 只存 session；更新/重载/关浏览器会清掉。这里用不含 Key 的本地标记，提醒曾配置过但本次会话已丢失。 -->
-      <div id="llm-lost-banner" class="notice warn t-llm-lost hidden" role="status">
-        <div class="t-llm-lost-copy">
-          <b>DeepSeek Key 已随上次会话清除</b>
-          <span id="llm-lost-detail"></span>
-        </div>
-        <div class="t-llm-lost-actions">
-          <button id="llm-refill" class="btn-primary btn-sm" type="button">重新填写 Key</button>
-          <button id="llm-dismiss" class="btn-ghost btn-sm" type="button" title="清除提醒；之后仍可手动填写 Key">暂不恢复</button>
-        </div>
-      </div>
-
       <!-- ============================================================
            ② 常用：两条路径（配置翻译"做什么"）
            ============================================================ -->
@@ -198,7 +186,7 @@
             <label class="t-field">
               <span>API Key</span>
               <input id="deepseek_key" type="password" autocomplete="off" spellcheck="false"
-                placeholder="sk-…（只保存在本次浏览器会话内存，不落盘、不随账号同步）" />
+                placeholder="sk-…（只保存在本机扩展存储，不参与浏览器账号同步）" />
             </label>
             <div class="t-llm-row">
               <label class="t-field">
@@ -210,7 +198,7 @@
               <button id="deepseek-clear" class="btn-ghost btn-sm" type="button">清除 Key</button>
             </div>
             <p class="hint">
-              保存后立即生效。Key 只存在本次浏览器会话的 <code>chrome.storage.session</code> 内存，<b>更新或重新加载扩展、关闭浏览器后会清除</b>，下次打开时本页会提醒你重新填写；不会落盘、同步到其它设备，也不会写进日志/诊断包。
+              保存后立即生效。Key 保存在本机扩展存储 <code>chrome.storage.local</code>，<b>更新或重新加载扩展、重启浏览器后仍保留</b>；只在这台设备、不参与浏览器账号同步，也不会写进日志/诊断包。退出/撤回同意或点「清除 Key」会删除。
               翻译请求由浏览器直接发往 <code>api.deepseek.com</code>，不经过本项目服务器。
               填好后点「保存 Key」或底部「保存设置」；留空保存会<b>保留</b>当前 Key，要删除请点「清除 Key」。
             </p>

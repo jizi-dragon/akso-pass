@@ -1,7 +1,7 @@
 // 隐私告知与同意：在用户明确同意前，扩展不启用可选内容脚本与联网翻译。
 
 export const PRIVACY_CONSENT_KEY = 'ql:privacyConsent';
-export const PRIVACY_POLICY_VERSION = '2026-12-23';
+export const PRIVACY_POLICY_VERSION = '2026-12-25';
 export const PRIVACY_POLICY_URL = 'https://www.dragonrain.top/privacy/akso-pass';
 
 export interface PrivacyConsent {
@@ -67,7 +67,7 @@ export async function revokePrivacyConsent(
   return next;
 }
 
-/** 清空可选的会话敏感数据与已登录的云端令牌（不动站点授权、账号元数据或截图）。 */
+/** 清空可选的敏感数据、会话数据与已登录的云端令牌（不动站点授权、账号元数据或截图）。 */
 export async function clearMemorySecrets(
   sessionArea: chrome.storage.StorageArea = chrome.storage.session,
   localArea: chrome.storage.StorageArea = chrome.storage.local,

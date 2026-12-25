@@ -28,15 +28,11 @@ import {
 } from '../../shared/translate-history';
 import {
   DEEPSEEK_MODELS,
-  LLM_KEY_MEMORY_KEY,
   LLM_SETTINGS_KEY,
-  forgetLlmKeyMemory,
-  loadLlmKeyMemory,
   loadLlmSettings,
   maskKey,
   saveLlmSettings,
   type DeepSeekModel,
-  type LlmKeyMemory,
   type LlmSettings,
 } from '../../shared/llm-settings';
 
@@ -56,10 +52,6 @@ const el = {
   enabledSub: $<HTMLElement>('enabled_sub'),
   disabledBanner: $<HTMLDivElement>('disabled-banner'),
   consentBanner: $<HTMLDivElement>('consent-banner'),
-  llmLost: $<HTMLDivElement>('llm-lost-banner'),
-  llmLostDetail: $<HTMLElement>('llm-lost-detail'),
-  llmRefill: $<HTMLButtonElement>('llm-refill'),
-  llmDismiss: $<HTMLButtonElement>('llm-dismiss'),
   floatingIcon: $<HTMLInputElement>('floating_icon_enabled'),
   iconFill: $<HTMLInputElement>('icon_fill_enabled'),
   iconFillLabel: $<HTMLElement>('icon-fill-label'),
@@ -168,7 +160,6 @@ function selectedEngine(): EngineId {
 /* ── DeepSeek（BYOK） ── */
 
 let llmSettings: LlmSettings = { api_key: '', model: 'deepseek-flash' };
-let llmKeyMemory: LlmKeyMemory | null = null;
 let privacyConsented = false;
 
 function renderPrivacyState(): void {
@@ -191,39 +182,16 @@ function renderLlmSaveState(): void {
   el.llmSave.disabled = el.llmKey.value.trim().length === 0;
 }
 
-function formatLlmMemoryTime(ts: number): string {
-  const d = new Date(ts);
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 function renderLlmState(): void {
   const on = llmSettings.api_key.length > 0;
-  // 只有“曾经配置过、但本次会话里没有 Key”才算丢失；用户主动清除会连标记一起删掉。
-  const lost = !on && !!llmKeyMemory && privacyConsented;
   el.llmState.textContent = on
     ? `已配置 · ${maskKey(llmSettings.api_key)}`
-    : (lost ? '已丢失 · 本次会话未配置' : '未配置');
+    : '未配置';
   el.llmState.classList.toggle('is-on', on);
-  el.llmState.classList.toggle('is-lost', lost);
-  el.llmPanel.classList.toggle('is-lost', lost);
   el.llmKey.placeholder = on
     ? '已配置，输入新 Key 可替换（留空不会删除）'
-    : (lost ? '上次的 Key 已随会话清除，请粘贴新的 Key 后保存' : 'sk-…（仅本次浏览器会话内存，不落盘）');
+    : 'sk-…（只保存在本机，不参与浏览器账号同步）';
   el.llmClear.disabled = !on;
-  el.llmLost.classList.toggle('hidden', !lost);
-  if (lost && llmKeyMemory) {
-    const provider = selectedEngine();
-    const effect = provider === 'deepseek'
-      ? '当前选用的 DeepSeek 引擎在重新填写前无法翻译。'
-      : provider === 'auto'
-        ? '当前自动模式会改用免费引擎，不再调用 DeepSeek。'
-        : `当前使用${engineName(provider)}；如需 DeepSeek，可重新填写。`;
-    el.llmLostDetail.textContent =
-      `曾在 ${formatLlmMemoryTime(llmKeyMemory.configuredAt)} 配置过 DeepSeek。`
-      + 'Key 只保存在会话内存，扩展更新、重新加载或关闭浏览器后会清除。'
-      + effect;
-  }
   renderLlmSaveState();
 }
 
@@ -237,24 +205,13 @@ async function loadLlmOrDefault(): Promise<LlmSettings> {
   }
 }
 
-async function loadLlmMemoryOrDefault(): Promise<LlmKeyMemory | null> {
-  try {
-    return await loadLlmKeyMemory();
-  } catch (e) {
-    log.warn('读 DeepSeek Key 配置提醒失败 ⇒ 本次不显示“已丢失”提醒：%s',
-      e instanceof Error ? e.message : String(e));
-    return null;
-  }
-}
-
 async function reloadLlmState(): Promise<void> {
   llmSettings = await loadLlmOrDefault();
-  llmKeyMemory = await loadLlmMemoryOrDefault();
   renderLlmModels(llmSettings.model);
   renderLlmState();
 }
 
-// 把表单 Key/模型写回 session（仅会话内存），并刷新是否“曾配置过”的本地提醒标记
+// 把表单 Key/模型写回本机 local（不参与浏览器账号同步）
 async function persistLlm(): Promise<void> {
   const typed = el.llmKey.value.trim();
   const model = (el.llmModel.value as DeepSeekModel) || 'deepseek-flash';
@@ -270,7 +227,7 @@ async function onSaveDeepseek(): Promise<void> {
   }
   try {
     await persistLlm();
-    el.llmFeedback.textContent = '已保存到本次会话内存；更新或关闭浏览器后需要重新填写';
+    el.llmFeedback.textContent = '已保存到本机；更新、重新加载或重启浏览器后仍保留（不参与同步）';
   } catch (e) {
     el.llmFeedback.textContent = `保存失败：${e instanceof Error ? e.message : String(e)}`;
   }
@@ -317,26 +274,6 @@ async function onClearDeepseek(): Promise<void> {
       : '已清除本机保存的 DeepSeek Key';
   } catch (e) {
     el.llmFeedback.textContent = `清除失败：${e instanceof Error ? e.message : String(e)}`;
-  }
-}
-
-function onRefillDeepseek(): void {
-  el.adv.open = true;
-  el.llmPanel.scrollIntoView({
-    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    block: 'center',
-  });
-  el.llmKey.focus({ preventScroll: true });
-}
-
-async function onDismissLlmLost(): Promise<void> {
-  try {
-    await forgetLlmKeyMemory();
-    llmKeyMemory = null;
-    renderLlmState();
-    el.llmFeedback.textContent = '已关闭提醒，当前使用免费翻译；需要时可在这里重新填写 Key';
-  } catch (e) {
-    el.llmFeedback.textContent = `关闭提醒失败：${e instanceof Error ? e.message : String(e)}`;
   }
 }
 
@@ -620,7 +557,6 @@ async function init(): Promise<void> {
   renderLangOptions();
   renderLlmModels('deepseek-flash');
   llmSettings = await loadLlmOrDefault();
-  llmKeyMemory = await loadLlmMemoryOrDefault();
   renderLlmModels(llmSettings.model);
   renderEngines('auto');
   renderLlmState();
@@ -667,8 +603,6 @@ async function init(): Promise<void> {
   el.llmSave.addEventListener('click', () => void onSaveDeepseek());
   el.llmTest.addEventListener('click', () => void onDeepseekTest());
   el.llmClear.addEventListener('click', () => void onClearDeepseek());
-  el.llmRefill.addEventListener('click', onRefillDeepseek);
-  el.llmDismiss.addEventListener('click', () => void onDismissLlmLost());
   el.llmKey.addEventListener('input', renderLlmSaveState);
   el.historyClear.addEventListener('click', () => void onClearHistory());
 
@@ -704,7 +638,7 @@ async function init(): Promise<void> {
       if (changes[TRANSLATION_HISTORY_KEY]) {
         void renderHistory();
       }
-      if (changes[LLM_SETTINGS_KEY] || changes[LLM_KEY_MEMORY_KEY]) {
+      if (changes[LLM_SETTINGS_KEY]) {
         void reloadLlmState();
       }
     }

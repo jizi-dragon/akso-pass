@@ -57,8 +57,8 @@ if (chips.acts === 0) ok('芯片上没有 .chip-act（改名/禁用/删除三个
 else fail(`芯片上还有 ${chips.acts} 个 .chip-act —— 用户要求撤掉`);
 if (chips.add === 0) ok('芯片上没有「＋ 新建盒子」（已搬进台账）');
 else fail('芯片上还有 .chip-add');
-if (chips.names[0] === '全部') ok('「全部」仍在（这一排的用途是筛选，不是管理）');
-else fail(`第一个芯片不是「全部」而是 ${chips.names[0]}`);
+if (chips.names.length > 0 && !chips.names.includes('全部')) ok('芯片只列实际盒子，不再有「全部盒子」');
+else fail(`盒子芯片应是有具体盒子且不含「全部」，实际为 ${chips.names.join(' | ')}`);
 
 console.log('\n=== 结构段 ② 「盒子管理」面板与表单在，且点得开 ===');
 const panel = await page.evaluate(() => ({
@@ -233,6 +233,7 @@ if (!LIVE) {
 
     // ⑤ 删除（空盒 ⇒ 没有勾选框，只有一次 confirm）
     page.once('dialog', (d) => d.accept());
+    await clickRow(renamed, '删除');
     await clickRow(renamed, '删除盒子');
     await page.waitForTimeout(1700);
     rows = await ledger();

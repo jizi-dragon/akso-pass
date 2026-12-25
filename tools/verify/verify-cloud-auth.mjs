@@ -148,11 +148,11 @@ resetAreas(
     [KEY]: auth,
     'ql:siteSchemes': [{ host: 'a.example.test', scheme: 'https' }],
     'ql:usageStats': { quickLogin: 1 },
-    'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-23', acceptedAt: 1 },
+    'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-25', acceptedAt: 1 },
+    'ql:llmSettings': { api_key: 'sk-local', model: 'deepseek-flash' },
     'ql:llmKeyMemory': { configuredAt: 123 },
   },
   {
-    'ql:llmSettings': { api_key: 'sk-test', model: 'deepseek-flash' },
     'ql:translateHistory': [{ original: 'a', translated: 'b' }],
     [KEY]: auth,
     'ql:parTokens': [['acct', { token: 't' }]],
@@ -162,18 +162,18 @@ resetAreas(
 const consent = freshConsent();
 await consent.clearMemorySecrets(session, local);
 check('撤回同意/清凭据会删除 local 的 cloudAuth', !(KEY in local.__data));
-check('清凭据同时清 session 的 LLM Key、翻译历史、平台 token 与待登录临时凭据',
-  !('ql:llmSettings' in session.__data) && !('ql:translateHistory' in session.__data) && !('ql:parTokens' in session.__data) && !('sb:pendingAutoLogins:7' in session.__data));
+check('清凭据会删除 local 的 DeepSeek Key，同时清 session 的翻译历史、平台 token 与待登录临时凭据',
+  !('ql:llmSettings' in local.__data) && !('ql:translateHistory' in session.__data) && !('ql:parTokens' in session.__data) && !('sb:pendingAutoLogins:7' in session.__data));
 check('清凭据不动 local 站点授权、统计与隐私同意记录（不误删用户配置）',
   Array.isArray(local.__data['ql:siteSchemes']) && !!local.__data['ql:usageStats'] && local.__data['ql:privacyConsent']?.accepted === true);
-check('撤回同意同时清除 DeepSeek 本地“曾配置”提醒标记（不留失效提示）', !('ql:llmKeyMemory' in local.__data));
+check('撤回同意同时清掉旧版 DeepSeek 提醒标记（不留失效提示）', !('ql:llmKeyMemory' in local.__data));
 
 const pv = freshConsent();
-check('隐私政策版本已升为 2026-12-23（旧同意需重新确认）', pv.PRIVACY_POLICY_VERSION === '2026-12-23');
-resetAreas({ 'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-22', acceptedAt: 123 } });
-check('2026-12-22 的旧隐私同意不再视为当前有效', (await pv.hasCurrentPrivacyConsent(local)) === false);
+check('隐私政策版本已升为 2026-12-25（旧同意需重新确认）', pv.PRIVACY_POLICY_VERSION === '2026-12-25');
+resetAreas({ 'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-23', acceptedAt: 123 } });
+check('2026-12-23 的旧隐私同意不再视为当前有效', (await pv.hasCurrentPrivacyConsent(local)) === false);
 await pv.acceptPrivacyConsent(local);
-check('重新同意后记录新版本，当前同意有效', (await pv.hasCurrentPrivacyConsent(local)) === true && local.__data['ql:privacyConsent'].policyVersion === '2026-12-23');
+check('重新同意后记录新版本，当前同意有效', (await pv.hasCurrentPrivacyConsent(local)) === true && local.__data['ql:privacyConsent'].policyVersion === '2026-12-25');
 
 const cloudCode = code('background/core/cloud-store.ts');
 const llmCode = code('shared/llm-settings.ts');
@@ -183,7 +183,7 @@ const autoCode = code('background/core/auto-login-cache.ts');
 check('cloudAuth 的写入目标是 storage.local（静态双证）',
   /chrome\.storage\.local\.set\(\{ \[LOCAL_KEYS\.cloudAuth\]: auth \}\)/.test(cloudCode)
   && /let auth = stored\[LOCAL_KEYS\.cloudAuth\]/.test(cloudCode));
-check('DeepSeek 设置默认存储仍是 chrome.storage.session', /chrome\.storage\.StorageArea = chrome\.storage\.session/.test(llmCode));
+check('DeepSeek 设置默认存储改为 chrome.storage.local（本机持久、不参与同步）', /chrome\.storage\.StorageArea = chrome\.storage\.local/.test(llmCode));
 check('翻译历史默认存储仍是 chrome.storage.session', /chrome\.storage\.session\)\s*:\s*Promise/.test(histCode));
 check('平台 token 与页签绑定仍读写 chrome.storage.session',
   /chrome\.storage\.session\.get\(SESSION_KEYS\.parTabBindings\)/.test(parCode)
@@ -193,10 +193,13 @@ check('待自动填写临时凭据仍只用 chrome.storage.session（或内存�
 check('源代码与文档不再把云端令牌描述为「仅本次会话/关闭浏览器需重新登录」',
   !/云端授权令牌.{0,80}(只保存在本次浏览器会话|仅保存在本次浏览器会话内存)/.test(cloudCode + need('README.md') + need('docs/USER-MANUAL.md') + need('docs/SECURITY.md'))
   && need('packages/extension/src/ui/onboarding/onboarding.html').includes('授权令牌保存在本机扩展存储'));
-check('隐私政策页同步到 2026-12-23 且不再写云端令牌仅内存',
-  need('../akso-cloud/web/privacy-akso-pass.html').includes('datetime="2026-12-23"')
-  && need('../akso-cloud/web/privacy-akso-pass.html').includes('授权令牌保存在本机扩展存储')
-  && !need('../akso-cloud/web/privacy-akso-pass.html').includes('授权令牌仅保存在扩展的本次浏览器会话内存中'));
+const privacyPage = need('../akso-cloud/web/privacy-akso-pass.html');
+check('隐私政策页同步到 2026-12-25，写清云端令牌与 DeepSeek Key 本机持久化',
+  privacyPage.includes('datetime="2026-12-25"')
+  && privacyPage.includes('授权令牌保存在本机扩展存储')
+  && privacyPage.includes('<strong>DeepSeek API Key：</strong>您自行配置的 API Key 保存在本机扩展存储')
+  && !privacyPage.includes('授权令牌仅保存在扩展的本次浏览器会话内存中')
+  && !privacyPage.includes('DeepSeek API Key 只保存在扩展的本次浏览器会话'));
 
 const passed = results.filter(Boolean).length;
 console.log(`\n=== 汇总：${passed}/${results.length} 通过 ===`);

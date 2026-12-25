@@ -188,8 +188,13 @@
           </div>
         </div>
 
-        <div id="project-chips" class="chips"></div>
-        <div id="box-chips" class="chips"></div>
+        <div class="chips-row">
+          <div id="project-chips" class="chips"></div>
+        </div>
+        <div class="chips-row">
+          <div id="box-chips" class="chips"></div>
+          <span class="order-hint">拖动卡片右侧手柄，调整盒内顺序</span>
+        </div>
 
         <div id="batch-bar" class="batch-bar hidden">
           <span class="batch-info">已选 <b id="sel-count">0</b> 个账号</span>
@@ -302,17 +307,16 @@
 
       <!-- ============ 面板 4：盒子管理（2026-10-13，与网页控制台同一套职能） ============ -->
       <section class="card block pane" id="pane-boxes" role="tabpanel" aria-label="盒子管理" hidden>
-        <div class="block-head">
-          <h2>盒子管理</h2>
+        <div class="block-head row">
+          <div>
+            <h2>盒子管理</h2>
+                <p class="desc">点击项目可展开 / 收起盒子，改动自动保存。</p>
+          </div>
+          <div class="head-actions">
+            <span class="order-status">顺序已保存</span>
+            <button id="new-box-btn" class="btn-primary btn-sm" type="button">＋ 新建盒子</button>
+          </div>
         </div>
-        <p class="desc">项目与盒子均可拖动排序；顺序即账号中心与 Alt+Q 的显示顺序。</p>
-        <form id="box-form" class="site-grid">
-          <input id="b-name" placeholder="盒子名称" autocomplete="off" maxlength="60" />
-          <select id="b-project" title="盒子归属项目"></select>
-          <select id="b-site" title="可选：新建时就把这个盒子关联到一个站点"></select>
-          <button class="btn-ghost" type="submit">新建盒子</button>
-        </form>
-        <p class="hint">顺序修改后自动保存。</p>
         <ul id="box-list" class="plain site-list"></ul>
       </section>
 
@@ -385,6 +389,39 @@
         <div class="modal-actions">
           <button id="site-modal-cancel" class="btn-ghost" type="button">取消</button>
         </div>
+      </div>
+    </div>
+
+    <!-- 新建盒子：填写盒子名、归属项目与可选站点 -->
+    <div id="new-box-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="新建盒子">
+      <div class="modal-card new-box-card">
+        <div class="modal-head">
+          <div>
+            <h3>新建盒子</h3>
+            <p class="desc">新盒子会排到所选项目的最后。</p>
+          </div>
+          <button id="new-box-close" class="btn-ghost btn-sm" type="button" aria-label="关闭">×</button>
+        </div>
+        <form id="box-form" class="form">
+          <div class="field-pair">
+            <label class="field">
+              <span>盒子名称</span>
+              <input id="b-name" placeholder="例如：质量记录" autocomplete="off" maxlength="60" />
+            </label>
+            <label class="field">
+              <span>归属项目</span>
+              <select id="b-project" title="盒子归属项目"></select>
+            </label>
+          </div>
+          <label class="field">
+            <span>关联站点 <em>可选</em></span>
+            <select id="b-site" title="可选：新建时就把这个盒子关联到一个站点"></select>
+          </label>
+          <div class="modal-actions">
+            <button id="new-box-cancel" class="btn-ghost" type="button">取消</button>
+            <button class="btn-primary" type="submit">新建盒子</button>
+          </div>
+        </form>
       </div>
     </div>
 

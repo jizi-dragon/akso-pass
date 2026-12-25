@@ -1,6 +1,7 @@
-// 项目 / 盒子 / 账号排序的浏览器级回归（v4.9.13）：真起 Chromium 打开并行账号页，
-// 用本地云端桩核对：排序后的筛选项、账号与盒子台账顺序、新建盒子的项目/站点联动、
-// 账号（盒内）/ 盒子（项目内）/ 项目（全局）拖放后发回服务端的 id 顺序。
+// 项目 / 盒子 / 账号排序的浏览器级回归（v4.9.16）：真起 Chromium 打开并行账号页，
+// 用本地云端桩核对：默认只显示第一个项目的第一个盒子且无「全部」入口、筛选联动、
+// 上下箭头与拖放（盒内账号 / 项目内盒子 / 全局项目）保存的 id 顺序、新建盒子弹窗；
+// 盒子管理默认折叠项目、可展开收起，项目排序胶囊与盒内排序控件分层。
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import http from 'node:http';
@@ -124,8 +125,15 @@ const exe = findPwChromium();
 if (!exe) { console.error('no chromium'); process.exit(2); }
 const ctx = await chromium.launchPersistentContext(profile, { executablePath: exe, headless: true, args: [`--disable-extensions-except=${TESTDIST}`, `--load-extension=${TESTDIST}`, '--no-first-run'] });
 const page = await ctx.newPage();
+await page.setViewportSize({ width: 1440, height: 900 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
+const shotDir = process.env.ORDER_UI_SHOTS ? path.join(TMP, 'ui-order-shots') : '';
+const shot = async (name) => {
+  if (!shotDir) return;
+  fs.mkdirSync(shotDir, { recursive: true });
+  await page.screenshot({ path: path.join(shotDir, name) });
+};
 try {
   await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
   await page.evaluate((base) => chrome.storage.local.set({
@@ -135,30 +143,103 @@ try {
   await page.waitForSelector('#browser-list .account-card', { timeout: 15000 });
   await page.waitForSelector('#box-list li.site-card', { state: 'attached', timeout: 15000 });
   const chips = await page.evaluate(() => [...document.querySelectorAll('#project-chips .chip')].map((e) => e.textContent.trim()));
-  check('project chips show sorted projects + counts', JSON.stringify(chips) === JSON.stringify(['全部项目6', '项目甲3', '项目乙1', '项目丙2']), JSON.stringify(chips));
-  const siteOpts = await page.evaluate(() => {
-    const project = document.getElementById('b-project');
-    project.value = 'p2';
-    project.dispatchEvent(new Event('change', { bubbles: true }));
-    return [...document.getElementById('b-site').options].map((o) => o.textContent.trim());
-  });
-  check('new-box site options follow the selected project', siteOpts.includes('站点乙') && !siteOpts.includes('站点甲') && !siteOpts.includes('站点丙'), JSON.stringify(siteOpts));
-  const allOrder = await page.evaluate(() => [...document.querySelectorAll('#browser-list .account-card .alias')].map((e) => e.textContent));
-  check('all-project accounts follow box order and account sortOrder', JSON.stringify(allOrder) === JSON.stringify(['甲一账号1', '甲一账号2', '甲二账号1', '乙一账号1', '丙一账号1', '丙一账号2']), JSON.stringify(allOrder));
-  await page.click('#project-chips .chip:nth-of-type(2)'); // p1
+  check('project chips show sorted projects + counts without 全部', JSON.stringify(chips) === JSON.stringify(['项目甲3', '项目乙1', '项目丙2']), JSON.stringify(chips));
+  const defaultBoxes = await page.evaluate(() => [...document.querySelectorAll('#box-chips .chip')].map((e) => e.textContent.trim()));
+  check('default opens first project first box only', JSON.stringify(defaultBoxes) === JSON.stringify(['甲一2', '甲二1']), JSON.stringify(defaultBoxes));
+  const defaultOrder = await page.evaluate(() => [...document.querySelectorAll('#browser-list .account-card .alias')].map((e) => e.textContent));
+  check('default account cards follow account sortOrder within first box', JSON.stringify(defaultOrder) === JSON.stringify(['甲一账号1', '甲一账号2']), JSON.stringify(defaultOrder));
+  const allChipCount = await page.evaluate(() => [...document.querySelectorAll('#project-chips .chip, #box-chips .chip')].filter((e) => e.textContent.includes('全部')).length);
+  check('no 全部 chip in project/box filters', allChipCount === 0, String(allChipCount));
+  await shot('accounts.png');
+
+  await page.click('#add-account-btn');
+  const addModal = await page.evaluate(() => ({
+    open: !document.getElementById('add-account-modal').classList.contains('hidden'),
+    pairs: document.querySelectorAll('#par-form .field-pair').length,
+    tabs: [...document.querySelectorAll('.tabs .tab')].map((e) => e.textContent.trim()),
+  }));
+  check('add account opens two-column modal, old tab gone', addModal.open && addModal.pairs === 2 && !addModal.tabs.includes('添加账号'), JSON.stringify(addModal));
+  await shot('add-account-modal.png');
+  await page.click('#add-account-close');
+
+  await page.evaluate(() => [...document.querySelectorAll('#project-chips .chip')].find((e) => e.textContent.includes('项目乙')).click());
+  await page.waitForTimeout(200);
+  const p2boxes = await page.evaluate(() => [...document.querySelectorAll('#box-chips .chip')].map((e) => e.textContent.trim()));
+  const p2accounts = await page.evaluate(() => [...document.querySelectorAll('#browser-list .account-card .alias')].map((e) => e.textContent));
+  check('switching project shows only its boxes and accounts', JSON.stringify(p2boxes) === JSON.stringify(['乙一1']) && JSON.stringify(p2accounts) === JSON.stringify(['乙一账号1']), JSON.stringify([p2boxes, p2accounts]));
+  await shot('accounts-project.png');
+  await page.evaluate(() => [...document.querySelectorAll('#project-chips .chip')].find((e) => e.textContent.includes('项目甲')).click());
+  await page.waitForTimeout(200);
+
   const p1boxes = await page.evaluate(() => [...document.querySelectorAll('#box-chips .chip')].map((e) => e.textContent.trim()));
-  check('project filter limits box chips to project boxes', JSON.stringify(p1boxes) === JSON.stringify(['全部3', '甲一2', '甲二1']), JSON.stringify(p1boxes));
-  const boxGroups = await page.evaluate(() => [...document.querySelectorAll('#box-list .box-group-head')].map((e) => e.textContent.trim()));
-  check('box ledger shows grouped project headings in server sort', boxGroups[0].replace(/\s+/g, ' ').includes('项目 01'), JSON.stringify(boxGroups));
+  check('project filter limits box chips to project boxes', JSON.stringify(p1boxes) === JSON.stringify(['甲一2', '甲二1']), JSON.stringify(p1boxes));
+  await page.click('.tabs .tab[data-tab="boxes"]');
+  await page.waitForTimeout(200);
+  const groupInfo = await page.evaluate(() => [...document.querySelectorAll('#box-list .box-group')].map((g) => {
+    const head = g.querySelector('.box-group-head');
+    const ps = head.querySelector('.project-sort');
+    const children = [...head.children];
+    return {
+      key: g.dataset.projectGroup,
+      name: head.querySelector('.box-group-name')?.textContent ?? '',
+      open: g.classList.contains('is-open'),
+      bodyHidden: g.querySelector('.box-group-body').hidden,
+      expanded: head.querySelector('.box-group-toggle').getAttribute('aria-expanded'),
+      visibleRows: [...g.querySelectorAll('li.site-card')].filter((r) => r.offsetParent !== null).length,
+      totalRows: g.querySelectorAll('li.site-card').length,
+      hasProjectSort: !!ps,
+      sortText: ps?.textContent.replace(/\s+/g, '') ?? '',
+      sortLast: !!ps && children[children.length - 1] === ps,
+      arrowLabels: [...head.querySelectorAll('.project-sort .sort-arrow')].map((b) => b.getAttribute('aria-label')),
+      unassignedNameCount: head.querySelectorAll('.box-group-name').length,
+      fixed: head.querySelector('.box-group-fixed')?.textContent.trim() ?? '',
+    };
+  }));
+  check('box ledger shows project groups in server sort; unassigned has no duplicate name', JSON.stringify(groupInfo.map((g) => g.name)) === JSON.stringify(['项目甲', '项目乙', '项目丙', '']), JSON.stringify(groupInfo.map((g) => g.name)));
+  check('projects default collapsed and only project sort is visible', groupInfo.every((g) => !g.open && g.bodyHidden && g.expanded === 'false' && g.visibleRows === 0) && groupInfo.reduce((n, g) => n + g.totalRows, 0) === 5, JSON.stringify(groupInfo.map((g) => ({ key: g.key, open: g.open, visibleRows: g.visibleRows }))));
+  check('project sort is a separate right-aligned 「项目排序」 control', groupInfo.filter((g) => g.key !== '未归属').every((g) => g.hasProjectSort && g.sortLast && g.sortText.includes('项目排序') && JSON.stringify(g.arrowLabels) === JSON.stringify(['上移项目', '下移项目'])), JSON.stringify(groupInfo.map((g) => ({ sortText: g.sortText, labels: g.arrowLabels, last: g.sortLast }))));
+  const unassignedGroup = groupInfo.find((g) => g.key === '未归属');
+  check('unassigned group is fixed last without project sort controls', !!unassignedGroup && !unassignedGroup.hasProjectSort && unassignedGroup.fixed === '固定末尾' && unassignedGroup.unassignedNameCount === 0, JSON.stringify(unassignedGroup));
+  await shot('box-manage-collapsed.png');
+  await page.evaluate(() => document.querySelector('#box-list .box-group-head[data-project-key="p2"] .box-group-toggle').click());
+  await page.waitForTimeout(120);
+  const p2Open = await page.evaluate(() => {
+    const g = document.querySelector('#box-list .box-group[data-project-group="p2"]');
+    return {
+      open: g.classList.contains('is-open'),
+      hidden: g.querySelector('.box-group-body').hidden,
+      expanded: g.querySelector('.box-group-toggle').getAttribute('aria-expanded'),
+      rows: [...g.querySelectorAll('li.site-card')].filter((r) => r.offsetParent !== null).map((r) => r.dataset.box),
+      othersOpen: [...document.querySelectorAll('#box-list .box-group')].filter((x) => x !== g).filter((x) => x.classList.contains('is-open')).length,
+    };
+  });
+  check('click project toggle expands only that project and reveals its boxes', p2Open.open && !p2Open.hidden && p2Open.expanded === 'true' && JSON.stringify(p2Open.rows) === JSON.stringify(['乙一']) && p2Open.othersOpen === 0, JSON.stringify(p2Open));
+  await shot('box-manage-expanded.png');
+  await page.evaluate(() => document.querySelector('#box-list .box-group-head[data-project-key="p2"] .box-group-toggle').click());
+  await page.waitForTimeout(120);
+  const p2Closed = await page.evaluate(() => {
+    const g = document.querySelector('#box-list .box-group[data-project-group="p2"]');
+    return { open: g.classList.contains('is-open'), hidden: g.querySelector('.box-group-body').hidden, expanded: g.querySelector('.box-group-toggle').getAttribute('aria-expanded') };
+  });
+  check('click project toggle again collapses it', !p2Closed.open && p2Closed.hidden && p2Closed.expanded === 'false', JSON.stringify(p2Closed));
+  await page.evaluate(() => document.querySelector('#box-list .box-group-head[data-project-key="p2"] .box-group-toggle').click());
+  await page.waitForTimeout(120);
   const ledgerBoxes = await page.evaluate(() => [...document.querySelectorAll('#box-list li.site-card')].map((e) => e.dataset.box));
   check('box ledger order: 甲一 → 甲二 → 乙一 → 丙一 → 默认盒子', JSON.stringify(ledgerBoxes) === JSON.stringify(['甲一', '甲二', '乙一', '丙一', '默认盒子']), JSON.stringify(ledgerBoxes));
-  // select 甲一 box to show account drag handles
-  await page.click('#box-chips .chip:nth-of-type(2)'); // visible starts 全部 -> 甲一 is 2nd child? children includes label so :nth-of-type ambiguous; use evaluate click by text
-  await page.waitForTimeout(200);
   const boxAcct = await page.evaluate(() => [...document.querySelectorAll('#browser-list .account-card .alias')].map((e) => e.textContent));
-  check('selected box accounts sorted and filtered', JSON.stringify(boxAcct) === JSON.stringify(['甲一账号1', '甲一账号2']) || JSON.stringify(boxAcct) === JSON.stringify(['甲一账号1','甲一账号2']), JSON.stringify(boxAcct));
+  check('selected box accounts sorted and filtered', JSON.stringify(boxAcct) === JSON.stringify(['甲一账号1', '甲一账号2']), JSON.stringify(boxAcct));
+  const dragArmed = await page.evaluate(() => {
+    const card = document.querySelector('#browser-list .account-card');
+    const grip = card.querySelector('.sort-grip');
+    grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    const armed = card.draggable && card.dataset.sortArmed === '1';
+    grip.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    return { armed, disarmed: !card.draggable && !card.dataset.sortArmed };
+  });
+  check('sort grip arms only its own card, pointerup disarms', dragArmed.armed && dragArmed.disarmed, JSON.stringify(dragArmed));
+
   // drag account 甲一账号2 before 甲一账号1 via DOM drag events
-  const dragged = await page.evaluate(() => {
+  await page.evaluate(() => {
     const cards = [...document.querySelectorAll('#browser-list .account-card')];
     const src = cards[1], dst = cards[0];
     const dt = new DataTransfer();
@@ -166,13 +247,35 @@ try {
     dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
     dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
     src.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
-    return true;
   });
   await page.waitForTimeout(800);
   const afterDrag = await page.evaluate(() => [...document.querySelectorAll('#browser-list .account-card .alias')].map((e) => e.textContent));
   check('account drag reorders within box', JSON.stringify(afterDrag) === JSON.stringify(['甲一账号2', '甲一账号1']), JSON.stringify(afterDrag));
+  // box arrow up on 甲二 then down to restore
+  const upClicked = await page.evaluate(() => {
+    const row = document.querySelector('#box-list li.site-card[data-box="甲二"]');
+    const up = [...row.querySelectorAll('.sort-arrow')].find((b) => b.textContent === '↑');
+    if (!up || up.disabled) return false;
+    up.click();
+    return true;
+  });
+  await page.waitForTimeout(500);
+  const arrowUp = await page.evaluate(() => [...document.querySelectorAll('#box-list li.site-card')].map((e) => e.dataset.box));
+  check('box up arrow reorders within project', upClicked && JSON.stringify(arrowUp) === JSON.stringify(['甲二', '甲一', '乙一', '丙一', '默认盒子']), JSON.stringify(arrowUp));
+  const p2StillOpen = await page.evaluate(() => {
+    const g = document.querySelector('#box-list .box-group[data-project-group="p2"]');
+    return g.classList.contains('is-open') && !g.querySelector('.box-group-body').hidden && g.querySelectorAll('li.site-card').length === 1;
+  });
+  check('expanded project stays open after box sorting rerender', p2StillOpen);
+  await page.evaluate(() => {
+    const row = document.querySelector('#box-list li.site-card[data-box="甲二"]');
+    [...row.querySelectorAll('.sort-arrow')].find((b) => b.textContent === '↓').click();
+  });
+  await page.waitForTimeout(500);
+  const arrowDown = await page.evaluate(() => [...document.querySelectorAll('#box-list li.site-card')].map((e) => e.dataset.box));
+  check('box down arrow restores order', JSON.stringify(arrowDown) === JSON.stringify(['甲一', '甲二', '乙一', '丙一', '默认盒子']), JSON.stringify(arrowDown));
   // drag box 甲二 before 甲一 (currently displayed order)
-  const afterBoxDrag = await page.evaluate(() => {
+  await page.evaluate(() => {
     const heads = [...document.querySelectorAll('#box-list .box-group-head')];
     heads[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
     const boxes = [...document.querySelectorAll('#box-list li.site-card')];
@@ -182,7 +285,6 @@ try {
     dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
     dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
     src.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
-    return true;
   });
   await page.waitForTimeout(800);
   const boxOrder2 = await page.evaluate(() => [...document.querySelectorAll('#box-list li.site-card')].map((e) => e.dataset.box));
@@ -201,6 +303,43 @@ try {
   await page.waitForTimeout(800);
   const afterProj = await page.evaluate(() => [...document.querySelectorAll('#box-list li.site-card')].map((e) => e.dataset.box));
   check('project drag reorders groups and boxes', JSON.stringify(afterProj) === JSON.stringify(['乙一', '甲二', '甲一', '丙一', '默认盒子']), JSON.stringify(afterProj));
+  const projDownClicked = await page.evaluate(() => {
+    const head = document.querySelector('#box-list .box-group-head[data-project-key="p2"]');
+    const down = [...head.querySelectorAll('.sort-arrow')].find((b) => b.textContent === '↓');
+    if (!down || down.disabled) return false;
+    down.click();
+    return true;
+  });
+  await page.waitForTimeout(500);
+  const afterProjArrow = await page.evaluate(() => [...document.querySelectorAll('#box-list li.site-card')].map((e) => e.dataset.box));
+  check('project down arrow moves its group back', projDownClicked && JSON.stringify(afterProjArrow) === JSON.stringify(['甲二', '甲一', '乙一', '丙一', '默认盒子']), JSON.stringify(afterProjArrow));
+
+  await page.click('.tabs .tab[data-tab="boxes"]');
+  await shot('box-manage.png');
+  const dangerRows = await page.evaluate(() => [...document.querySelectorAll('#box-list li.site-card')].map((row) => ({
+    name: row.dataset.box,
+    trigger: row.querySelector('.site-actions .box-delete-trigger')?.textContent ?? '',
+    hidden: row.querySelector('.site-card-danger')?.classList.contains('hidden') ?? false,
+  })));
+  check('box delete confirmation hidden until 删除 is clicked', dangerRows.filter((r) => r.name !== '默认盒子').every((r) => r.trigger === '删除' && r.hidden), JSON.stringify(dangerRows));
+  await page.click('#new-box-btn');
+  const newBoxInitial = await page.evaluate(() => ({
+    open: !document.getElementById('new-box-modal').classList.contains('hidden'),
+    project: document.getElementById('b-project').value,
+    projects: [...document.getElementById('b-project').options].map((o) => o.textContent.trim()),
+  }));
+  check('new box opens modal with current project preselected', newBoxInitial.open && newBoxInitial.project === 'p1' && JSON.stringify(newBoxInitial.projects) === JSON.stringify(['项目甲', '项目乙', '项目丙']), JSON.stringify(newBoxInitial));
+  await shot('new-box-modal.png');
+  const siteOpts = await page.evaluate(() => {
+    const project = document.getElementById('b-project');
+    project.value = 'p2';
+    project.dispatchEvent(new Event('change', { bubbles: true }));
+    return [...document.getElementById('b-site').options].map((o) => o.textContent.trim());
+  });
+  check('new-box site options follow the selected project', siteOpts.some((x) => x.includes('站点乙')) && !siteOpts.some((x) => x.includes('站点甲') || x.includes('站点丙')), JSON.stringify(siteOpts));
+  await page.click('#new-box-cancel');
+  const closed = await page.evaluate(() => document.getElementById('new-box-modal').classList.contains('hidden'));
+  check('new box cancel closes the modal', closed);
   console.log('SERVER POSTS', JSON.stringify(hits.filter(([, , b]) => b && typeof b === 'object').slice(-6)));
   check('no page errors', errors.length === 0, JSON.stringify(errors));
 } catch (err) {

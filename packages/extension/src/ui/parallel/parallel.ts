@@ -230,6 +230,10 @@ const boxForm = document.getElementById('box-form') as HTMLFormElement;
 const bNameInput = document.getElementById('b-name') as HTMLInputElement;
 const bProjectSelect = document.getElementById('b-project') as HTMLSelectElement;
 const bSiteSelect = document.getElementById('b-site') as HTMLSelectElement;
+const newBoxBtn = document.getElementById('new-box-btn') as HTMLButtonElement;
+const newBoxModal = document.getElementById('new-box-modal') as HTMLDivElement;
+const newBoxClose = document.getElementById('new-box-close') as HTMLButtonElement;
+const newBoxCancel = document.getElementById('new-box-cancel') as HTMLButtonElement;
 const boxListEl = document.getElementById('box-list') as HTMLUListElement;
 const batchToggle = document.getElementById('batch-toggle') as HTMLButtonElement;
 const batchBar = document.getElementById('batch-bar') as HTMLDivElement;
@@ -341,10 +345,10 @@ let browserAccounts: BrowserAccount[] = [];
 let boxes: string[] = [DEFAULT_BOX_FALLBACK];
 // 删除盒子时连带删账号
 const deleteBoxAccounts = new Set<string>();
-/** 当前盒子筛选：'全部' 或盒子名；进入页面时留空，拿到状态后落到「默认盒子」 */
+/** 当前盒子：永远落在当前项目的盒子列表中；进入页面后落到第一个项目的第一个盒子 */
 let currentBox: string = '';
-/** 当前项目筛选：'全部' / 项目 id / '未归属' */
-let currentProject: string = '全部';
+/** 当前项目：项目 id 或 '未归属'；不再有“全部项目” */
+let currentProject: string = '';
 /** 批量模式与选中集 */
 let batchMode = false;
 const selectedIds = new Set<string>();
@@ -376,6 +380,8 @@ let lastBoxOptions = '';
 // 盒子台账指纹
 let lastLedgerKey = '';
 let lastBoxSiteKey = '';
+/** 盒子管理里展开的项目（key 为项目 id 或 '未归属'）；默认全部折叠，仅当前页面会话。 */
+const expandedBoxProjects = new Set<string>();
 // 盒子详情缓存指纹
 let lastBoxDetailsJson = '';
 
@@ -422,6 +428,25 @@ function accountCountOfProject(key: string): number {
   return browserAccounts.filter((a) => projectKeyOfAccount(a) === key).length;
 }
 
+function orderedProjectKeys(): string[] {
+  const keys = projects.map((p) => p.id);
+  if (projects.length === 0 || accountCountOfProject('未归属') > 0) {
+    keys.push('未归属');
+  }
+  return keys;
+}
+
+function normalizeScopeSelection(): void {
+  const keys = orderedProjectKeys();
+  if (!keys.includes(currentProject)) {
+    currentProject = keys[0] ?? '';
+  }
+  const scopedBoxes = boxesOfProject(currentProject);
+  if (!scopedBoxes.includes(currentBox)) {
+    currentBox = scopedBoxes[0] ?? '';
+  }
+}
+
 function sortGrip(label: string): HTMLButtonElement {
   const grip = document.createElement('button');
   grip.type = 'button';
@@ -430,6 +455,59 @@ function sortGrip(label: string): HTMLButtonElement {
   grip.title = label;
   grip.setAttribute('aria-label', label);
   return grip;
+}
+
+function sortArrows(
+  onMove: (dir: -1 | 1) => void,
+  canUp: boolean,
+  canDown: boolean,
+  upLabel: string = '上移',
+  downLabel: string = '下移',
+): HTMLSpanElement {
+  const arrows = document.createElement('span');
+  arrows.className = 'sort-arrows';
+  for (const [dir, text, label] of [[-1, '↑', upLabel], [1, '↓', downLabel]] as const) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sort-arrow';
+    btn.textContent = text;
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.disabled = dir === -1 ? !canUp : !canDown;
+    btn.addEventListener('click', () => onMove(dir));
+    arrows.append(btn);
+  }
+  return arrows;
+}
+
+function sortControls(
+  grip: HTMLButtonElement,
+  onMove: (dir: -1 | 1) => void,
+  canUp: boolean,
+  canDown: boolean,
+): HTMLSpanElement {
+  const wrap = document.createElement('span');
+  wrap.className = 'sort-controls';
+  wrap.append(grip, sortArrows(onMove, canUp, canDown));
+  return wrap;
+}
+
+function projectSortControls(
+  grip: HTMLButtonElement,
+  onMove: (dir: -1 | 1) => void,
+  canUp: boolean,
+  canDown: boolean,
+): HTMLSpanElement {
+  const wrap = document.createElement('span');
+  wrap.className = 'project-sort';
+  const label = document.createElement('span');
+  label.className = 'project-sort-label';
+  const text = document.createElement('span');
+  text.className = 'project-sort-text';
+  text.textContent = '项目排序';
+  label.append(grip, text);
+  wrap.append(label, sortArrows(onMove, canUp, canDown, '上移项目', '下移项目'));
+  return wrap;
 }
 
 function moveByKey(ids: string[], key: string, dir: -1 | 1): string[] | null {
@@ -454,7 +532,7 @@ function focusedOrderAfterRefresh(selector: string, attr: string, value: string)
   });
 }
 
-async function commitProjectOrder(ids: string[]): Promise<void> {
+async function commitProjectOrder(ids: string[], focusKey: string = ids[0] ?? ''): Promise<void> {
   projects = projects.slice().sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   lastSitesKey = '';
   renderSiteTree(buildSiteRows());
@@ -463,10 +541,10 @@ async function commitProjectOrder(ids: string[]): Promise<void> {
     alert(`保存排序失败：${res.kind === 'par.reorderProjects' && !res.result.ok ? res.result.error : '无响应'}`);
   }
   await refreshAll();
-  focusedOrderAfterRefresh('#box-list .box-group-head[data-project-key]', 'data-project-key', ids[0] ?? '');
+  focusedOrderAfterRefresh('#box-list .box-group-head[data-project-key]', 'data-project-key', focusKey);
 }
 
-async function commitBoxOrder(projectKey: string, ids: string[]): Promise<void> {
+async function commitBoxOrder(projectKey: string, ids: string[], focusKey: string = ids[0] ?? ''): Promise<void> {
   const wanted = new Set(ids);
   let cursor = 0;
   boxes = boxes.map((name) => (wanted.has(name) ? ids[cursor++] : name));
@@ -478,15 +556,16 @@ async function commitBoxOrder(projectKey: string, ids: string[]): Promise<void> 
     alert(`保存排序失败：${res.kind === 'par.reorderBoxes' && !res.result.ok ? res.result.error : '无响应'}`);
   }
   await refreshAll();
-  focusedOrderAfterRefresh('#box-list li.site-card[data-box]', 'data-box', ids[0] ?? '');
+  focusedOrderAfterRefresh('#box-list li.site-card[data-box]', 'data-box', focusKey);
 }
 
-async function commitAccountOrder(box: string, ids: string[]): Promise<void> {
+async function commitAccountOrder(box: string, ids: string[], focusKey: string = ids[0] ?? ''): Promise<void> {
   const res = await send({ kind: 'par.reorderAccounts', box, ids });
   if (!(res.kind === 'par.reorderAccounts' && res.result.ok)) {
     alert(`保存排序失败：${res.kind === 'par.reorderAccounts' && !res.result.ok ? res.result.error : '无响应'}`);
   }
   await refreshAll();
+  focusedOrderAfterRefresh('#browser-list li.account-card[data-sort-group]', 'data-id', focusKey);
 }
 
 async function loadBrowserAccounts(): Promise<void> {
@@ -575,21 +654,11 @@ async function loadAtomicState(): Promise<boolean> {
   if (!boxes.includes(defaultBox)) {
     boxes.push(defaultBox);
   }
-  if (currentBox === '' || !boxes.includes(currentBox)) {
-    currentBox = '全部';
-  }
-  if (currentProject !== '全部' && currentProject !== '未归属'
-      && !state.projects?.some((p) => p.id === currentProject)) {
-    currentProject = '全部';
-    currentBox = '全部';
-  }
   boxDetail = new Map(state.boxes.map((b) => [b.name, b]));
-  if (currentProject !== '全部' && currentBox !== '全部' && projectKeyOfBox(currentBox) !== currentProject) {
-    currentBox = '全部';
-  }
   disabledBoxes = state.boxes.filter((b) => b.disabled).map((b) => b.name).sort();
   cloudSites = state.sites.filter((s) => !isCloudHost(s.host));
   projects = Array.isArray(state.projects) ? [...state.projects].sort((a, b) => a.sortOrder - b.sortOrder) : [];
+  normalizeScopeSelection();
   siteNames = Object.fromEntries(
     cloudSites.map((s) => [s.host, { name: s.name, displayName: s.displayName }]),
   );
@@ -636,8 +705,7 @@ function renderBrowserAccounts(): void {
   browserListEl.classList.toggle('batch-on', batchMode);
 
   const filtered = browserAccounts.filter((a) =>
-    (currentProject === '全部' || projectKeyOfAccount(a) === currentProject)
-    && (currentBox === '全部' || boxOf(a) === currentBox));
+    projectKeyOfAccount(a) === currentProject && boxOf(a) === currentBox);
 
   if (!filtered.length) {
     const li = document.createElement('li');
@@ -647,7 +715,7 @@ function renderBrowserAccounts(): void {
     ico.textContent = '🗂️';
     const tip = document.createElement('div');
     tip.textContent = browserAccounts.length
-      ? '这个筛选条件下还没有账号。'
+      ? '这个盒子里还没有账号。'
       : cloudAuthorized
         ? '云端账号库还是空的，点右上角「＋ 添加账号」。'
         : '云端登录已失效：请点上方「重新登录」恢复后再添加账号。';
@@ -656,14 +724,14 @@ function renderBrowserAccounts(): void {
     return;
   }
 
-  const canSort = currentBox !== '全部' && currentBox !== '' && !batchMode;
+  const canSort = currentBox !== '' && !batchMode;
   for (const a of filtered) {
     const li = document.createElement('li');
     li.className = 'account-card' + (selectedIds.has(a.id) ? ' selected' : '');
     li.style.setProperty('--accent', a.color);
     li.dataset.id = a.id;
     if (canSort) {
-      li.draggable = true;
+      li.draggable = false;
       li.dataset.sortGroup = boxOf(a);
     }
 
@@ -726,7 +794,7 @@ function renderBrowserAccounts(): void {
         const next = moveByKey(ids, a.id, e.key === 'ArrowUp' ? -1 : 1);
         if (next) {
           e.preventDefault();
-          void commitAccountOrder(currentBox, next);
+          void commitAccountOrder(currentBox, next, a.id);
         }
       });
       head.append(grip);
@@ -1070,6 +1138,18 @@ async function reconcileBoxesWithCloud(): Promise<void> {
     patch[LOCAL_KEYS.boxList] = boxes.filter((b) => b !== defaultBox && !used.has(b));
   }
 
+  if (cloudBoxes) {
+    const cloudOrder = [...new Set(cloudBoxes.map((b) => b.name))];
+    const known = new Set(cloudOrder);
+    boxes = [...cloudOrder, ...boxes.filter((b) => !known.has(b))];
+    if (!boxes.includes(defaultBox)) {
+      boxes.push(defaultBox);
+    }
+    setStat('stat-boxes', boxes.length);
+    const used = new Set(browserAccounts.map((a) => boxOf(a)));
+    patch[LOCAL_KEYS.boxList] = boxes.filter((b) => b !== defaultBox && !used.has(b));
+  }
+
   if (Object.keys(patch).length) {
     await chrome.storage.local.set(patch);
   }
@@ -1093,13 +1173,12 @@ function selectProjectFilter(key: string): void {
     return;
   }
   currentProject = key;
-  if (currentBox !== '全部' && !boxesOfProject(key).includes(currentBox)) {
-    currentBox = '全部';
-  }
+  currentBox = boxesOfProject(key)[0] ?? '';
   lastListKey = '';
   lastChipsKey = '';
   lastProjectChipsKey = '';
   lastHostOptions = '';
+  lastBoxOptions = '';
   renderProjectChips();
   renderBoxChips();
   renderBrowserAccounts();
@@ -1108,9 +1187,10 @@ function selectProjectFilter(key: string): void {
 }
 
 function renderProjectChips(): void {
+  const keys = orderedProjectKeys();
   const entries = projects.map((p) => [p.id, p.name, accountCountOfProject(p.id)] as const);
   const un = accountCountOfProject('未归属');
-  const key = JSON.stringify([currentProject, entries, un, browserAccounts.length, boxes.length]);
+  const key = JSON.stringify([currentProject, keys, entries, un, browserAccounts.length, boxes.length]);
   if (key === lastProjectChipsKey) {
     return;
   }
@@ -1134,11 +1214,10 @@ function renderProjectChips(): void {
     chip.addEventListener('click', () => selectProjectFilter(id));
     projectChipsEl.append(chip);
   };
-  addChip('全部', '全部项目', browserAccounts.length);
   for (const [id, name, count] of entries) {
     addChip(id, name, count);
   }
-  if (un > 0) {
+  if (keys.includes('未归属')) {
     addChip('未归属', '未归属', un);
   }
 }
@@ -1146,6 +1225,9 @@ function renderProjectChips(): void {
 function renderBoxChips(): void {
   setStat('stat-boxes', boxes.length);
   const visible = boxesOfProject(currentProject);
+  if (!visible.includes(currentBox)) {
+    currentBox = visible[0] ?? '';
+  }
   const key = JSON.stringify([
     currentProject,
     visible,
@@ -1170,24 +1252,6 @@ function renderBoxChips(): void {
       ? d.count
       : browserAccounts.filter((a) => boxOf(a) === name).length;
   };
-
-  const all = document.createElement('button');
-  all.type = 'button';
-  all.className = 'chip' + (currentBox === '全部' ? ' active' : '');
-  const allLabel = document.createElement('span');
-  allLabel.textContent = '全部';
-  const allN = document.createElement('span');
-  allN.className = 'chip-n';
-  allN.textContent = String(visible.reduce((n, name) => n + countOf(name), 0));
-  all.append(allLabel, allN);
-  all.addEventListener('click', () => {
-    currentBox = '全部';
-    lastListKey = '';
-    renderBoxChips();
-    renderBrowserAccounts();
-    void fillBoxOptions();
-  });
-  boxChipsEl.append(all);
 
   for (const name of visible) {
     const off = isBoxDisabled(name);
@@ -1236,6 +1300,7 @@ async function createBoxFromForm(): Promise<void> {
   }
   const created = res.result.data.name;
   bNameInput.value = '';
+  closeNewBoxModal();
   const siteId = bSiteSelect.value;
   if (siteId) {
     const bind = await send({ kind: 'par.bindBoxSite', name: created, siteId });
@@ -1248,6 +1313,9 @@ async function createBoxFromForm(): Promise<void> {
   lastProjectChipsKey = '';
   lastBoxOptions = '';
   lastLedgerKey = '';
+  expandedBoxProjects.add(projectId);
+  currentProject = projectId;
+  currentBox = created;
   await refreshAll();
 }
 
@@ -1282,32 +1350,65 @@ function renderBoxLedger(): void {
   if (boxesOfProject('未归属').length) {
     groups.push({ key: '未归属', name: '未归属', index: 0 });
   }
+  const visibleProjectIds = groups
+    .filter((g) => g.key !== '未归属' && boxesOfProject(g.key).length > 0)
+    .map((g) => g.key);
   for (const group of groups) {
     const names = boxesOfProject(group.key);
+    const projectIds = projects.slice().sort((a, b) => a.sortOrder - b.sortOrder).map((p) => p.id);
+    const shiftProject = (dir: -1 | 1): string[] | null => {
+      const visibleNext = moveByKey(visibleProjectIds, group.key, dir);
+      if (!visibleNext) {
+        return null;
+      }
+      let cursor = 0;
+      return projectIds.map((id) => (visibleProjectIds.includes(id) ? visibleNext[cursor++] : id));
+    };
     if (!names.length) {
       continue;
     }
-    const header = document.createElement('li');
+    const isProject = group.key !== '未归属';
+    const expanded = expandedBoxProjects.has(group.key);
+    const groupEl = document.createElement('li');
+    groupEl.className = 'box-group' + (expanded ? ' is-open' : '') + (isProject ? '' : ' is-unassigned');
+    groupEl.dataset.projectGroup = group.key;
+    const header = document.createElement('div');
     header.className = 'box-group-head';
     header.dataset.projectKey = group.key;
-    if (group.key !== '未归属') {
-      header.draggable = true;
-    }
-    if (group.key !== '未归属') {
+    const listId = isProject ? `box-group-${group.key}` : 'box-group-unassigned';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'box-group-toggle';
+    toggle.title = expanded ? '收起盒子' : '展开盒子';
+    toggle.setAttribute('aria-label', `${expanded ? '收起' : '展开'}${group.name}`);
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-controls', listId);
+    toggle.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+    header.append(toggle);
+    let projectSort: HTMLSpanElement | null = null;
+    if (isProject) {
       const grip = sortGrip('拖动项目排序；聚焦后按 ↑ / ↓ 移动');
       grip.dataset.sortRole = 'project';
       grip.addEventListener('keydown', (e) => {
         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') {
           return;
         }
-        const ids = projects.slice().sort((a, b) => a.sortOrder - b.sortOrder).map((p) => p.id);
-        const next = moveByKey(ids, group.key, e.key === 'ArrowUp' ? -1 : 1);
+        const next = shiftProject(e.key === 'ArrowUp' ? -1 : 1);
         if (next) {
           e.preventDefault();
-          void commitProjectOrder(next);
+          void commitProjectOrder(next, group.key);
         }
       });
-      header.append(grip);
+      const moveProject = (dir: -1 | 1): void => {
+        const next = shiftProject(dir);
+        if (next) {
+          void commitProjectOrder(next, group.key);
+        }
+      };
+      const visibleIndex = visibleProjectIds.indexOf(group.key);
+      projectSort = projectSortControls(
+        grip, moveProject, visibleIndex > 0, visibleIndex < visibleProjectIds.length - 1,
+      );
       const badge = document.createElement('span');
       badge.className = 'box-group-index';
       badge.textContent = `项目 ${String(group.index).padStart(2, '0')}`;
@@ -1324,17 +1425,62 @@ function renderBoxLedger(): void {
     const meta = document.createElement('span');
     meta.className = 'box-group-meta';
     meta.textContent = `${names.length} 个盒子 · ${accountCountOfProject(group.key)} 个账号`;
-    header.append(title, meta);
-    boxListEl.append(header);
+    header.append(...(isProject ? [title, meta] : [meta]));
+    if (projectSort) {
+      header.append(projectSort);
+    } else {
+      const fixed = document.createElement('span');
+      fixed.className = 'box-group-fixed';
+      fixed.textContent = '固定末尾';
+      header.append(fixed);
+    }
+    const setExpanded = (open: boolean): void => {
+      if (open) {
+        expandedBoxProjects.add(group.key);
+      } else {
+        expandedBoxProjects.delete(group.key);
+      }
+      groupEl.classList.toggle('is-open', open);
+      groupBody.hidden = !open;
+      toggle.title = open ? '收起盒子' : '展开盒子';
+      toggle.setAttribute('aria-label', `${open ? '收起' : '展开'}${group.name}`);
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    toggle.addEventListener('click', () => setExpanded(!expandedBoxProjects.has(group.key)));
+    header.addEventListener('click', (e) => {
+      const target = e.target;
+      if (target instanceof Element && target.closest('button, a, input, select, textarea, label, .project-sort')) {
+        return;
+      }
+      setExpanded(!expandedBoxProjects.has(group.key));
+    });
+    const groupBody = document.createElement('div');
+    groupBody.className = 'box-group-body';
+    groupBody.hidden = !expanded;
+    const listHead = document.createElement('div');
+    listHead.className = 'box-group-list-head';
+    const listTitle = document.createElement('span');
+    listTitle.className = 'box-group-list-title';
+    listTitle.textContent = isProject ? '本项目盒子' : '未归属盒子';
+    const listCount = document.createElement('span');
+    listCount.className = 'box-group-list-count';
+    listCount.textContent = String(names.length);
+    const listHint = document.createElement('span');
+    listHint.className = 'box-group-list-hint';
+    listHint.textContent = isProject ? '拖动左侧手柄调整盒内顺序' : '';
+    listHead.append(listTitle, listCount, listHint);
+    const groupList = document.createElement('ul');
+    groupList.className = 'box-group-list plain';
+    groupList.id = listId;
 
-    for (const name of names) {
+    for (const [index, name] of names.entries()) {
       const d = boxDetail.get(name);
       const off = isBoxDisabled(name);
       const li = document.createElement('li');
       li.className = 'site-card';
       li.dataset.box = name;
       li.dataset.projectKey = group.key;
-      li.draggable = true;
+      li.draggable = false;
 
       const head = document.createElement('div');
       head.className = 'site-card-head';
@@ -1344,13 +1490,23 @@ function renderBoxLedger(): void {
         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') {
           return;
         }
-        const next = moveByKey(boxesOfProject(group.key), name, e.key === 'ArrowUp' ? -1 : 1);
+        const next = moveByKey(names, name, e.key === 'ArrowUp' ? -1 : 1);
         if (next) {
           e.preventDefault();
-          void commitBoxOrder(group.key, next);
+          void commitBoxOrder(group.key, next, name);
         }
       });
-      head.append(grip);
+      const moveBox = (dir: -1 | 1): void => {
+        const next = moveByKey(names, name, dir);
+        if (next) {
+          void commitBoxOrder(group.key, next, name);
+        }
+      };
+      head.append(sortControls(grip, moveBox, index > 0, index < names.length - 1));
+      const order = document.createElement('span');
+      order.className = 'box-order';
+      order.textContent = String(index + 1).padStart(2, '0');
+      head.append(order);
       const alias = document.createElement('div');
       alias.className = 'site-card-name';
       alias.textContent = name;
@@ -1434,13 +1590,22 @@ function renderBoxLedger(): void {
             actions.append(un);
           }
         }
+        if (d.deletable) {
+          const btn = document.createElement('button');
+          btn.className = 'btn-ghost btn-sm box-delete-trigger';
+          btn.type = 'button';
+          btn.textContent = '删除';
+          btn.title = '删除盒子…';
+          btn.setAttribute('aria-expanded', 'false');
+          actions.append(btn);
+        }
       }
 
       li.append(head, domain, count, actions);
 
       if (d?.deletable) {
         const danger = document.createElement('div');
-        danger.className = 'site-card-danger';
+        danger.className = 'site-card-danger hidden';
         if (accountCount > 0) {
           const label = document.createElement('label');
           label.className = 'check-row site-card-delete-check';
@@ -1466,10 +1631,20 @@ function renderBoxLedger(): void {
         del.addEventListener('click', () => void removeBoxFlow(name));
         danger.append(del);
         li.append(danger);
+        const trigger = actions.querySelector<HTMLButtonElement>('.box-delete-trigger');
+        trigger?.addEventListener('click', () => {
+          danger.classList.toggle('hidden');
+          const open = !danger.classList.contains('hidden');
+          trigger.setAttribute('aria-expanded', String(open));
+          trigger.textContent = open ? '收起' : '删除';
+        });
       }
 
-      boxListEl.append(li);
+      groupList.append(li);
     }
+    groupBody.append(listHead, groupList);
+    groupEl.append(header, groupBody);
+    boxListEl.append(groupEl);
   }
 }
 
@@ -1539,6 +1714,30 @@ function fillBoxSiteOptions(): void {
     bSiteSelect.value = keep;
   }
 }
+
+function openNewBoxModal(): void {
+  lastBoxSiteKey = '';
+  fillBoxProjectOptions();
+  if (currentProject !== '未归属' && projects.some((p) => p.id === currentProject)) {
+    bProjectSelect.value = currentProject;
+  }
+  fillBoxSiteOptions();
+  newBoxModal.classList.remove('hidden');
+  requestAnimationFrame(() => bNameInput.focus());
+}
+
+function closeNewBoxModal(): void {
+  newBoxModal.classList.add('hidden');
+}
+
+newBoxBtn.addEventListener('click', openNewBoxModal);
+newBoxClose.addEventListener('click', closeNewBoxModal);
+newBoxCancel.addEventListener('click', closeNewBoxModal);
+newBoxModal.addEventListener('click', (e) => {
+  if (e.target === newBoxModal) {
+    closeNewBoxModal();
+  }
+});
 
 // 禁用/启用盒子（写云端）
 async function toggleBoxFlow(name: string): Promise<void> {
@@ -1803,7 +2002,7 @@ function openBoxChooser(ids: string[]): void {
   }
   pendingMoveIds = ids;
   const first = browserAccounts.find((a) => a.id === ids[0]);
-  modalPick = currentBox !== '全部' ? currentBox : first ? boxOf(first) : DEFAULT_BOX_FALLBACK;
+  modalPick = currentBox || (first ? boxOf(first) : DEFAULT_BOX_FALLBACK);
   boxModalNew.value = '';
   renderBoxModalList();
   boxModal.classList.remove('hidden');
@@ -1838,7 +2037,7 @@ boxModalNew.addEventListener('input', () => {
     renderBoxModalList();
   } else {
     const first = browserAccounts.find((a) => a.id === pendingMoveIds[0]);
-    modalPick = currentBox !== '全部' ? currentBox : first ? boxOf(first) : DEFAULT_BOX_FALLBACK;
+    modalPick = currentBox || (first ? boxOf(first) : DEFAULT_BOX_FALLBACK);
     renderBoxModalList();
   }
 });
@@ -1864,8 +2063,9 @@ boxModalOk.addEventListener('click', () => {
       await saveBoxes();
       lastBoxOptions = '';
     }
-    if (currentBox !== '全部' && currentBox !== target) {
+    if (currentBox !== target) {
       currentBox = target;
+      currentProject = projectKeyOfBox(target);
     }
     selectedIds.clear();
     lastChipsKey = '';
@@ -1886,6 +2086,10 @@ document.addEventListener('keydown', (e) => {
   }
   if (!addAccountModal.classList.contains('hidden')) {
     closeAddAccountModal();
+    return;
+  }
+  if (!newBoxModal.classList.contains('hidden')) {
+    closeNewBoxModal();
     return;
   }
   if (!siteModal.classList.contains('hidden')) {
@@ -2546,6 +2750,7 @@ function countAccountsFor(displayHost: string): number {
 async function loadSites(): Promise<void> {
   await refreshSiteNames();
   await refreshProjects();
+  normalizeScopeSelection();
 
   // 构造站点行
   const rows = buildSiteRows();
@@ -2619,13 +2824,10 @@ async function refreshSiteNames(): Promise<boolean> {
 
 // 拉项目清单（优先用原子状态里的；没有就单独问一次，旧服务端会返回 null）
 async function refreshProjects(): Promise<void> {
-  if (projects.length) {
-    return;
-  }
   try {
     const res = await send({ kind: 'par.projects' });
     if (res.kind === 'par.projects' && res.result.ok && Array.isArray(res.result.data)) {
-      projects = res.result.data;
+      projects = [...res.result.data].sort((a, b) => a.sortOrder - b.sortOrder);
     }
   } catch (e) {
     log.warn('拉取项目清单失败（按未分组渲染）：%s', e instanceof Error ? e.message : String(e));
@@ -3501,11 +3703,9 @@ async function fillSiteOptions(): Promise<void> {
   // 重建站点行数据
   const allRows = buildSiteRows();
   const known = new Set(projects.map((p) => p.id));
-  const rows = currentProject === '全部'
-    ? allRows
-    : allRows.filter((r) => currentProject === '未归属'
-      ? !r.projectId || !known.has(r.projectId)
-      : r.projectId === currentProject);
+  const rows = allRows.filter((r) => currentProject === '未归属'
+    ? !r.projectId || !known.has(r.projectId)
+    : r.projectId === currentProject);
   const key = JSON.stringify([currentProject, rows.map((r) => [r.host, r.title])]);
   if (key === lastHostOptions && pHostSelect.options.length) {
     return;
@@ -3520,9 +3720,7 @@ async function fillSiteOptions(): Promise<void> {
     empty.value = '';
     empty.disabled = true;
     empty.selected = true;
-    empty.textContent = currentProject === '全部'
-      ? '（还没有站点 —— 请在「项目管理」添加）'
-      : '（这个项目下还没有站点）';
+    empty.textContent = '（这个项目下还没有站点）';
     pHostSelect.append(empty);
     return;
   }
@@ -3570,7 +3768,7 @@ async function fillSiteOptions(): Promise<void> {
 }
 
 async function fillBoxOptions(): Promise<void> {
-  const visible = currentProject === '全部' ? boxes : boxesOfProject(currentProject);
+  const visible = boxesOfProject(currentProject);
   const key = JSON.stringify([
     currentProject,
     visible.map((name) => [name, boxDetail.get(name)?.sortOrder ?? '', boxDetail.get(name)?.projectId ?? '']),
@@ -3602,7 +3800,7 @@ async function fillBoxOptions(): Promise<void> {
   pBoxSelect.value =
     prevBox && visible.includes(prevBox)
       ? prevBox
-      : currentBox !== '全部' && visible.includes(currentBox)
+      : currentBox && visible.includes(currentBox)
         ? currentBox
         : last && visible.includes(last)
           ? last
@@ -3631,8 +3829,7 @@ function fillBoxProjectOptions(): void {
   }
   const preferred = prev && projects.some((p) => p.id === prev)
     ? prev
-    : currentProject !== '全部' && currentProject !== '未归属'
-      && projects.some((p) => p.id === currentProject)
+    : currentProject !== '未归属' && projects.some((p) => p.id === currentProject)
       ? currentProject
       : projects[0]!.id;
   bProjectSelect.value = preferred;
@@ -4102,8 +4299,7 @@ function renderAuthBar(): void {
   loginMaskEl.classList.toggle('hidden', cloudAuthorized);
 
   // ④ 说明文案：**只有云端一种形态**，不再分叉
-  parHintEl.textContent =
-    '页签名即该账号所有标签页的标题；密码存放在云端账号库（服务端加密），本机不落明文。';
+  parHintEl.textContent = '页签名用于标签页标题；密码加密保存在云端账号库。';
 }
 
 // 提示条唯一渲染点
@@ -4511,6 +4707,8 @@ async function refreshAll(): Promise<void> {
     await step('账号', loadBrowserAccounts);   // ★ 这一步必须**无论如何**都跑到
     await step('盒子对账', reconcileBoxesWithCloud);
     await step('站点', loadSites);
+    normalizeScopeSelection();
+    renderBrowserAccounts();
   } else {
     setStat('stat-accounts', browserAccounts.length);
     const onlineCount = browserAccounts.filter((a) => a.tabIds.length > 0).length;
@@ -4547,7 +4745,7 @@ function sortableElementOf(target: EventTarget | null): HTMLElement | null {
   }
   return target.closest<HTMLElement>(
     '#browser-list li.account-card[data-sort-group], #box-list li.site-card[data-box], '
-    + '#box-list li.box-group-head[data-project-key]',
+    + '#box-list .box-group-head[data-project-key]',
   );
 }
 
@@ -4558,7 +4756,7 @@ function sortDragInfoOf(el: HTMLElement): SortDragInfo | null {
   if (el.matches('#box-list li.site-card[data-box]')) {
     return { kind: 'box', key: el.dataset.box ?? '', group: el.dataset.projectKey ?? '' };
   }
-  if (el.matches('#box-list li.box-group-head[data-project-key]') && el.dataset.projectKey !== '未归属') {
+  if (el.matches('#box-list .box-group-head[data-project-key]') && el.dataset.projectKey !== '未归属') {
     return { kind: 'project', key: el.dataset.projectKey ?? '', group: 'projects' };
   }
   return null;
@@ -4573,9 +4771,30 @@ function clearSortDragMarks(): void {
   clearSortMark('#browser-list li.account-card', 'drop-target');
   clearSortMark('#box-list li.site-card', 'dragging');
   clearSortMark('#box-list li.site-card', 'drop-target');
-  clearSortMark('#box-list li.box-group-head', 'dragging');
-  clearSortMark('#box-list li.box-group-head', 'drop-target');
+  clearSortMark('#box-list .box-group-head', 'dragging');
+  clearSortMark('#box-list .box-group-head', 'drop-target');
+  clearSortMark('#box-list .box-group', 'dragging');
 }
+
+function disarmSortDrag(): void {
+  document.querySelectorAll<HTMLElement>('[data-sort-armed]').forEach((el) => {
+    el.draggable = false;
+    delete el.dataset.sortArmed;
+  });
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (!(e.target instanceof Element) || !e.target.closest('.sort-grip')) {
+    return;
+  }
+  const el = sortableElementOf(e.target);
+  if (el) {
+    el.draggable = true;
+    el.dataset.sortArmed = '1';
+  }
+});
+
+document.addEventListener('pointerup', disarmSortDrag);
 
 function moveKeyToIndex(ids: string[], key: string, targetKey: string): string[] | null {
   const from = ids.indexOf(key);
@@ -4600,6 +4819,9 @@ document.addEventListener('dragstart', (e) => {
   }
   sortDrag = info;
   el.classList.add('dragging');
+  if (info.kind === 'project') {
+    el.closest<HTMLElement>('.box-group')?.classList.add('dragging');
+  }
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', info.key);
@@ -4613,7 +4835,7 @@ document.addEventListener('dragover', (e) => {
   const el = sortableElementOf(e.target);
   clearSortMark('#browser-list li.account-card', 'drop-target');
   clearSortMark('#box-list li.site-card', 'drop-target');
-  clearSortMark('#box-list li.box-group-head', 'drop-target');
+  clearSortMark('#box-list .box-group-head', 'drop-target');
   if (!el) {
     return;
   }
@@ -4644,6 +4866,7 @@ document.addEventListener('drop', (e) => {
   const from = sortDrag;
   sortDrag = null;
   clearSortDragMarks();
+  disarmSortDrag();
   const ids = from.kind === 'project'
     ? projects.map((p) => p.id)
     : from.kind === 'box'
@@ -4654,11 +4877,11 @@ document.addEventListener('drop', (e) => {
     return;
   }
   if (from.kind === 'project') {
-    void commitProjectOrder(next);
+    void commitProjectOrder(next, from.key);
   } else if (from.kind === 'box') {
-    void commitBoxOrder(from.group, next);
+    void commitBoxOrder(from.group, next, from.key);
   } else {
-    void commitAccountOrder(from.group, next);
+    void commitAccountOrder(from.group, next, from.key);
   }
 });
 
@@ -4668,6 +4891,7 @@ document.addEventListener('dragend', () => {
   }
   sortDrag = null;
   clearSortDragMarks();
+  disarmSortDrag();
 });
 
 exportDiagBtn.addEventListener('click', () => {
