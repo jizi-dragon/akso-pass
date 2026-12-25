@@ -14,12 +14,13 @@
 | [`reviewer-notes.md`](reviewer-notes.md) | 给审核员的测试步骤模板（提交前必须补齐真实测试账号） |
 | [`submission-guide.md`](submission-guide.md) | 提交操作顺序、上传前核对、需要开发者本人完成的事项 |
 | [`screenshots/`](screenshots/) | 5 张 1280×800 截图，顺序可直接按文件名使用 |
+| [`promo-440x280.png`](promo-440x280.png) / [`promo-1400x560.png`](promo-1400x560.png) | 可选的商店宣传图（小图 / 宽幅 Marquee），按 Dashboard 是否提供该栏位使用 |
 
 ## 本轮已完成
 
 - 线上隐私政策更新并验证：<https://www.dragonrain.top/privacy/akso-pass>，生效日期 **2026-12-25**；已写明 DeepSeek API Key 保存在 `chrome.storage.local`、更新/重载/重启后仍保留。
 - `npm run pack` 已生成官方命名的 4.9.17 商店安装包（构建产物）与 `release/akso-pass-4.9.17.zip.sha256`、`release/latest.json`。
-- 配齐 5 张 **1280×800** 的实测界面截图。截图来自加载真实 `dist/` 的隔离测试配置，使用合成演示数据，不包含真实账号/凭据/站点。
+- 配齐 5 张 **1280×800** 的实测界面截图 + 2 张可选宣传图（440×280 / 1400×560）。截图来自加载真实 `dist/` 的隔离测试配置，使用合成演示数据，不包含真实账号/凭据/站点。
 - 完成提交文案、权限说明、数据披露问卷草案与审核员测试步骤模板。
 
 ## 提交前仍需开发者本人确认（不能由助手代办）

@@ -31,6 +31,7 @@
 1. Dashboard →「新增项目 / New item」→ 上传 `release/akso-pass-4.9.17.zip`（确保是本地刚打的包，不是仓库源码目录或旧 zip）。
 2. **Store listing（商品详情）**：逐项粘贴 [`listing.md`](listing.md) 的名称、简短说明、详细说明、单一用途；类别选 Productivity；语言中文（简体）；隐私政策 URL 用 <https://www.dragonrain.top/privacy/akso-pass>。
 3. **Graphic assets（图片素材）**：上传 `docs/store/screenshots/` 下 5 张图（1280×800）。若 Dashboard 要求截图顺序：01 账号中心 → 02 盒子管理 → 03 添加账号 → 04 翻译 → 05 自动截图。不要在截图里放真实数据。
+   - 可选宣传图：`docs/store/promo-440x280.png`（小宣传图）、`docs/store/promo-1400x560.png`（宽幅 Marquee）；Dashboard 显示对应栏位时可直接上传。
 4. **Permissions / 权限理由**：从 [`permissions.md`](permissions.md) 粘贴每项理由；重点解释 `tabs`、`cookies`、`webNavigation` 与 optional host 的按站点授权。
 5. **Privacy practices（隐私实践）**：按 [`data-disclosure.md`](data-disclosure.md) 勾选并粘贴；Limited Use 声明全部确认；`Remote code` 选择“不使用远程代码”。
 6. **Distribution（分发）**：Public、免费；选择你要发布的国家/地区。
