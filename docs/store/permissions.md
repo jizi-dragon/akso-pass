@@ -41,7 +41,7 @@
 | `content_scripts` | 默认不注册任何站点常驻脚本；用户同意隐私告知并授予某站点后才由 `chrome.scripting.registerContentScripts` 按需注册与授权站点匹配的脚本。 |
 | `web_accessible_resources` | 只向已授权页面暴露翻译控件/样式等本地静态资源；不暴露可远程加载的脚本。 |
 | `commands` | `Alt+Q` 账号轮盘、`Alt+W`（可选状态快捷键）、`Alt+1` 常用页面、`Ctrl+X` 取译文（仅在翻译面板；用户可在浏览器设置中改键）。 |
-| `key` | 仅本地开发版 `dist/manifest.json` 带有固定公钥；`npm run pack` 的 `stage()` **会移除 `key`**，商店上传包不含它。 |
+| `key` | 本地开发版 `dist/manifest.json` 带有固定公钥；默认 `npm run pack` 的 `stage()` 会移除 `key`，商店上传包不含它。站外自更新包由 `npm run release` 以 `pack --keep-key` 生成，**必须保留 `key`**；否则更新重载后扩展 ID 变化，`chrome.storage.local` 中的数据会丢失。 |
 | `update_url` | 不写；Chrome Web Store 安装版仍走商店更新。4.9.20 的站外解压版另有个人中心自更新（见下）。 |
 
 ## 远程代码与审核员备注

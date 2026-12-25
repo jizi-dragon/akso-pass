@@ -1,5 +1,5 @@
 // 打扩展发布包：dist 全量 + 安装说明
-// 开关：--no-build 跳过构建，--check 校验包
+// 开关：--no-build 跳过构建，--keep-key 保留 manifest.key（站外自更新发布包用），--check 校验包
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, cpSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
@@ -63,7 +63,7 @@ function manifestFiles(manifest) {
   return [...files]
 }
 
-function stage(target) {
+function stage(target, keepKey) {
   const root = join(target)
   rmSync(root, { recursive: true, force: true })
   mkdirSync(root, { recursive: true })
@@ -72,7 +72,7 @@ function stage(target) {
   const manifestPath = join(root, 'manifest.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   // 开发用的公钥只用于本地装包时保持稳定扩展 ID；上架包由商店分配 ID，不带 key。
-  if (Object.hasOwn(manifest, 'key')) {
+  if (!keepKey && Object.hasOwn(manifest, 'key')) {
     delete manifest.key
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   }
@@ -94,11 +94,11 @@ function assertClean(root) {
   if (!existsSync(join(root, 'INSTALL.md'))) throw new Error('缺 INSTALL.md')
 }
 
-function pack(version) {
+function pack(version, keepKey) {
   if (!existsSync(join(DIST, 'manifest.json'))) throw new Error('缺少 dist/manifest.json，先跑 npm run build')
   const stageDir = join(RELEASE_DIR, '.stage')
   rmSync(stageDir, { recursive: true, force: true })
-  const root = stage(stageDir)
+  const root = stage(stageDir, keepKey)
   assertClean(root)
   const files = walk(root)
   const pkg = `akso-pass-${version}`
@@ -153,5 +153,5 @@ if (checkIndex >= 0) {
   if (!args.includes('--no-build')) build()
   const version = readVersion()
   mkdirSync(RELEASE_DIR, { recursive: true })
-  pack(version)
+  pack(version, args.includes('--keep-key'))
 }

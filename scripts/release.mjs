@@ -1,5 +1,6 @@
 // 一条命令发布：打包 → 传 COS → 更新 akso-cloud 下载清单 → 部署 → 线上校验
 // 用法：npm run release [-- --no-pack]
+// 站外自更新包必须保留 manifest.key，否则重载后扩展 ID 会变化并丢失 chrome.storage 本地数据。
 // 环境变量：AKSO_COS_SECRET_ID / AKSO_COS_SECRET_KEY（必需）；AKSO_CLOUD_DIR、AKSO_SERVER、AKSO_SSH_KEY 可选
 import { execFileSync, execSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -22,7 +23,7 @@ function assert(condition, message) {
   if (!condition) throw new Error(message)
 }
 
-if (!args.includes('--no-pack')) execSync('npm run pack', { cwd: ROOT, stdio: 'inherit' })
+if (!args.includes('--no-pack')) execSync('npm run pack -- --keep-key', { cwd: ROOT, stdio: 'inherit' })
 
 const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
 const zipName = `${PRODUCT}-${version}.zip`
