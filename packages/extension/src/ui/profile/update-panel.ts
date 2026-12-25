@@ -486,24 +486,48 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
       progress = 0;
       progressText = '正在获取更新包下载地址…';
       render();
+      // 云端清单可能在页面检查之后被重新发布；下载前强制回查，避免用旧大小/SHA 校验新 ZIP。
+      const freshRes = await send({ kind: 'update.check', force: true }, 20_000);
+      if (freshRes.kind !== 'update.check' || !freshRes.result.ok) {
+        const detail = freshRes.kind === 'update.check' && !freshRes.result.ok ? freshRes.result.error : '';
+        throw new Error(detail || '无法刷新云端更新清单，已取消更新');
+      }
+      const freshState = freshRes.result.data;
+      stateRevision += 1;
+      state = freshState;
+      const freshRelease = freshState.release ?? null;
+      if (!hasNewerRelease(freshRelease)) {
+        phase = 'idle';
+        progressText = '';
+        setFeedback('当前已是最新版本，无需更新。', 'ok');
+        render();
+        return;
+      }
+      if (
+        freshRelease.version !== release.version
+        || freshRelease.zipSha256 !== release.zipSha256
+        || freshRelease.zipBytes !== release.zipBytes
+      ) {
+        throw new Error('云端更新包已更新，已刷新版本信息，请再次点击「下载并更新」');
+      }
       const infoRes = await send({ kind: 'update.resolveDownload' }, 20_000);
       if (infoRes.kind !== 'update.resolveDownload' || !infoRes.result.ok) {
         const detail = infoRes.kind === 'update.resolveDownload' && !infoRes.result.ok ? infoRes.result.error : '';
         throw new Error(detail || '后台未返回更新包下载地址');
       }
       const info = infoRes.result.data;
-      if (info.version !== release.version || info.zipSha256 !== release.zipSha256 || info.zipBytes !== release.zipBytes) {
+      if (info.version !== freshRelease.version || info.zipSha256 !== freshRelease.zipSha256 || info.zipBytes !== freshRelease.zipBytes) {
         throw new Error('更新包下载信息与云端清单不一致，已取消更新');
       }
 
       let lastPaint = 0;
-      const zip = await downloadZip(info.url, release.zipBytes, (received) => {
-        const fraction = Math.max(0, Math.min(1, received / release.zipBytes));
+      const zip = await downloadZip(info.url, freshRelease.zipBytes, (received) => {
+        const fraction = Math.max(0, Math.min(1, received / freshRelease.zipBytes));
         progress = fraction * DOWNLOAD_PROGRESS_END;
         const now = performance.now();
-        if (now - lastPaint >= 80 || received === release.zipBytes) {
+        if (now - lastPaint >= 80 || received === freshRelease.zipBytes) {
           lastPaint = now;
-          progressText = `正在下载 akso-pass-${release.version}.zip：${formatBytes(received)} / ${formatBytes(release.zipBytes)}`;
+          progressText = `正在下载 akso-pass-${freshRelease.version}.zip：${formatBytes(received)} / ${formatBytes(freshRelease.zipBytes)}`;
           render();
         }
       });
@@ -516,7 +540,7 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
       progress = 0.76;
       progressText = `已解包 ${files.size} 个文件，正在核对 SHA-256 与入口文件…`;
       render();
-      const verified = await verifyUpdatePackage(zip, files, release);
+      const verified = await verifyUpdatePackage(zip, files, freshRelease);
       const oldFiles = await listRuntimeFiles();
       progress = VERIFY_PROGRESS_END;
       progressText = '更新包校验通过，准备写入安装目录…';

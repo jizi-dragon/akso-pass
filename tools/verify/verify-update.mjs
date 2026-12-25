@@ -2,6 +2,7 @@
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const entry = [
@@ -214,6 +215,18 @@ check('不再存在的旧文件被清理（含嵌套目录）', !root.files.has(
 check('最后两步才是 manifest.json 与 background.js', ops.at(-2) === 'write:manifest.json' && ops.at(-1) === 'write:background.js');
 check('移除旧文件发生在替换入口之前', ops.indexOf('remove:obsolete.js') < ops.length - 2);
 check('manifest/background 确实是新内容', new TextDecoder().decode(root.files.get('background.js')) === 'console.log("ok")');
+
+const profileHtml = readFileSync(join(ROOT, 'packages/extension/src/ui/profile/profile.html'), 'utf8');
+check('软件更新卡片属于登录后内容，未登录不显示', /<section[^>]*\bid="pf-update"[^>]*\bdata-auth-only\b[^>]*\bhidden\b/.test(profileHtml));
+const updatePanelSource = readFileSync(join(ROOT, 'packages/extension/src/ui/profile/update-panel.ts'), 'utf8');
+const installSource = updatePanelSource.slice(updatePanelSource.indexOf('async function install'));
+const refreshFeedAt = installSource.indexOf("kind: 'update.check', force: true");
+const resolveDownloadAt = installSource.indexOf("kind: 'update.resolveDownload'");
+check('安装前强制刷新云端清单、再申请下载地址（避免旧大小/SHA 误杀新包）',
+  refreshFeedAt >= 0 && resolveDownloadAt > refreshFeedAt
+  && installSource.includes('云端更新包已更新，已刷新版本信息'));
+check('刷新后已是最新时不下载并恢复空闲态',
+  installSource.includes("if (!hasNewerRelease(freshRelease))") && installSource.includes("当前已是最新版本，无需更新。"));
 
 const passed = results.filter(Boolean).length;
 console.log(`\n=== 汇总：${passed}/${results.length} 通过 ===`);
