@@ -1,5 +1,5 @@
 // 版本号与存储键常量
-export const EXT_VERSION = '4.9.20';
+export const EXT_VERSION = '4.9.21';
 export const IDB_NAME = 'sessionbox-reborn';
 export const IDB_VERSION = 2;
 export const IDB_STORE_SESSIONS = 'sessions';
