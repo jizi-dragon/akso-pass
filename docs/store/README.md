@@ -18,7 +18,7 @@
 ## 本轮已完成
 
 - 线上隐私政策更新并验证：<https://www.dragonrain.top/privacy/akso-pass>，生效日期 **2026-12-25**；已写明 DeepSeek API Key 保存在 `chrome.storage.local`、更新/重载/重启后仍保留。
-- `npm run pack` 已生成官方命名的 4.9.17 商店安装包（构建产物）与 `.sha256`、`latest.json`。
+- `npm run pack` 已生成官方命名的 4.9.17 商店安装包（构建产物）与 `release/akso-pass-4.9.17.zip.sha256`、`release/latest.json`。
 - 配齐 5 张 **1280×800** 的实测界面截图。截图来自加载真实 `dist/` 的隔离测试配置，使用合成演示数据，不包含真实账号/凭据/站点。
 - 完成提交文案、权限说明、数据披露问卷草案与审核员测试步骤模板。
 

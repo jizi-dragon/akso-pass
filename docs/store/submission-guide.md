@@ -7,7 +7,7 @@
 - [x] 代码与文档版本统一为 4.9.17，重新 typecheck / build / check-deps。
 - [x] 相关验证通过（含 `verify-order-ui` 28/28、`verify-load` 26/26、静态套件 41/41、`verify-favui` RESULT: OK）。具体以最终回复中的验证摘要为准。
 - [x] `akso-cloud/web/privacy-akso-pass.html` 已提交（commit `a914a6e`）并同步到生产，线上隐私政策生效日期为 2026-12-25。
-- [x] 已运行 `npm run pack` 生成官方命名发布物：`release/akso-pass-4.9.17.zip`、`release/akso-pass-4.9.17.sha256`、`release/latest.json`。**上传 Dashboard 的只有一个文件：`akso-pass-4.9.17.zip`**。
+- [x] 已运行 `npm run pack` 生成官方命名发布物：`release/akso-pass-4.9.17.zip`、`release/akso-pass-4.9.17.zip.sha256`、`release/latest.json`。**上传 Dashboard 的只有一个文件：`akso-pass-4.9.17.zip`**。
 - [x] 5 张商店截图（1280×800）与可粘贴的 listing / 权限理由 / 隐私问卷草案。
 
 ## B. 提交前只有你能做的
