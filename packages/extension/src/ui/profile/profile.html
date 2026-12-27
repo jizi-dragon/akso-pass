@@ -161,6 +161,24 @@
             <button id="pf-logout-btn" class="pf-btn pf-btn-logout" type="button">退出登录</button>
           </div>
 
+          <div id="pf-site-access" class="pf-site-access" role="region" aria-label="开启快捷登录与自动填表" hidden>
+            <span class="pf-site-access-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.1 7.5 9.5 4.4-1.4 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m8.5 12 2.3 2.3 4.7-4.8"/></svg>
+            </span>
+            <div class="pf-site-access-body">
+              <div class="pf-site-access-head">
+                <h4>开启快捷登录与自动填表</h4>
+                <span class="pf-chip pf-site-access-chip">待授权</span>
+              </div>
+              <p>首次使用需要授权访问业务站点。一次授权全部 http/https 站点，此后新增项目、站点或账号无需再次确认；授权仅用于已添加站点的登录与页面脚本。</p>
+              <p id="pf-site-access-feedback" class="pf-form-status" role="status" aria-live="polite" hidden></p>
+              <div class="pf-site-access-actions">
+                <button id="pf-site-access-grant" class="pf-btn pf-btn-primary" type="button">一键授权所有站点</button>
+                <button id="pf-site-access-later" class="pf-btn" type="button">稍后再说</button>
+              </div>
+            </div>
+          </div>
+
           <div class="pf-subtabs" role="tablist" aria-label="云端账号设置">
             <button id="pf-tab-profile" class="pf-subtab is-active" type="button" role="tab" aria-selected="true" aria-controls="pf-profile-panel">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>个人资料

@@ -40,10 +40,10 @@ const CASES = [
   },
   {
     file: join(SRC, 'background/content-scripts.ts'),
-    find: "      if (!origin || origin === '<all_urls>' || origin === '*://*/*') continue;",
-    replace: '      if (!origin) continue;',
-    expect: '动态脚本只注册用户逐站点授权的 origin',
-    why: '不过滤全站通配/云 API 会把脚本注册到所有站点',
+    find: 'if (allSites) out.push(...(await configuredSiteOrigins()));',
+    replace: 'if (allSites) out.push(ALL_SITES_ORIGIN);',
+    expect: '统一授权后只展开已添加账号的站点，不把全站通配交给注册器',
+    why: '把通配直接交给脚本注册器会绕过「只对已添加账号站点注入」的边界',
   },
   {
     file: join(SRC, 'background/content-scripts.ts'),

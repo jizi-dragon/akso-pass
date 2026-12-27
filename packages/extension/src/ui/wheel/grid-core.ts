@@ -12,6 +12,8 @@ export interface GridOpts {
   pageIndex: number;
   onPage: (delta: number) => void;
   onPick: (accountId: string) => void;
+  /** 按 Alt+Q 带过来的目标账号：只做视觉定位，不会代用户点击/请求权限 */
+  highlightId?: string;
   emptyAction?: { label: string; run: () => void };
   /** 当前项目条：只显示当前项目一个入口，左右箭头切上一个/下一个项目 */
   projectBar?: {
@@ -69,10 +71,11 @@ function statusText(a: WheelAccount): { text: string; cls: 'on' | 'wait' | 'idle
   return { text: '离线', cls: 'idle' };
 }
 
-function toGridItem(a: WheelAccount): GridItem {
+function toGridItem(a: WheelAccount, highlightId?: string): GridItem {
   const st = statusText(a);
   return {
     key: a.id,
+    current: Boolean(highlightId) && a.id === highlightId,
     label: a.tabName || a.username,
     sub: st.text,
     subKind: st.cls,
@@ -100,7 +103,7 @@ export function buildAccountGrid(root: HTMLElement, opts: GridOpts): void {
 
   const allEmpty = pages.every((p) => p.accounts.length === 0);
   const wrap = buildItemGrid({
-    items: accounts.map(toGridItem),
+    items: accounts.map((a) => toGridItem(a, opts.highlightId)),
     pageCount,
     pagePos,
     title: truncate(page?.label ?? DEFAULT_BOX, 12),

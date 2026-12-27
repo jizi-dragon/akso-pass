@@ -71,18 +71,22 @@ if (shotHtml) {
 const cs = code('background/content-scripts.ts');
 check('存在按站点动态注册内容脚本的模块', Boolean(cs && cs.length > 1000));
 if (cs) {
-  check('动态脚本只注册用户逐站点授权的 origin（排除全站通配/云 API）',
-    cs.includes("origin === '<all_urls>' || origin === '*://*/*'") && cs.includes('CLOUD_HOSTS') && cs.includes('url.hostname.includes(\'*\')'));
+  check('动态脚本只注册用户授权的具体站点 origin（排除通配与云 API）',
+    cs.includes('function siteOriginFromPattern(origin: string): string | null')
+    && cs.includes('CLOUD_HOSTS')
+    && cs.includes("url.hostname.includes('*')")
+    && cs.includes('CLOUD_HOSTS.has(url.hostname)'));
+  check('统一授权后只展开已添加账号的站点，不把全站通配交给注册器',
+    cs.includes('out.push(...(await configuredSiteOrigins()))')
+    && cs.includes('const origin = siteOriginFromPattern(hostPermissionPattern(row.siteHost));')
+    && cs.includes('await db.accounts.list()'));
   check('未同意隐私政策时不注册任何内容脚本', /const consent = await hasCurrentPrivacyConsent\(\);\s*const origins = consent \? await grantedSiteOrigins\(\) : \[\];/.test(cs));
   check('注册前会清理旧注册（防止撤销授权后残留）', cs.includes('unregisterContentScripts') && cs.includes('registerContentScripts(scripts)'));
   check('翻译内容脚本仅在翻译开关开启时注册', cs.includes('if (settings.translate_enabled)') && cs.includes('content/translate.js'));
   check('权限/同意/翻译开关变化都会重新同步注册', ['permissions.onAdded.addListener', 'permissions.onRemoved.addListener', 'changes[PRIVACY_CONSENT_KEY]', 'changes.translate_enabled'].every((s) => cs.includes(s)));
-  check('旧版全站通配授权会被主动撤销', cs.includes('revokeLegacyBroadGrant') && cs.includes("'*://*/*'"));
-  check('撤销旧全站授权前先读 getAll，只移除真实存在的全站通配项（不误删必需/站点权限）',
-    cs.includes('const all = await chrome.permissions.getAll();')
-    && cs.includes("const broad = (all.origins ?? []).filter((origin) => origin === '*://*/*' || origin === '<all_urls>')")
-    && cs.includes('for (const origin of broad)')
-    && !cs.includes("for (const origin of ['*://*/*', '<all_urls>'])"));
+  check('不再主动撤销统一全站授权（它代表用户允许按已添加站点展开）', !cs.includes('revokeLegacyBroadGrant'));
+  check('新增账号或站点后（本地快照变化）会重新展开授权站点并同步脚本',
+    cs.includes('CACHE_META_KEY') && cs.includes('changes[CACHE_META_KEY]'));
 }
 const parallelCode = code('ui/parallel/parallel.ts');
 check('站点权限 pattern 会剥掉端口（Chrome match pattern 不接受端口）',

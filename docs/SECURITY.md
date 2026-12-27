@@ -1,6 +1,6 @@
 # 安全模型与残余风险
 
-适用版本：**v4.9.22**（4.9.19 恢复扩展内自更新与 `alarms`、发布清单和对象存储主机权限；4.9.20 增加更新进度条与完成后由用户确认重新加载的提示弹窗；4.9.21 为自更新测试的版本递增；4.9.22 未登录不显示更新内容，下载前强制刷新云端清单以防旧清单误校验新包；4.9.14 起按用户要求将 DeepSeek API Key 恢复保存在本机扩展存储，更新或重启后保留）。本文回答三个问题：**保护什么**、
+适用版本：**v4.9.23**（4.9.19 恢复扩展内自更新与 `alarms`、发布清单和对象存储主机权限；4.9.20 增加更新进度条与完成后由用户确认重新加载的提示弹窗；4.9.21 为自更新测试的版本递增；4.9.22 未登录不显示更新内容，下载前强制刷新云端清单以防旧清单误校验新包；4.9.23 修复未授权站点 Alt+Q 等待授权时轮盘提前失焦关闭的问题，授权范围不变；4.9.14 起按用户要求将 DeepSeek API Key 恢复保存在本机扩展存储，更新或重启后保留）。本文回答三个问题：**保护什么**、
 **防谁**、**哪些风险是有意接受而不是漏修**。改动涉及信任边界时，请同步更新本文与
 `tools/verify/verify-frameisolation.mjs` 的对应断言；权限、隐私同意与内存存储边界另见第四节之后的
 「4.9.1 隐私与权限基线」。
@@ -114,9 +114,8 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
 
 ### 4.9.1 隐私与权限基线（2026-12-22 Chrome 应用商店整改）
 
-- **静态 `content_scripts` 已移除**：`manifest.json` 只保留 `optional_host_permissions: ["*://*/*"]`
-  作为站点管理页、账号卡「打开」及 Alt+Q 轮盘选择时在用户手势里逐个请求具体 origin 的入口；没有 `<all_urls>` host 权限，不再申请
-  「在所有网站上读取数据」。`permissions` 保留 `tabs/activeTab/scripting/cookies/storage/webRequest/
+- **静态 `content_scripts` 已移除，主机访问需要明示授权**：`manifest.json` 保留 `optional_host_permissions: ["*://*/*"]`
+  作为可选主机权限入口，但没有预授予；4.9.23 起在用户点击「一键授权所有站点」时由浏览器弹窗确认 http/https 全站可选权限，未完成授权时还可在 Alt+Q 轮盘里按站点授权。授权后仍只对已同意隐私告知且已添加的业务站点动态注册页面脚本（见下一条），不会给任意未配置站点注入。`permissions` 保留 `tabs/activeTab/scripting/cookies/storage/webRequest/
   declarativeNetRequestWithHostAccess/webNavigation`，每一项均在 `docs/INSTALL.md` 权限表写明用途。
 - **同意先于注入**：首次安装（或升级后未同意新政策）打开 `ui/onboarding/onboarding.html`，同意前
   不注册任何页面脚本；`background/content-scripts.ts` 仅按 `grantedSiteOrigins()` 返回的、
@@ -200,7 +199,7 @@ node tools/verify/verify-load.mjs               # 真装 Chromium，20 项
 | `targetUrl` 未限定协议 | 只接受 http/https，fail-closed | 4.2.34 | 代码闸门（`open()` 入口） |
 | 兄弟子域命中同一页面缓存 | 缓存分区按注册域（`app.` ↔ `api.`） | 4.2.32 | `verify-load`；`siteFamilyOf` |
 | SW 冷启后 DNR 规则叠加，解绑后旧 token 仍被改写 | `restore()` 先摘除重建 | 4.2.39 | `verify-ruleidem` 5/5 |
-| Chrome 应用商店合规：全站 host 与静态内容脚本、无明确同意即注入 | 移除必须的 `<all_urls>` 主机权限与静态 content_scripts；`optional_host_permissions` 仅作逐站点申请入口；按同意 + 具体 origin 动态注册；首次安装打开告知页 | 4.9.1 | `verify-permgates`；`verify-falsify-permgates` 11/11 |
+| Chrome 应用商店合规：全站 host 与静态内容脚本、无明确同意即注入 | 移除必须的 `<all_urls>` 主机权限与静态 content_scripts；4.9.1–4.9.22 的 `optional_host_permissions` 仅逐站点申请，4.9.23 起可经浏览器弹窗明示「一键授权所有站点」；始终按同意 + 已配置 origin 动态注册；首次安装打开告知页 | 4.9.1；4.9.23 更新授权粒度 | `verify-shot`；`verify-falsify-shot`；`verify-altq-window` |
 | 翻译、悬浮图标、点击填充默认开启；翻译数据出站告知不足 | 三项默认关闭；未同意 fail-closed；未同意时面板保留同意提示与政策链接，已同意后隐私与授权入口收至个人中心底部 | 4.9.1 / 4.9.6 | `verify-permgates`；`verify-user-docs` |
 | 自动截图需「在所有网站上读取数据」且接入新开/其他页签 | 改为工具栏弹窗手势授予的 `activeTab`，只录当前页签；事件绑定 sender/tab/session | 4.9.1 | `verify-shot` 47/47；`verify-falsify-shot` 12/12 |
 | 4.9.1 撤销旧全站通配时用通配模式调 `permissions.remove()`，把用户已批的站点授权和云端必需权限一并删掉，内容脚本无法注册，Alt+Q 不自动填账密 | 先 `getAll()` 只移除真实存在的全站通配项；站点 pattern 去端口；补回归判据并做 Chromium 端到端自动填充验证 | 4.9.2 | `verify-shot` 47/47；`verify-falsify-shot` 12/12 |
@@ -208,6 +207,7 @@ node tools/verify/verify-load.mjs               # 真装 Chromium，20 项
 | 云端 token、平台令牌、DeepSeek Key、翻译历史落盘 `storage.local` | 改 `chrome.storage.session` 或 SW 内存，升级迁移并清旧键；撤回同意清内存凭据 | 4.9.1 | `verify-permgates`；`verify-user-docs` |
 | 4.9.1 后云端授权令牌只存会话内存，完全退出浏览器后需重新登录云端，影响日常使用 | 按用户要求将 `cloudAuth` 恢复保存到本机 `chrome.storage.local`（不参与同步），保留退出账号/401/403/撤回同意/卸载清理；同会话从 4.9.1–4.9.3 升级时自动迁回，平台令牌/DeepSeek Key/翻译历史仍仅 session/SW 内存；隐私政策版本与文案同步到 2026-12-23 并重新征求同意 | 4.9.4 | `verify-cloud-auth`；`verify-permgates`；`verify-load`；`verify-edge` |
 | 4.9.7–4.9.13 将 DeepSeek API Key 收紧到会话内存，每次扩展更新后需重新申请并填写 Key | 按用户要求将 DeepSeek API Key 恢复保存到本机 `chrome.storage.local`（不参与浏览器同步），扩展更新/重新加载/重启浏览器后仍保留；点「清除 Key」、撤回同意或卸载时清除；移除丢失提醒与时间标记；隐私政策版本与文案同步到 2026-12-25 并重新征求同意 | 4.9.14 | `verify-cloud-auth`；`verify-llm-key`；`verify-user-docs`；`verify-load` |
+| Alt+Q 在未授权站点选了账号却打不开；旧方案把浏览器权限请求放在后台转发链里，未能在扩展弹窗的点击手势内可靠完成授权 | 在独立/页内轮盘自己的点击处理里先同步调用 `chrome.permissions.request({origins:[host]})`；等待时保持窗口并显示提示；允许后同步内容脚本再 `par.open`。登录后提供「一键授权所有站点」的明示授权卡片，覆盖当前及未来新增的已配置站点 | 4.9.23 | `verify-altq-grant` 23/23；`verify-altq-window`（真实 Chromium）；`verify-shot` 48/48 |
 
 **已决策（2026-11-05，产品确认「都不用改」；第 2 条先后经历 2026-12-22 4.9.1 与 2026-12-23 4.9.4 调整）**：
 

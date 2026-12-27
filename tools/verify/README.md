@@ -44,7 +44,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 
 | 路径 | 内容 | 何时跑 |
 |---|---|---|
-| `verify-*.mjs` | **68 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
+| `verify-*.mjs` | **69 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
 | `_lib/strip-comments.mjs` | ★ **不是判据，是被判据依赖的公共件**：**字符串感知**的注释剥离器。任何"先剥注释再断言"的脚本都必须用它，**不要自己写剥离正则** —— 非贪婪块注释正则**会跨字符串字面量**匹配，把活代码整段吃掉（`PITFALLS #35`）。 | 写新判据时 |
 | `probe-create.mjs` | **诊断探针**（不是断言用例）：打印扩展创建页签时的实际状态，用于排障 | 排查"页签没建起来"类问题时 |
 | `baseline/*-out.txt` | **历史输出基线**（从 `tmp/` 归档）。用于对照"这次运行与上次是否一致" | 回归出现差异时人工比对 |
@@ -125,6 +125,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 | **`verify-falsify-frameisolation.mjs`** | **上一条的反证（13 条）**：同样复制到 `tmp/` 后逐条注入"修复前"的写法 —— 去掉 `{ frameId: 0 }` / hello 的来源校验改 `if (false)` / 导航护栏改 `if (false)` / 删 `initiatorDomains` / `hasHostAccess` 的 catch 改 `return true` / 回放侧删 `saneCookiePair` / 删裸 JWT 规则 / 删 `locationMatchesHost` 调用 / 删 `regexFilter: '^https://'` / 删 Cookie 子资源规则的 `initiatorDomains` / 删 `ALL_MATCH_TYPES` 里的 `ping` / 删 Cookie 回放的 https 限定 / 删 scheme 翻转后的回放重建 ⇒ 每条都必须**变红且红在对的那一节**（A/B/D/E/F/G/H/I/J/K/L/M/N）。<br>★ 它自己踩过一次假绿：H 最初只改规则名"裸 JWT"，而该文件的注释里也有这四个字、且 `strip-comments.mjs` 会被正则字面量里的引号带偏 ⇒ 判据仍绿。改成**整行删掉规则**、判据改读**可执行形态 `re: /\\beyJ`** 后才真正变红。 | **OK** | ✘ |
 | **`verify-deadprotocol.mjs`** | ★ **死协议判据**（静态、秒级）：对**每个**消息 kind 与桥上行 op，要求它能报出**对端** —— ① 只出现在定义文件 ⇒ **类型孤儿**；② 只出现在定义 + 处理文件（`service-worker.ts` / `parallel-session.ts`）⇒ **零发送方**（handler 永不被走到）。<br>★★ 起因：清理时实测本仓曾有 **8 处**这类东西（`site.grants.list` / `site.grant.add` / `wheel.toggle` / `cloud.auth` / `CloudMergeReport` / `okOf()` / `registerAuthHandlers()` / `journalRollbackDone`），而 `typecheck` 与 `build` **全绿**、没有任何门禁会说话。<br>★ 白名单**只有一条**（`hold`：下行应答天然只有"定义 + 发送方"两个文件），每条都写明理由 —— 表每长一条，判据就弱一分（规则 26）。 | **OK** | ✘ |
 | **`verify-acct-grid.mjs`** | ★ **定尺网格（三个选择器共用）的回归判据**（真起 Chromium，约 15 秒）：① 源码不得再对列表做 `slice(0, N)`；`buildSectorWheel`/`buildRingWheel` 与径向原语（`polar`/`radialText`/`sectorPath`）**全部零命中** ② ★ **样式唯一源**：构建产物 `acct-grid.css` 与 `grid-style.ts` 的常量**逐字节一致**、`dist` 与源一致、三个浮层都引用**共用常量**且无第二份内联样式 ③ ★★ **`wheelIntent()` 纯函数 7 个边界用例**：空页 / 不足一屏 / 已滚到边界 ⇒ 都必须判 `'page'` ④ 运行期：18 项 → **18 格**、**无数字键角标**（v4.2.43 已移除）、文字**零旋转**；26 项 → **全部进 DOM 且可滚动**；行数恒 4、槽位恒 20、8 与 18 项**首格几何逐项相同**；★ **真机滚轮 `通桥 → 空盒子 → 内网`**。<br>★★ 起因有两条**真实事故**：v4.1 之前 `WHEEL_MAX = 10` 是硬上限、超出**直接丢弃**；以及 v4.1.1 用户实测**切到空盒子后滚轮失效、被困在空页里**（守卫误写成"这一页有没有内容"）。③ 就是后者的直接判据。 | **OK** | ✔ |
+| **`verify-altq-window.mjs`** | ★★ **Alt+Q 独立轮盘窗口生命周期回归（15 项，真起 Chromium 约 5 秒，v4.9.23 新增）**：运行构建产物并用可控的 `par.open` pending 桩，断言等待站点授权超过 400ms 后 blur 不调 `window.close`、等待中显示 info 提示 / 禁用网格 / 防重复点击、拒绝后留在原窗显示 error 与重试指引并解除 busy、重试期间再次 blur 仍不关闭、普通非等待态 blur 仍关闭、授权成功后才关闭、全程无页面 JS 异常。`--dist` 可指向反证用的旧构建副本（修复前会红在 blur 守卫与提示）。 | **15/15** | ✔ |
 | **`verify-falsify-permgates.mjs`** | **权限门控那一族改动的反证（11 条）**：把"每个新站点都弹一次 `permissions.request`" / "用 `confirm` 当门控" / "`permissions.contains` 的结果被当成永久事实"等**修复前的写法**逐条注回去，每条都必须变红。<br>★ 它验的是 v4.2.12 那条"**只对站点做增删改，不再把浏览器授权当成站点管理的一部分**"：判据不能只看"弹窗没了"，还要看"**该静默补齐的地方仍然会补**"（`ensureHostPermission` 在点击手势里跑）。<br>★ 与 `verify-falsify-defectfix.mjs` 同一套纪律：锚点必须唯一、行尾先归一化、真实工作区不动。 | **11/11** | ✘ |
 | **`verify-usage-stats.mjs`** | ★★ **功能使用统计与日志面板的判据**（静态、秒级，v4.7.9 新增，v4.7.11 按「只要次数」重做）：用 `esbuild` 把 `shared/usage-stats.ts` 转 CJS，以假 `StorageArea` 驱动 —— ① 登记表**恰好四个**快捷键功能（quickLogin/quickStatus/quickJump/translate）且 id 唯一、name/shortcut/hint 齐、没有分组字段 ② **只累加次数**（不记日期、不落 `days`）、多功能互不干扰 ③ 未登记 id 不计（功能下线不留幽灵行）④ **坏盘不抛**（`get`/`set` 抛错都回落快照，统计故障不许拖垮功能）⑤ 落盘清洗（负值/0/浮点/未登记功能）⑥ 清空 ⑦ 四个功能**各恰好一处**调用点且 id 全登记 ⑧ **统计不是留痕**：剥注释后数据层不出现 password/token/url/title/email/account ⑨ **日志面板是只读的**：页面用 `ql.logs`（不是会 drain 的 `ql.diag`）、协议两端齐、SW 走 `peek()` | 40/40 | ✘ |
 | **`verify-falsify-usagestats.mjs`** | **上一条的反证（6 条）**：逐条改坏再加跑判据 —— 少记一次 / 放行未登记 id / 读盘失败直接抛 / 不清洗非法计数 / 日志面板改用 `ql.diag` / SW 用 `drain()` 顶替 `peek()`，确认判据**当场变红**，每跑完一条立刻复原 | **6/6** | ✘ |
@@ -145,8 +146,8 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 | 组 | 个数 | 耗时 | 跑法 |
 |---|---|---|---|
 | 静态（不需要浏览器） | 41 | ≈68 s | `run-all.mjs --static` |
-| 浏览器（真起 Chromium / Edge） | 27 | ≈155 s | `run-all.mjs --browser-only` |
-| 全部 | 68 | ≈240 s | `run-all.mjs --browser` |
+| 浏览器（真起 Chromium / Edge） | 28 | ≈155 s | `run-all.mjs --browser-only` |
+| 全部 | 69 | ≈240 s | `run-all.mjs --browser` |
 
 而 `akso-cloud/tools/acceptance.py` **已经跑了其中 14 个静态脚本**
 （日志打码 4 个 + 图标/文档 4 个 + 字号/间距/圆角 6 个，见那份脚本的 §6/§8/§9）。
@@ -164,7 +165,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 ★ 而日常迭代**不需要**上面任何一种：改哪跑哪，`--only <名字>` 最快
 （例如 `node tools/verify/run-all.mjs --only css-vars`，1 秒内）。
 
-★ **本表里的"68 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
+★ **本表里的"69 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
 （此前本表长期写着 `14 个` / `37/37` / `3/3`，而实际是 `20 个` / `121` / `23`；
 后来又先后写成 `24 个`（实际 25）、`39/39`（实际 42）、`26 个`（实际 27）、
 `27 个`（实际 28），以及 `28 个`（实际 29）——
@@ -174,7 +175,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 所以这一行现在**直接给出可跑的判据**，而不是一个裸数字：
 
 ```powershell
-(Get-ChildItem tools/verify/verify-*.mjs).Count   # 68
+(Get-ChildItem tools/verify/verify-*.mjs).Count   # 69
 node tools/verify/run-all.mjs --list              # 与上一条应当一致
 ```
 

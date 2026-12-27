@@ -4,6 +4,7 @@ import type { RuntimeRequest, RuntimeResponse, Result, StatusContext, StatusList
 import type { BridgeUpPayload, ShotEventPayload } from '../shared/types';
 import { CONTENT_MESSAGE, DEBUG_HOTKEY_MESSAGE, EXT_VERSION, LOCAL_KEYS, SHOT_MESSAGE, TRANSLATE_COMMAND, TRANSLATE_MESSAGE } from '../shared/constants';
 import { drain, getLogLevel, getLogger, peek, restoreToRing, setSink } from '../shared/log';
+import { hostPermissionPattern } from '../shared/site-origin';
 import { stampLocal } from '../shared/time';
 import type { LogRecord } from '../shared/log';
 import { browserFamily, browserLabel, browserTag, browserVersion } from '../shared/browser-env';
@@ -15,9 +16,16 @@ const log = getLogger('sw');
 const LOG_PERSIST_MAX = 120;
 let logQueue: LogRecord[] = [];
 let logFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let logFlushing = false;
+let logFlushAgain = false;
 
 async function flushLogPersist(): Promise<void> {
   if (!logQueue.length) return;
+  if (logFlushing) {
+    logFlushAgain = true;
+    return;
+  }
+  logFlushing = true;
   const batch = logQueue;
   logQueue = [];
   try {
@@ -29,24 +37,43 @@ async function flushLogPersist(): Promise<void> {
     });
   } catch {
     /* 落盘失败不能影响业务；内存环仍然有这份日志 */
+  } finally {
+    logFlushing = false;
+    if (logFlushAgain) {
+      logFlushAgain = false;
+      if (logQueue.length) void flushLogPersist().catch(() => undefined);
+    }
+  }
+}
+
+// SW 自己的日志经 sink 进入这里；前端转发来的 ql.log 也走同一个落盘队列。
+// 但不走 sink（restoreToRing 已经把记录放进内存环），避免回灌/转发形成回路。
+function enqueueLogPersist(records: readonly LogRecord[]): void {
+  for (const r of records) {
+    if (!r || typeof r.t !== 'number' || typeof r.msg !== 'string') continue;
+    const level: LogRecord['level'] =
+      r.level === 'debug' || r.level === 'info' || r.level === 'warn' || r.level === 'error'
+        ? r.level
+        : 'info';
+    logQueue.push({ t: r.t, level, ns: typeof r.ns === 'string' && r.ns ? r.ns : 'ql', msg: r.msg });
+  }
+  if (logQueue.length >= 10) {
+    if (logFlushTimer) clearTimeout(logFlushTimer);
+    logFlushTimer = null;
+    void flushLogPersist().catch(() => undefined);
+    return;
+  }
+  if (!logFlushTimer) {
+    logFlushTimer = setTimeout(() => {
+      logFlushTimer = null;
+      void flushLogPersist().catch(() => undefined);
+    }, 800);
   }
 }
 
 function installLogPersist(): void {
   setSink((r) => {
-    logQueue.push({ t: r.t, level: r.level, ns: r.ns, msg: r.msg });
-    if (logQueue.length >= 10) {
-      if (logFlushTimer) clearTimeout(logFlushTimer);
-      logFlushTimer = null;
-      void flushLogPersist().catch(() => undefined);
-      return;
-    }
-    if (!logFlushTimer) {
-      logFlushTimer = setTimeout(() => {
-        logFlushTimer = null;
-        void flushLogPersist().catch(() => undefined);
-      }, 800);
-    }
+    enqueueLogPersist([r]);
   });
 }
 
@@ -81,7 +108,7 @@ import { incrementStats } from '../shared/translate-stats';
 import { recordUsageQueued } from '../shared/usage-stats';
 import { appendTranslationHistory } from '../shared/translate-history';
 import { hasCurrentPrivacyConsent } from '../shared/privacy-consent';
-import { initContentScriptSync, revokeLegacyBroadGrant, syncRegisteredContentScripts } from './content-scripts';
+import { initContentScriptSync, syncRegisteredContentScripts } from './content-scripts';
 import { toSnakeCase, validateTranslation, looksLikeDictionaryEntry } from '../shared/snake-case';
 import {
   forensics,
@@ -174,8 +201,12 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
   log.debug('dispatch kind=%s', String((req as { kind?: unknown }).kind));
   switch (req.kind) {
     case 'par.grantChanged': {
-      invalidateEnforcementCache();
-      return { kind: 'par.grantChanged', result: ok(true) };
+      const r = await tryRun(async () => {
+        invalidateEnforcementCache();
+        await syncRegisteredContentScripts();
+        return true;
+      });
+      return { kind: 'par.grantChanged', result: r };
     }
     case 'shot.start': {
       return { kind: 'shot.start', result: await tryRun(() => startShot(req.tabId)) };
@@ -281,6 +312,11 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       const records = Array.isArray(req.records) ? req.records.slice(0, 50) : [];
       const accepted = restoreToRing(records);
       if (accepted > 0) {
+        // 以前这里只入内存环：弹窗/内容脚本的日志在 SW 回收后全丢。
+        // 与 SW 自身日志共用落盘队列（记录已由前端 redact，落盘仍是同一份打码后的 msg）。
+        enqueueLogPersist(
+          records.filter((r) => r && typeof r.t === 'number' && typeof r.msg === 'string').slice(-accepted),
+        );
         // 按命名空间汇总记录
         const namespaces = [...new Set(records.map((r) => r.ns))].join(',');
         const levels = [...new Set(records.map((r) => r.level))].join(',');
@@ -497,6 +533,15 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       // 只统计 Alt+Q 轮盘里选中账号；管理页的“打开”不算快速登录
       if (r.ok && req.source === 'wheel') await recordUsageQueued('quickLogin');
       return { kind: 'par.open', result: r };
+    }
+    case 'par.openWheel': {
+      const r = await tryRun(async () => {
+        log.info('Alt+Q：页内浮层转交指定账号 host=%s', req.host?.trim() || '(无)');
+        const opened = await openAccountWheelWindow(req.host ?? '', req.accountId ?? '', sender.tab);
+        if (!opened) throw new Error('未能打开快捷登录窗口，请重试。');
+        return { opened };
+      });
+      return { kind: 'par.openWheel', result: r };
     }
     case 'data.export': {
       const r = await tryRun(async () => {
@@ -1007,47 +1052,6 @@ async function resolveFavoriteTarget(
 }
 
 chrome.runtime.onMessage.addListener((req: unknown, sender, sendResponse) => {
-  // Alt+Q 既可能来自扩展轮盘页，也可能来自页内浮层（content script 调不到 permissions API）。
-  // 浮层把目标站点的精确 origin 一起带来，这里必须在任何 await 之前同步发起权限申请，
-  // 才能保留这次点击的用户手势；授权成功后才进入正常的 par.open 流程。
-  const wheelOpen = req as { kind?: string; permissionOrigin?: unknown } | null;
-  if (
-    wheelOpen &&
-    wheelOpen.kind === 'par.open' &&
-    typeof wheelOpen.permissionOrigin === 'string' &&
-    wheelOpen.permissionOrigin
-  ) {
-    const permissionOrigin = wheelOpen.permissionOrigin;
-    try {
-      const asked = chrome.permissions.request({ origins: [permissionOrigin] });
-      void asked
-        .then(async (granted) => {
-          if (!granted) {
-            log.info('Alt+Q 站点授权未获允许：%s', permissionOrigin);
-            sendResponse({
-              kind: 'par.open',
-              result: { ok: false, error: '未获得站点访问授权，已取消打开该账号。' },
-            });
-            return;
-          }
-          // 不要抢在动态内容脚本注册完成前打开新页签，否则首屏可能错过 auto-login。
-          await syncRegisteredContentScripts();
-          sendResponse(await dispatch(req as RuntimeRequest, sender));
-        })
-        .catch((e: unknown) => {
-          const message = e instanceof Error ? e.message : String(e);
-          log.warn('Alt+Q 请求站点授权失败 %s：%s', permissionOrigin, message);
-          sendResponse({ kind: 'par.open', result: { ok: false, error: `请求站点访问授权失败：${message}` } });
-        });
-      return true;
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      log.warn('Alt+Q 请求站点授权失败 %s：%s', permissionOrigin, message);
-      sendResponse({ kind: 'par.open', result: { ok: false, error: `请求站点访问授权失败：${message}` } });
-      return false;
-    }
-  }
-
   if (
     req &&
     typeof req === 'object' &&
@@ -1410,10 +1414,13 @@ let wheelWinId: number | null = null;
 let lastToggleAt = 0;
 
 // 小窗/标签页模式的轮盘 URL
-function wheelPageUrl(host: string): string {
+function wheelPageUrl(host: string, pendingAccountId = ''): string {
   const url = new URL(chrome.runtime.getURL(WHEEL_PAGE));
   if (host) {
     url.searchParams.set('host', host);
+  }
+  if (pendingAccountId) {
+    url.searchParams.set('account', pendingAccountId);
   }
   return url.toString();
 }
@@ -1440,6 +1447,65 @@ chrome.permissions.onAdded.addListener((perms) => {
 chrome.permissions.onRemoved.addListener((perms) => {
   onBrowserPermissionsChanged(`removed ${(perms.origins ?? []).join(',') || '(无 origins)'}`);
 });
+
+// 建独立小窗；建不起来（例如窗口 API 受限）再退回普通标签页。
+async function createWheelWindow(
+  host: string,
+  pendingAccountId = '',
+  tab?: chrome.tabs.Tab,
+): Promise<boolean> {
+  const url = wheelPageUrl(host, pendingAccountId);
+  log.info('Alt+Q：创建扩展快捷登录窗口 host=%s%s', host || '(无)', pendingAccountId ? '（指定账号）' : '');
+  const current = tab ? await chrome.windows.get(tab.windowId).catch(() => undefined) : undefined;
+  const left =
+    current && typeof current.left === 'number'
+      ? Math.max(0, current.left + Math.max(0, ((current.width ?? 900) - WHEEL_W) >> 1))
+      : undefined;
+  const top =
+    current && typeof current.top === 'number'
+      ? Math.max(0, current.top + Math.max(0, ((current.height ?? 700) - WHEEL_H) >> 1))
+      : undefined;
+
+  try {
+    const win = await chrome.windows.create({
+      url,
+      type: 'popup',
+      width: WHEEL_W,
+      height: WHEEL_H,
+      left,
+      top,
+    });
+    wheelWinId = win.id ?? null;
+    log.info('Alt+Q：扩展快捷登录窗口已打开 id=%s', win.id ?? '(未知)');
+    return true;
+  } catch (e) {
+    log.warn('Alt+Q：扩展快捷登录窗口创建失败，改用普通标签页：%s', e instanceof Error ? e.message : String(e));
+  }
+
+  try {
+    await chrome.tabs.create({ url });
+    log.info('Alt+Q：扩展快捷登录窗口已降级为普通标签页');
+    return true;
+  } catch (e) {
+    log.error('Alt+Q：快捷登录窗口/标签页都无法打开：%s', e instanceof Error ? e.message : String(e));
+    return false;
+  }
+}
+
+// 页内浮层没有权限 API，也不能把原生授权框挂在自己的点击上；由 SW 打开扩展窗口，
+// 再由扩展页面里的第二次点击直接申请权限（保留 user gesture）。
+async function openAccountWheelWindow(host: string, pendingAccountId: string, tab?: chrome.tabs.Tab): Promise<boolean> {
+  if (wheelWinId !== null) {
+    try {
+      await chrome.windows.get(wheelWinId);
+      await chrome.windows.remove(wheelWinId);
+    } catch {
+      /* 窗口已经关掉也继续新建 */
+    }
+    wheelWinId = null;
+  }
+  return createWheelWindow(host, pendingAccountId, tab);
+}
 
 // 取起始盒子：当前页站点所属项目的第一个可用盒（顺序即全局项目/盒子顺序）
 async function wheelContextFor(
@@ -1499,17 +1565,35 @@ async function toggleAccountWheel(): Promise<void> {
     wheelHost = '';
   }
 
-  try {
-    if (tab?.id && tab.url && /^https?:/i.test(tab.url)) {
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: [WHEEL_OVERLAY_FILE],
-        world: 'ISOLATED',
-      });
-      return;
+  if (tab?.id && tab.url && /^https?:/i.test(tab.url)) {
+    // Alt+Q 命令本身会临时授予 activeTab，所以不能靠 executeScript 成败判断站点是否已授权。
+    // 未授权却把浮层注进去，content script 里的 permissions.request 不保留用户手势且原生框会让浮层失效。
+    // 先查当前页的持久站点授权：已授权才展示页内浮层；未授权直接开扩展窗口，由窗口内点击申请。
+    let currentPageGranted = false;
+    try {
+      currentPageGranted = await chrome.permissions.contains({ origins: [hostPermissionPattern(wheelHost)] });
+    } catch (e) {
+      log.warn('Alt+Q：检查当前页站点授权失败 host=%s：%s', wheelHost, e instanceof Error ? e.message : String(e));
     }
-  } catch {
-    // 注入失败（受限页/权限收回等）→ 继续降级
+    if (currentPageGranted) {
+      try {
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: [WHEEL_OVERLAY_FILE],
+          world: 'ISOLATED',
+        });
+        log.info('Alt+Q：当前页已授权，显示页内浮层 host=%s', wheelHost);
+        return;
+      } catch (e) {
+        log.warn(
+          'Alt+Q：当前页已授权但页内浮层注入失败，改用扩展窗口 host=%s：%s',
+          wheelHost,
+          e instanceof Error ? e.message : String(e),
+        );
+      }
+    } else {
+      log.info('Alt+Q：当前页未授权 host=%s ⇒ 直接打开扩展授权窗口', wheelHost || '(无)');
+    }
   }
 
   if (wheelWinId !== null) {
@@ -1525,33 +1609,7 @@ async function toggleAccountWheel(): Promise<void> {
     }
   }
 
-  const current = tab ? await chrome.windows.get(tab.windowId).catch(() => undefined) : undefined;
-  const left =
-    current && typeof current.left === 'number'
-      ? Math.max(0, current.left + Math.max(0, ((current.width ?? 900) - WHEEL_W) >> 1))
-      : undefined;
-  const top =
-    current && typeof current.top === 'number'
-      ? Math.max(0, current.top + Math.max(0, ((current.height ?? 700) - WHEEL_H) >> 1))
-      : undefined;
-
-  try {
-    const win = await chrome.windows.create({
-      url: wheelPageUrl(wheelHost),
-      type: 'popup',
-      width: WHEEL_W,
-      height: WHEEL_H,
-      left,
-      top,
-    });
-    wheelWinId = win.id ?? null;
-    return;
-  } catch {
-    // 继续走最终兜底
-  }
-
-  // 机制三（最终）：普通标签页打开轮盘
-  await chrome.tabs.create({ url: wheelPageUrl(wheelHost) });
+  await createWheelWindow(wheelHost, '', tab);
 }
 
 chrome.commands.onCommand.addListener((command) => {
@@ -1710,7 +1768,6 @@ void logCommandBindings();
 
 chrome.runtime.onInstalled.addListener(() => {
   void (async () => {
-    await revokeLegacyBroadGrant();
     await syncRegisteredContentScripts();
     if (!(await hasCurrentPrivacyConsent())) {
       try {

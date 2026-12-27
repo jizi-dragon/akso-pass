@@ -61,7 +61,8 @@ export type RuntimeRequest =
   | { kind: 'par.toggleBox'; name: string }
   | { kind: 'par.bindBoxSite'; name: string; siteId: string }
   | { kind: 'par.delete'; id: string }
-  | { kind: 'par.open'; id: string; forceNewTab?: boolean; source?: 'wheel'; permissionOrigin?: string }
+  | { kind: 'par.open'; id: string; forceNewTab?: boolean; source?: 'wheel' }
+  | { kind: 'par.openWheel'; host?: string; accountId?: string }
   | { kind: 'par.grantChanged' }
   | { kind: 'shot.start'; tabId: number }
   | { kind: 'shot.stop'; sessionId: string }
@@ -163,6 +164,7 @@ export type RuntimeResponse =
   | { kind: 'par.bindBoxSite'; result: Result<{ siteId: string; changed: boolean }> }
   | { kind: 'par.delete'; result: Result<void> }
   | { kind: 'par.open'; result: Result<{ tabId: number; reused: boolean }> }
+  | { kind: 'par.openWheel'; result: Result<{ opened: boolean }> }
   | { kind: 'par.grantChanged'; result: Result<boolean> }
   /* ---- 自动截图（v4.5.1）---- */
   | { kind: 'shot.start'; result: Result<ShotRunningState> }

@@ -36,7 +36,7 @@
 2. **Store listing（商品详情）**：逐项粘贴 [`上架说明.md`](上架说明.md) 的商品名称、简短说明、详细说明、单一用途；类别选 Productivity；语言中文（简体）；隐私政策 URL 用 <https://www.dragonrain.top/privacy/akso-pass>。
 3. **Graphic assets（图片素材）**：上传 `docs/store/screenshots/` 下 5 张图（1280×800）。若 Dashboard 要求截图顺序：01 账号中心 → 02 盒子管理 → 03 添加账号 → 04 翻译 → 05 自动截图。不要在截图里放真实数据。
    - 可选宣传图：`docs/store/promo-440x280.png`（小宣传图）、`docs/store/promo-1400x560.png`（宽幅 Marquee）；Dashboard 显示对应栏位时可直接上传。
-4. **Permissions / 权限理由**：从 [`上架说明.md`](上架说明.md) 的「权限理由」复制每项；重点解释 `tabs`、`cookies`、`webNavigation`、optional host 的按站点授权，以及 `alarms`、发布清单和 COS 下载主机。
+4. **Permissions / 权限理由**：从 [`上架说明.md`](上架说明.md) 的「权限理由」复制每项；重点解释 `tabs`、`cookies`、`webNavigation`、optional host 的明示授权（登录后「一键授权所有站点」或按站点授权），以及 `alarms`、发布清单和 COS 下载主机。
 5. **Privacy practices（隐私实践）**：按 [`上架说明.md`](上架说明.md) 的「隐私实践问卷」复制并勾选；Limited Use 声明全部确认。**4.9.20 含自更新，不能选「不使用远程代码 / Remote code: No」**；先确认政策，或提供不含自更新的商店构建再选。
 6. **Distribution（分发）→ Visibility（可见性）**：选 **Unlisted（不公开列出）**；免费；选择你要发布的国家/地区。
 7. **Reviewer notes**：粘贴 [`上架说明.md`](上架说明.md) 的「给审核员的说明」；`{待填写}` 的真实测试账号只留在 Dashboard，不入库。
@@ -54,7 +54,7 @@
 ## C. 审核反馈时的快速处置
 
 - **被问“为什么需要 tabs / cookies 等”**：直接引用 [`上架说明.md`](上架说明.md) 的逐项理由；不要只回答“核心功能所需”。
-- **被问 optional host `*://*/*`**：强调是 Chrome 可选主机权限的语法要求，实际只对用户主动添加/点击的 origin 调用 `chrome.permissions.request`；没有全站常驻 content_scripts。
+- **被问 optional host `*://*/*`**：强调是可选范围、不默认授予：登录后由用户点击「一键授权所有站点」，扩展在点击手势里直接调用 `chrome.permissions.request`，由浏览器弹窗确认；未授权时也可按站点申请。页面脚本仍只对已同意且已添加的站点动态注册，没有静态全站 content_scripts。
 - **被问更新机制**：如实说明 4.9.20 的个人中心有扩展内自更新：启动/每 6 小时检查清单，用户点下载并选择安装目录后下载经校验的更新包，页面显示四阶段进度条，写入完成后弹窗提示用户确认重新加载扩展、刷新已打开的业务页面。不得回答「扩展不下载或执行远程代码」；如审核不接受，另出商店构建。
 - **被质疑单一用途**：可另出商店构建隐藏翻译入口；当前包保留默认关闭的可选翻译。需重新 bump 版本、重新 build/pack，并同步问卷。
 - **被质疑缺测试账号**：补充 reviewer notes（不要改代码）后重新提交说明。

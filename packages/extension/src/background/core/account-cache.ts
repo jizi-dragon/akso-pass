@@ -25,13 +25,14 @@ export interface CacheSnapshot {
   meta: CacheMeta;
 }
 
-const META_KEY = 'ql:cacheMeta';
+/** 账号快照元数据的 storage key；内容脚本同步也监听它来发现新增/删除的账号站点。 */
+export const CACHE_META_KEY = 'ql:cacheMeta';
 
 // 读缓存，异常视为无缓存
 export async function loadSnapshot(): Promise<CacheSnapshot | null> {
   try {
-    const stored = await chrome.storage.local.get(META_KEY);
-    const meta = stored[META_KEY] as CacheMeta | undefined;
+    const stored = await chrome.storage.local.get(CACHE_META_KEY);
+    const meta = stored[CACHE_META_KEY] as CacheMeta | undefined;
     if (!meta || typeof meta.savedAt !== 'number') {
       return null;
     }
@@ -68,7 +69,7 @@ export async function saveSnapshot(
   const rows: CachedAccount[] = accounts;
   await db.accounts.replaceAll(rows);
   await chrome.storage.local.set({
-    [META_KEY]: {
+    [CACHE_META_KEY]: {
       savedAt: Date.now(),
       revision: meta.revision,
       count: rows.length,
@@ -79,7 +80,7 @@ export async function saveSnapshot(
 
 export async function clearSnapshot(): Promise<void> {
   await db.accounts.replaceAll([]);
-  await chrome.storage.local.remove(META_KEY);
+  await chrome.storage.local.remove(CACHE_META_KEY);
 }
 
 // 缓存是否属于当前登录账号

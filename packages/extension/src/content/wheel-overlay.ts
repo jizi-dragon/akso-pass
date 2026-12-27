@@ -14,10 +14,13 @@ import {
 } from '../ui/wheel/wheel-core';
 import { buildAccountGrid } from '../ui/wheel/grid-core';
 import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
-import { hostPermissionPattern } from '../shared/site-origin';
+import { getForwardingLogger } from '../shared/log';
+import { installLogForwarding } from '../shared/forward-log';
 
 const WIN = window as typeof window & { __QL_WHEEL_ACTIVE__?: boolean };
 const PARALLEL_PAGE = chrome.runtime.getURL('ui/parallel/parallel.html');
+const log = getForwardingLogger('wheel-overlay');
+installLogForwarding();
 
 /* 再次注入 = 关闭 */
 if (WIN.__QL_WHEEL_ACTIVE__) {
@@ -87,6 +90,18 @@ async function mount(): Promise<void> {
   hint.innerHTML = '<span>滚轮 / ← → / 点页码切盒</span><i></i><span><kbd>Q</kbd> <kbd>E</kbd> 切换项目</span><i></i><span><kbd>Esc</kbd> 关闭</span>';
 
   shadow.append(wheelRoot, hint);
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  shadow.append(toast);
+  let toastTimer: number | undefined;
+  function notify(message: string): void {
+    toast.textContent = message;
+    toast.classList.add('show');
+    if (toastTimer !== undefined) {
+      window.clearTimeout(toastTimer);
+    }
+    toastTimer = window.setTimeout(() => toast.classList.remove('show'), 4500);
+  }
 
   let closed = false;
   const refreshTimer = window.setInterval(() => void refresh(), 3000);
@@ -125,20 +140,41 @@ async function mount(): Promise<void> {
     goProject(key === 'q' ? -1 : 1);
   }
 
+  let picking = false;
   async function pick(accountId: string): Promise<void> {
+    if (picking) {
+      return;
+    }
+    picking = true;
+    wheelRoot.classList.add('busy');
+    wheelRoot.setAttribute('aria-busy', 'true');
     const account = ring.pages.flatMap((p) => p.accounts).find((a) => a.id === accountId);
     const siteHost = account?.siteHost?.trim() ?? '';
-    close();
+    log.info('Alt+Q：页内浮层选中账号 id=%s host=%s，转交扩展窗口', accountId, siteHost || '(无)');
     try {
-      // 页内浮层是 Alt+Q 的主路径（弹窗只是兜底）；source:'wheel' 让 SW 记一次
-      await chrome.runtime.sendMessage({
-        kind: 'par.open',
-        id: accountId,
-        source: 'wheel',
-        ...(siteHost ? { permissionOrigin: hostPermissionPattern(siteHost) } : {}),
-      });
-    } catch {
-      // 忽略
+      // 页内浮层拿不到权限 API，也不能把原生授权框挂在自己的点击上：
+      // 只负责转交目标账号，由 SW 开扩展窗口；用户在窗口里再点一次账号以保留真实用户手势。
+      const res = (await chrome.runtime.sendMessage({
+        kind: 'par.openWheel',
+        host: siteHost,
+        accountId,
+      })) as { result?: { ok?: boolean; error?: string } } | undefined;
+      if (res?.result?.ok) {
+        log.info('Alt+Q：已转交并打开扩展快捷窗口 id=%s host=%s', accountId, siteHost || '(无)');
+        close();
+      } else {
+        const reason = res?.result?.error || '后台未确认窗口已打开';
+        log.warn('Alt+Q：转交快捷窗口失败 id=%s host=%s：%s', accountId, siteHost || '(无)', reason);
+        notify(`未能打开快捷登录窗口：${reason}`);
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      log.warn('Alt+Q：转交快捷窗口异常 id=%s host=%s：%s', accountId, siteHost || '(无)', message);
+      notify(`未能打开快捷登录窗口：${message}`);
+    } finally {
+      picking = false;
+      wheelRoot.classList.remove('busy');
+      wheelRoot.removeAttribute('aria-busy');
     }
   }
 

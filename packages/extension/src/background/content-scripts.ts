@@ -1,8 +1,12 @@
-// 按用户逐站点授权动态注册内容脚本：商店版 manifest 不声明 host 内容脚本。
+// 按用户统一授权 / 逐站点授权动态注册内容脚本：商店版 manifest 不声明 host 内容脚本。
 
 import { getLogger } from '../shared/log';
 import { PRIVACY_CONSENT_KEY, hasCurrentPrivacyConsent } from '../shared/privacy-consent';
+import { ALL_SITES_ORIGIN, hostPermissionPattern } from '../shared/site-origin';
+import type { ParallelAccount } from '../shared/types';
 import { loadTranslationSettings } from '../shared/translate-settings';
+import { db } from '../storage/db';
+import { CACHE_META_KEY } from './core/account-cache';
 
 const log = getLogger('content-scripts');
 
@@ -18,23 +22,58 @@ const IDS = [
 
 const CLOUD_HOSTS = new Set(['www.dragonrain.top', 'api.deepseek.com']);
 
-/** 只取用户为站点申请的权限；云 API 与旧版全站通配授权绝不用于注入。 */
+/** 把权限里的具体站点 origin 收敛成可用于 scripting.matches 的 pattern；不是站点 pattern 返回 null。 */
+function siteOriginFromPattern(origin: string): string | null {
+  if (!origin) return null;
+  const normalized = origin.replace(/^(\*|https?):\/\//, 'https://');
+  try {
+    const url = new URL(normalized.replace(/\*$/, ''));
+    if (!url.hostname || url.hostname.includes('*') || CLOUD_HOSTS.has(url.hostname)) return null;
+    if (url.pathname !== '/' || url.search || url.hash) return null;
+    return origin;
+  } catch {
+    return null;
+  }
+}
+
+/** 只从本地账号快照取「已添加账号」的站点：统一授权后也只对这些站点注入，不碰全站。 */
+async function configuredSiteOrigins(): Promise<string[]> {
+  try {
+    const rows = (await db.accounts.list()) as Array<Pick<ParallelAccount, 'siteHost'>>;
+    const out: string[] = [];
+    for (const row of rows) {
+      if (!row || typeof row.siteHost !== 'string' || !row.siteHost.trim()) continue;
+      const origin = siteOriginFromPattern(hostPermissionPattern(row.siteHost));
+      if (origin) out.push(origin);
+    }
+    return [...new Set(out)];
+  } catch (e) {
+    log.warn('读取已添加账号的站点失败：%s', e instanceof Error ? e.message : String(e));
+    return [];
+  }
+}
+
+/**
+ * 可用站点范围：
+ * - 用户点过「一键授权所有站点」→ 仅取已添加账号的站点（全站通配只代表授权范围，不直接注入全站）；
+ * - 否则只取用户逐站授予的具体站点权限。
+ * 云 API 与浏览器保留 host 始终排除。
+ */
 export async function grantedSiteOrigins(): Promise<string[]> {
   try {
     const all = await chrome.permissions.getAll();
     const out: string[] = [];
+    let allSites = false;
     for (const origin of all.origins ?? []) {
-      if (!origin || origin === '<all_urls>' || origin === '*://*/*') continue;
-      const normalized = origin.replace(/^(\*|https?):\/\//, 'https://');
-      try {
-        const url = new URL(normalized.replace(/\*$/, ''));
-        if (!url.hostname || url.hostname.includes('*') || CLOUD_HOSTS.has(url.hostname)) continue;
-        if (url.pathname !== '/' || url.search || url.hash) continue;
-        out.push(origin);
-      } catch {
-        // 非标准 pattern 不注册
+      if (!origin) continue;
+      if (origin === ALL_SITES_ORIGIN || origin === '<all_urls>') {
+        allSites = true;
+        continue;
       }
+      const site = siteOriginFromPattern(origin);
+      if (site) out.push(site);
     }
+    if (allSites) out.push(...(await configuredSiteOrigins()));
     return [...new Set(out)];
   } catch (e) {
     log.warn('读取站点授权失败：%s', e instanceof Error ? e.message : String(e));
@@ -43,24 +82,6 @@ export async function grantedSiteOrigins(): Promise<string[]> {
 }
 
 let syncChain: Promise<void> = Promise.resolve();
-
-/** 撤销旧版的全站通配授权；之后只允许用户手势逐站点申请。 */
-export async function revokeLegacyBroadGrant(): Promise<void> {
-  try {
-    const all = await chrome.permissions.getAll();
-    // 只在确实还留着旧版全站通配授权时才移除。Chrome 的 permissions.remove 会用通配
-    // pattern 匹配所有更窄的 origin，若不分青红皂白地 remove('*://*/*')，升级时会连
-    // manifest 里必须保留的云端 host_permissions 和用户已逐站点授予的权限一起删掉；
-    // 随之触发的 onRemoved 会让动态注册的脚本全部消失（Alt+Q 只剩 activeTab 轮盘，
-    // 新页面里的自动填表脚本无法注入）。
-    const broad = (all.origins ?? []).filter((origin) => origin === '*://*/*' || origin === '<all_urls>');
-    for (const origin of broad) {
-      await chrome.permissions.remove({ origins: [origin] }).catch(() => false);
-    }
-  } catch {
-    // 读取权限失败时不动任何授权，避免误撤必需权限。
-  }
-}
 
 async function applyRegistration(): Promise<void> {
   const consent = await hasCurrentPrivacyConsent();
@@ -104,6 +125,10 @@ export function initContentScriptSync(): void {
       void syncRegisteredContentScripts();
     }
     if (area === 'local' && changes[PRIVACY_CONSENT_KEY]) {
+      void syncRegisteredContentScripts();
+    }
+    // 新增/删除账号或站点后，快照里的账号集合变了；全站授权下要跟着更新注入站点。
+    if (area === 'local' && changes[CACHE_META_KEY]) {
       void syncRegisteredContentScripts();
     }
   });

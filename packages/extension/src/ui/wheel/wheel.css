@@ -35,3 +35,36 @@ body {
   opacity: 0.35;
   transform: scale(0.985);
 }
+
+/* 等待授权时网格暂不可点；提示放在固定底部，不随网格重绘丢失 */
+.wheel-root.busy .ag-grid {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.wheel-notice {
+  position: fixed;
+  left: 50%;
+  bottom: var(--sp-4);
+  z-index: 4;
+  max-width: calc(100vw - var(--sp-8));
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--sp-hair) solid var(--sb-border-strong);
+  border-radius: var(--sb-radius);
+  background: var(--sb-surface);
+  color: var(--sb-text);
+  box-shadow: var(--sb-shadow);
+  font-size: var(--fs-13);
+  line-height: 1.5;
+  transform: translateX(-50%);
+}
+
+.wheel-notice[hidden] {
+  display: none;
+}
+
+.wheel-notice[data-kind='error'] {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: #FEF2F2;
+  color: #B91C1C;
+}

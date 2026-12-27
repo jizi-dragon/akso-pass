@@ -22,21 +22,36 @@ const log = getForwardingLogger('wheel');
 installLogForwarding();
 
 const wheelEl = document.getElementById('wheel') as HTMLDivElement;
+const noticeEl = document.getElementById('wheel-notice') as HTMLDivElement | null;
 const PARALLEL_PAGE = chrome.runtime.getURL('ui/parallel/parallel.html');
 // 小窗带过来的当前页 host
 const bootHost = new URLSearchParams(location.search).get('host') ?? '';
+// 由页内浮层转交过来的目标账号：自动翻到它所在的盒子并高亮，等用户再点一次拿新的用户手势
+const requestedAccountId = (new URLSearchParams(location.search).get('account') ?? '').trim();
 
 /* 启动宽限后再武装失焦关闭（创建瞬间可能误触发 blur） */
 let blurArmed = false;
+/* 选中账号后的授权/打开流程可能弹出浏览器原生授权框；弹框会让本窗口失焦。
+   这段时间禁止失焦自动关闭，否则窗口先没了、授权请求也随之被取消。 */
+let picking = false;
 window.setTimeout(() => {
   blurArmed = true;
 }, 400);
 window.addEventListener('blur', () => {
-  if (blurArmed) {
+  if (blurArmed && !picking) {
     window.close();
   }
 });
 void window.focus();
+
+function showNotice(message: string, kind: 'info' | 'error' = 'info'): void {
+  if (!noticeEl) {
+    return;
+  }
+  noticeEl.textContent = message;
+  noticeEl.dataset.kind = kind;
+  noticeEl.hidden = false;
+}
 
 async function fetchAccounts(): Promise<WheelAccount[]> {
   const res = (await chrome.runtime.sendMessage({ kind: 'par.list' })) as
@@ -84,18 +99,79 @@ async function fetchRing(): Promise<WheelRing> {
 }
 
 async function pick(accountId: string): Promise<void> {
+  if (picking) {
+    return;
+  }
+  picking = true;
+  wheelEl.classList.add('busy');
+  wheelEl.setAttribute('aria-busy', 'true');
+  const account = ring.pages.flatMap((p) => p.accounts).find((a) => a.id === accountId);
+  const siteHost = account?.siteHost?.trim() ?? '';
+  const origin = siteHost ? hostPermissionPattern(siteHost) : '';
+  log.info('Alt+Q：快捷登录选中账号 id=%s host=%s，开始申请', accountId, siteHost || '(无)');
+  showNotice(
+    siteHost
+      ? '正在申请站点访问授权，请在浏览器弹窗中点击「允许」；授权后会继续打开账号。'
+      : '正在打开账号…',
+  );
   try {
-    const account = ring.pages.flatMap((p) => p.accounts).find((a) => a.id === accountId);
-    const siteHost = account?.siteHost?.trim() ?? '';
+    // ★ 必须在 popup 页面自己的点击手势里直接申请：content script / SW 转发都会失去手势，
+    //   原生授权框也会让页内浮层失焦关闭。之前旧流程里放在 SW 的权限请求已被删除。
+    if (origin) {
+      let granted = false;
+      try {
+        const pending = chrome.permissions.request({ origins: [origin] });
+        granted = await pending;
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        log.warn('Alt+Q：站点访问授权申请异常 id=%s host=%s：%s', accountId, siteHost, message);
+        showNotice(`申请站点访问授权失败：${message}`, 'error');
+        return;
+      }
+      log.info('Alt+Q：站点访问授权结果 id=%s host=%s granted=%s', accountId, siteHost, granted);
+      if (!granted) {
+        showNotice('未获得站点访问授权，账号没有打开。请再次点击账号，并在浏览器弹窗中选择「允许」。', 'error');
+        return;
+      }
+      showNotice('站点访问授权已获得，正在更新自动填表…');
+      const synced = (await chrome.runtime.sendMessage({ kind: 'par.grantChanged' })) as
+        | { result?: { ok?: boolean; error?: string } }
+        | undefined;
+      if (synced?.result?.ok !== true) {
+        const reason = synced?.result?.error || '后台未确认授权变更';
+        log.warn('Alt+Q：授权后同步站点脚本失败 id=%s host=%s：%s', accountId, siteHost, reason);
+        showNotice(`站点已授权，但更新自动填表脚本失败：${reason}。请重试。`, 'error');
+        return;
+      }
+      log.info('Alt+Q：站点授权已生效并已同步内容脚本 id=%s host=%s', accountId, siteHost);
+    }
     // ★ source:'wheel' 让 SW 只在真的成功打开/切换后记一次（失败/离线不计）
-    await chrome.runtime.sendMessage({
+    const res = (await chrome.runtime.sendMessage({
       kind: 'par.open',
       id: accountId,
       source: 'wheel',
-      ...(siteHost ? { permissionOrigin: hostPermissionPattern(siteHost) } : {}),
-    });
-  } finally {
+    })) as { result?: { ok?: boolean; error?: string } } | undefined;
+    if (!res?.result?.ok) {
+      const reason = res?.result?.error || '未能打开账号，请重试。';
+      log.warn('Alt+Q：快捷打开账号失败 id=%s host=%s：%s', accountId, siteHost || '(无)', reason);
+      showNotice(
+        reason.includes('未获得站点访问授权')
+          ? `${reason} 请再次点击账号，并在浏览器弹窗中点击「允许」。`
+          : reason,
+        'error',
+      );
+      return;
+    }
+    log.info('Alt+Q：快捷打开账号成功 id=%s host=%s', accountId, siteHost || '(无)');
     window.close();
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    log.warn('Alt+Q：快捷打开账号异常 id=%s host=%s：%s', accountId, siteHost || '(无)', message);
+    showNotice(`打开账号失败：${message}`, 'error');
+  } finally {
+    picking = false;
+    wheelEl.classList.remove('busy');
+    wheelEl.removeAttribute('aria-busy');
   }
 }
 
@@ -117,6 +193,7 @@ function render(): void {
       requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
     },
     onPick: (id) => void pick(id),
+    highlightId: requestedAccountId || undefined,
     ...(page && group
       ? {
           projectBar: {
@@ -171,6 +248,8 @@ function onKey(e: KeyboardEvent): void {
 let lastFingerprint = '';
 // 起始盒子只应用一次
 let preferredApplied = false;
+// 目标账号只在首次定位一次，之后用户仍可用 Q/E 自由翻页
+let targetApplied = false;
 function fingerprint(pages: WheelRing['pages']): string {
   return JSON.stringify(pages.map((p) => [p.label, p.projectId, p.projectName, p.accounts.map((a) => a.id)]));
 }
@@ -185,24 +264,40 @@ async function refresh(): Promise<void> {
   if (pageIndex >= ring.pages.length) {
     pageIndex = Math.max(0, ring.pages.length - 1);
   }
+  if (!targetApplied && requestedAccountId && ring.pages.length) {
+    targetApplied = true;
+    const targetIndex = ring.pages.findIndex((p) => p.accounts.some((a) => a.id === requestedAccountId));
+    if (targetIndex >= 0) {
+      pageIndex = targetIndex;
+      const target = ring.pages[targetIndex].accounts.find((a) => a.id === requestedAccountId);
+      const name = target ? target.tabName || target.username : '目标账号';
+      log.info('Alt+Q：已定位目标账号 id=%s 到第 %d 个盒子', requestedAccountId, targetIndex + 1);
+      showNotice(`已定位到「${name}」。请点击该账号继续；如出现站点授权弹窗，请选择「允许」。`);
+    } else {
+      log.warn('Alt+Q：目标账号 id=%s 不在当前轮盘数据中（可能已删除或未同步）', requestedAccountId);
+      showNotice('没有找到要快捷打开的账号，可能已被删除或数据还没同步。请重新按 Alt+Q 选择。', 'error');
+    }
+  }
   render();
   requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
 
   if (!preferredApplied && ring.pages.length) {
     preferredApplied = true;
-    void (async () => {
-      try {
-        const preferred = await fetchPreferredBox(bootHost);
-        const idx = pageIndexOfBox(ring, preferred);
-        if (idx >= 0 && idx !== pageIndex) {
-          pageIndex = idx;
-          render();
-          requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
+    if (!requestedAccountId) {
+      void (async () => {
+        try {
+          const preferred = await fetchPreferredBox(bootHost);
+          const idx = pageIndexOfBox(ring, preferred);
+          if (idx >= 0 && idx !== pageIndex) {
+            pageIndex = idx;
+            render();
+            requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
+          }
+        } catch {
+          // 取不到就停在默认页
         }
-      } catch {
-        // 取不到就停在默认页
-      }
-    })();
+      })();
+    }
   }
 }
 

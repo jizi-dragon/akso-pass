@@ -28,9 +28,9 @@
 
 | 声明 | 理由 |
 |---|---|
-| `*://*/*` | 仅作为**可申请范围**（Chrome 的可选主机权限必须写成宽松模式）；实际访问某个站点前必须由用户在点击动作后调用 `chrome.permissions.request({origins:[具体 site origin]})`，并在扩展内显式添加/允许该站点。不授权时不会读取/改写该站点，也不会注入内容脚本。用户在浏览器扩展设置中可随时撤回。 |
+| `*://*/*` | 仅作为**可选申请范围**（Chrome 的可选主机权限必须写成宽松模式），不会静默授予。登录后用户在个人中心点击「一键授权所有站点」，扩展在该点击手势中直接调用 `chrome.permissions.request({origins:['*://*/*']})`，由浏览器弹窗明示确认 http/https 访问；未完成该授权时也可在轮盘选择账号时按具体 site origin 申请。授权后仍只对已同意隐私告知且已添加的站点动态注册页面脚本，新增站点或账号无需再次授权。不授权时不会读取/改写业务站点，也不会注入内容脚本。用户可随时在浏览器扩展设置中撤回。 |
 
-> 说明：`*://*/*` 是审核时最容易引起追问的一项。建议在 Dashboard 的权限理由中写出「optional, per-origin, requested only after user gesture via chrome.permissions.request; no content scripts by default」。不能写成扩展默认拥有全站访问。
+> 说明：`*://*/*` 是审核时最容易引起追问的一项。建议在 Dashboard 的权限理由中如实写出「optional host permission, not granted by default; requested directly from the user's click on 'Authorize all sites at once' via chrome.permissions.request (or per-origin from the account wheel when not yet granted); content scripts are dynamically registered only for user-added, consented sites」。不能写成扩展默认拥有全站访问。
 
 ## 其他 manifest 字段
 
@@ -38,7 +38,7 @@
 |---|---|
 | `manifest_version` | 3（Chrome Manifest V3；CSP `script-src 'self'; object-src 'self'`） |
 | `minimum_chrome_version` | 110；代码构建目标为 `chrome110`。 |
-| `content_scripts` | 默认不注册任何站点常驻脚本；用户同意隐私告知并授予某站点后才由 `chrome.scripting.registerContentScripts` 按需注册与授权站点匹配的脚本。 |
+| `content_scripts` | 默认不注册任何站点常驻脚本；用户同意隐私告知并完成站点授权后，才由 `chrome.scripting.registerContentScripts` 按需注册与**已添加站点**匹配的脚本（全站可选权限只决定能否访问，不等于向所有站点注入）。 |
 | `web_accessible_resources` | 只向已授权页面暴露翻译控件/样式等本地静态资源；不暴露可远程加载的脚本。 |
 | `commands` | `Alt+Q` 账号轮盘、`Alt+W`（可选状态快捷键）、`Alt+1` 常用页面、`Ctrl+X` 取译文（仅在翻译面板；用户可在浏览器设置中改键）。 |
 | `key` | 本地开发版 `dist/manifest.json` 带有固定公钥；默认 `npm run pack` 的 `stage()` 会移除 `key`，商店上传包不含它。站外自更新包由 `npm run release` 以 `pack --keep-key` 生成，**必须保留 `key`**；否则更新重载后扩展 ID 变化，`chrome.storage.local` 中的数据会丢失。 |

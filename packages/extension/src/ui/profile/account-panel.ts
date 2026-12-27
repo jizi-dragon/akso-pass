@@ -6,6 +6,7 @@ import type {
   CloudDingTalkBindState,
   CloudRegisterCodeResult,
 } from '../../shared/messages';
+import { ALL_SITES_ORIGIN } from '../../shared/site-origin';
 import { send } from '../send';
 
 function el<T extends HTMLElement>(id: string): T {
@@ -59,6 +60,10 @@ const memberEmailEl = el('pf-email');
 const memberAvatarImg = el<HTMLImageElement>('pf-member-avatar-img');
 const memberInitialEl = el('pf-member-initial');
 const logoutBtn = el<HTMLButtonElement>('pf-logout-btn');
+const siteAccessEl = el('pf-site-access');
+const siteAccessGrantBtn = el<HTMLButtonElement>('pf-site-access-grant');
+const siteAccessLaterBtn = el<HTMLButtonElement>('pf-site-access-later');
+const siteAccessFeedback = el('pf-site-access-feedback');
 const tabProfileBtn = el<HTMLButtonElement>('pf-tab-profile');
 const tabSecurityBtn = el<HTMLButtonElement>('pf-tab-security');
 const profilePanel = el<HTMLFormElement>('pf-profile-panel');
@@ -120,6 +125,9 @@ let authBusy = false;
 let profileBusy = false;
 let passwordBusy = false;
 let logoutBusy = false;
+let siteAccessBusy = false;
+let siteAccessDismissed = false;
+let siteAccessSeq = 0;
 let sendingCode = false;
 let codeSentOnce = false;
 let codeSentFor = '';
@@ -194,6 +202,105 @@ function setAuthView(next: AuthView): void {
   guestEl.hidden = next !== 'guest';
   memberEl.hidden = next !== 'member';
   for (const section of authOnlyEls) section.hidden = next !== 'member';
+}
+
+function resetSiteAccessPrompt(): void {
+  siteAccessSeq += 1;
+  siteAccessBusy = false;
+  siteAccessDismissed = false;
+  siteAccessEl.hidden = true;
+  siteAccessGrantBtn.disabled = false;
+  siteAccessLaterBtn.disabled = false;
+  siteAccessGrantBtn.textContent = '一键授权所有站点';
+  setFeedback(siteAccessFeedback, '', 'info');
+}
+
+function resetSiteAccessButtons(): void {
+  siteAccessGrantBtn.disabled = false;
+  siteAccessLaterBtn.disabled = false;
+  siteAccessGrantBtn.textContent = '一键授权所有站点';
+}
+
+async function refreshSiteAccessPrompt(): Promise<void> {
+  const seq = ++siteAccessSeq;
+  if (view !== 'member') {
+    siteAccessEl.hidden = true;
+    return;
+  }
+  if (siteAccessDismissed) {
+    siteAccessEl.hidden = true;
+    return;
+  }
+  let granted = false;
+  let checked = true;
+  try {
+    granted = await chrome.permissions.contains({ origins: [ALL_SITES_ORIGIN] });
+  } catch {
+    checked = false;
+  }
+  if (seq !== siteAccessSeq || view !== 'member') return;
+  if (granted) {
+    siteAccessEl.hidden = true;
+    return;
+  }
+  siteAccessEl.hidden = checked && siteAccessDismissed;
+  if (!checked) {
+    setFeedback(siteAccessFeedback, '无法确认当前授权状态，可点击下方按钮继续授权。', 'error');
+  } else if (siteAccessFeedback.classList.contains('is-error')) {
+    setFeedback(siteAccessFeedback, '', 'info');
+  }
+}
+
+async function requestAllSiteAccess(): Promise<void> {
+  if (siteAccessBusy || view !== 'member') return;
+  siteAccessBusy = true;
+  siteAccessGrantBtn.disabled = true;
+  siteAccessLaterBtn.disabled = true;
+  siteAccessGrantBtn.textContent = '等待授权确认…';
+  setFeedback(siteAccessFeedback, '请在浏览器弹窗中点击「允许」。授权后会自动启用快捷登录与自动填表。', 'info');
+  let granted = false;
+  try {
+    const pending = chrome.permissions.request({ origins: [ALL_SITES_ORIGIN] });
+    granted = await pending;
+  } catch (error) {
+    siteAccessBusy = false;
+    if (view === 'member') {
+      resetSiteAccessButtons();
+      setFeedback(siteAccessFeedback, `申请授权失败：${errorMessage(error, '浏览器未允许。')}`, 'error');
+    }
+    return;
+  }
+  if (view !== 'member') {
+    siteAccessBusy = false;
+    return;
+  }
+  if (!granted) {
+    siteAccessBusy = false;
+    resetSiteAccessButtons();
+    setFeedback(siteAccessFeedback, '未获得授权。可重新点击授权，或在轮盘选择账号时按站点授权。', 'error');
+    return;
+  }
+  siteAccessDismissed = false;
+  siteAccessSeq += 1;
+  siteAccessEl.hidden = true;
+  siteAccessGrantBtn.textContent = '正在启用自动填表…';
+  setFeedback(siteAccessFeedback, '', 'info');
+  try {
+    const res = await send({ kind: 'par.grantChanged' });
+    if (res.kind !== 'par.grantChanged' || !res.result.ok) {
+      const message = res && res.kind === 'par.grantChanged' && !res.result.ok ? res.result.error : '后台没有确认同步。';
+      throw new Error(message);
+    }
+    showAccountNotice('已完成全站授权，快捷登录与自动填表已启用。');
+  } catch (error) {
+    if (view === 'member') {
+      siteAccessEl.hidden = false;
+      setFeedback(siteAccessFeedback, `已获得授权，但自动填表启用失败：${errorMessage(error, '后台未应答。')} 请点击按钮重试。`, 'error');
+    }
+  } finally {
+    siteAccessBusy = false;
+    if (view === 'member') resetSiteAccessButtons();
+  }
 }
 
 function resetPasswordVisibility(): void {
@@ -405,6 +512,7 @@ async function submitLogin(event: SubmitEvent): Promise<void> {
 async function finishSignIn(): Promise<void> {
   const syncRes = await send({ kind: 'cloud.sync' });
   resetGuestFields();
+  siteAccessDismissed = false;
   await reloadAuth(true);
   if (syncRes?.kind === 'cloud.sync' && !syncRes.result.ok) {
     showAccountNotice(`已登录，但账号库同步失败：${syncRes.result.error}`);
@@ -1054,6 +1162,7 @@ function enterMemberView(next: CloudAccountProfile, loadCounts: boolean): void {
   renderDingTalk();
   if (loadCounts) void loadScale();
   void resumeDingTalkBind();
+  void refreshSiteAccessPrompt();
 }
 
 function enterGuestView(resetFields: boolean): void {
@@ -1064,6 +1173,7 @@ function enterGuestView(resetFields: boolean): void {
   dingTalkBusy = false;
   dingTalk = null;
   setFeedback(dingtalkBindFeedback, '', 'info');
+  resetSiteAccessPrompt();
   setAuthView('guest');
   resetScale();
   if (resetFields) resetGuestFields();
@@ -1502,6 +1612,19 @@ function bindEvents(): void {
   });
 
   logoutBtn.addEventListener('click', openLogoutModal);
+  siteAccessGrantBtn.addEventListener('click', () => void requestAllSiteAccess());
+  siteAccessLaterBtn.addEventListener('click', () => {
+    if (siteAccessBusy) return;
+    siteAccessDismissed = true;
+    siteAccessSeq += 1;
+    siteAccessEl.hidden = true;
+  });
+  chrome.permissions.onAdded.addListener(() => {
+    if (view === 'member') void refreshSiteAccessPrompt();
+  });
+  chrome.permissions.onRemoved.addListener(() => {
+    if (view === 'member') void refreshSiteAccessPrompt();
+  });
   logoutCloseBtn.addEventListener('click', () => closeLogoutModal());
   logoutCancelBtn.addEventListener('click', () => closeLogoutModal());
   logoutConfirmBtn.addEventListener('click', () => void confirmLogout());
