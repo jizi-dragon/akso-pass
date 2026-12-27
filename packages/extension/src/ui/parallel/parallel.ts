@@ -20,6 +20,7 @@ import { stampLocal } from '../../shared/time';
 import { fillHotkeyHints } from '../../shared/shortcuts';
 import { installLogForwarding } from '../../shared/forward-log';
 import { send } from '../send';
+import { initSidebarAdmin } from '../sidebar-admin';
 import { reconcileBoxes } from '../../shared/box-reconcile';
 import { extensionsPageText } from '../../shared/browser-env';
 import {
@@ -4871,6 +4872,7 @@ window.addEventListener('beforeunload', (e) => {
 
 // 顺序：账号（含统计/卡片）→ 站点 → 盒子 → 下拉填充
 void refreshAll();
+initSidebarAdmin();
 void fillHotkeyHints();
 void loadFavoritesEditor();
 

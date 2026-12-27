@@ -1,73 +1,63 @@
-# Chrome Web Store 提交指南（v4.9.24）
+# 谷歌 Chrome Web Store / Microsoft Edge 加载项分步提交指南（v4.9.29）
 
-> 2026-12-25 整理。Developer Dashboard 的菜单名称会随版本变化，但流程基本一致；如遇界面更新，按字段含义对应使用。**直接复制用的字段在 [`上架说明.md`](上架说明.md)。**
+整理日期：2026-12-28。材料均已放在 `docs/store/`；上传包在 `release/akso-pass-4.9.29.zip`（以 `npm run pack` 实际输出为准）。
 
-分发方式：**Unlisted**（不公开列出，仅拿到链接者可安装），免费。更新由 Chrome Web Store 分发。
+## 0. 先准备（两店共用）
 
-## A. 助手已经完成
+1. 拥有 Chrome Web Store 开发者账号（需要开发者注册，费用与验证要求以 Dashboard 实时页面为准）及 Microsoft Partner Center 账号；建议发布者使用公司账号并准备支持邮箱 `753696108@qq.com`。
+2. 准备**审核专用普通账号**（非管理员），账号内创建 1 个演示项目、1–2 个盒子、关联站点和已保存账号；密码与其他演示凭据填在审核说明里，不写进本仓库。
+3. 确认演示站点在审核网络可达、验证码不阻塞核心体验；测试数据不要包含任何真实客户/个人数据。
+4. 在干净 Chrome / Edge 中用审核账号走一遍[审核员测试说明](reviewer-notes.md)；确认帮助中心隐私 URL `https://www.dragonrain.top/privacy/akso-pass` 可匿名访问且内容与当前实际提供方一致。
 
-- [x] 代码与文档版本统一为 **4.9.24**；更新统一由 Chrome Web Store 分发，扩展内不含版本检查、下载更新包或自动安装入口。Alt+Q 轮盘支持 A/D 仅在当前项目内循环切换盒子、W/S 循环切换项目。
-- [x] 重新 typecheck / build / pack，并跑相关验证（详见 `npm run pack` 与最终回复中的验证摘要）。
-- [x] `akso-cloud/web/privacy-akso-pass.html` 已提交（commit `a914a6e`）并同步到生产，线上隐私政策生效日期为 2026-12-25；4.9.24 不新增数据收集。
-- [x] `npm run pack` 只生成官方命名发布物：`release/akso-pass-4.9.24.zip` 与 `release/akso-pass-4.9.24.zip.sha256`，不生成自更新清单。**上传 Dashboard 的只有一个文件：`release/akso-pass-4.9.24.zip`**。
-- [x] 5 张商店截图（1280×800）与可粘贴的 listing / 权限理由 / 隐私问卷草案；新增 [`上架说明.md`](上架说明.md) 作为唯一复制页。
+## 1. 生成上传包（仓库根 `akso-pass`）
 
-## B. 提交前只有你能做的
+```powershell
+npm ci
+npm run build
+npm run check
+npm run pack
+```
 
-### 1. 开发者账号
+`npm run pack` 会验证版本、manifest 引用与包结构，产出 `release/akso-pass-4.9.29.zip` 和 `.sha256`。也可用 `npm run pack -- --no-build` 在刚构建通过后打包。**不要**把本地 `dist/` 直接压成 zip 上传（开发 `key`、旧文件等不应进商店包）；不要在商店 Dashboard 之外创建 GitHub Release 或上传发布物，除非你本人明确要进行对外 Release。
 
-1. 打开 <https://chrome.google.com/webstore/devconsole>，用你的 Google 账号登录。
-2. 若是第一次发布：完成发布者验证（显示名称、联系邮箱验证、可能的身份确认）和一次性开发者注册费（金额以页面为准）。
-3. 开启 Google 账号两步验证（Dashboard 会提醒）。
+## 2. Chrome Web Store 提交流程
 
-### 2. 准备审核测试资料（最重要）
+1. 打开 [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)，完成开发者账号入驻（邮箱验证、发布者资料、可能的身份/付款验证）。
+2. 点击 **New item / 新增商品**，上传 `release/akso-pass-4.9.29.zip`。上传后确认页面显示版本 `4.9.29`、Manifest V3；处理任何静态包 warning（无阻塞错误才进入下一步）。
+3. **Store listing / 商品详情**：
+   - Name、Short description、Detailed description：从[listing.md](listing.md)中文粘贴。当前 `manifest.json` 的 description 已经是同一句 80 字符短说明；若旧 item 已存在且描述不一致，先在后台修改并确认保存。
+   - Icon、Screenshots：使用 `docs/store/chrome-icon-128.png`（如该字段要求上传）与 `docs/store/screenshots/01-accounts.png` 到 `05-profile.png` 五张，按顺序。
+   - Promo tiles：`promo-440x280.png`、`promo-1400x560.png`（可选；要求写“宣传图可直接用”）。
+   - Category 选 Productivity，Language 中文（简体）；Website 和 Privacy policy URL 见 listing。Support email 填 `753696108@qq.com`。
+   - 如要仅内部使用：Visibility 选 **Unlisted**；如要商店公开搜索，选 Public 并检查运营方是否可接受公开审核。
+4. **Privacy practices / 隐私权规范**：按 [data-disclosure.md](data-disclosure.md) 勾选真实处理的数据类别与有限使用目的。不要勾广告/出售/信用评估；远程代码选 **No**；数据加密传输填 Yes（HTTPS）；隐私政策 URL 填 `https://www.dragonrain.top/privacy/akso-pass`。
+5. **Permissions justification / 权限理由**：按 [permissions.md](permissions.md) 逐条粘贴；尤其 `optional_host_permissions` 的 `*://*/*` 理由要说明是 optional、不默认授予、只对用户明确授权的业务站点生效。单选“使用远程代码：否”。
+6. **Test instructions / 测试说明**：把[reviewer-notes.md](reviewer-notes.md)中已替换好真实审核账号/演示站点的那段粘到 Reviewer notes（根据后台字段长度如有限制则保留第 1–4 关键步骤）。如界面有 Test account 专用字段，按页面要求填写账号口令；不要把口令写到 Store listing 公共文案。
+7. 点 **Submit for review / 提交审核**。常见状态：Pending review → In review → Published / Rejected；保留 Submission ID 与审核邮件。若被拒，不要立刻重复上传同包，先按拒绝理由和[合规检查与调整建议](合规检查与调整建议.md)对应调整。
 
-按 [`reviewer-notes.md`](reviewer-notes.md) 把 `{待填写}` 替换为真实可用的：
-- 一个仅供审核的 Akso Cloud 账号（建议独立、可重置）；
-- 一个审核员可以打开并登录的业务测试站点与账号。
+## 3. Microsoft Edge Partner Center 提交流程
 
-**不要把真实密码写入仓库、聊天或截图**；只在 Dashboard 的 reviewer notes 或密码共享处填写。测试数据应尽量少、与个人主账号分开，审核结束后可修改密码。
+1. 打开 [Microsoft Partner Center（Edge 扩展）](https://partner.microsoft.com/dashboard/microsoftedge/overview)，用 Microsoft 账号登录并完成发布者注册（可能需要验证）。
+2. 新建 Edge submission，进入 **Packages** 上传同一个 `release/akso-pass-4.9.29.zip`。确认 Manifest V3、版本 4.9.29 被识别，无阻塞 error。
+3. **Store listing / 商店详情**：
+   - 短描述来自包内 `manifest.json` 的 description；如后台可编辑，与[listing.md](listing.md)一致。
+   - Description：粘[listing.md](listing.md)完整中文详细说明（>250 字符）。语言、类别（工作效率）按页面实际可选项填写。支持邮箱 `753696108@qq.com`，官网 `https://www.dragonrain.top`。
+   - Logo（必需）：上传 `docs/store/edge-icon-300.png`（300×300，1:1）。
+   - Screenshots：上传 `screenshots/` 五张 1280×800 PNG（≤6 张）。
+   - Small promotional tile（可选）：`promo-440x280.png`；Large promotional tile（可选）：`promo-1400x560.png`。
+   - 可选搜索词：`多账号`、`多开`、`账号管理`、`自动填表`、`翻译`。
+   - Availability：仅内部/获链接用户安装选 **Hidden**；公开搜索选 Public。具体选项名称以后台页面为准。
+4. **Privacy / 隐私**：按[data-disclosure.md](data-disclosure.md)的 Edge 部分填写权限理由、数据收集/使用/共享、是否用于广告/信用评估、远程代码声明；隐私 URL 用 `https://www.dragonrain.top/privacy/akso-pass`。
+5. **Test instructions / Notes for certification**：粘[reviewer-notes.md](reviewer-notes.md)英文或中文章节（替换审核账号和演示站点后）。若 Partner Center 对可见性字段另有 review notes 字数限制，优先保留“审核账号 → 打开账号 → 授权站点 → Alt+Q → 退出登录”的路径。
+6. 提交并等待认证报告。拒绝/警告按具体条款处理；素材或隐私/权限问题先修文档/线上隐私页，产品功能争议按合规文件方案调整。
 
-### 3. 新商品上传
+## 4. 提交前最终人工核对单
 
-1. Dashboard →「新增项目 / New item」→ 上传 `release/akso-pass-4.9.24.zip`（确保是本地刚打的包，不是仓库源码目录或旧 zip）。
-2. **Store listing（商品详情）**：逐项粘贴 [`上架说明.md`](上架说明.md) 的商品名称、简短说明、详细说明、单一用途；类别选 Productivity；语言中文（简体）；隐私政策 URL 用 <https://www.dragonrain.top/privacy/akso-pass>。
-3. **Graphic assets（图片素材）**：上传 `docs/store/screenshots/` 下 5 张图（1280×800）。若 Dashboard 要求截图顺序：01 账号中心 → 02 盒子管理 → 03 添加账号 → 04 翻译 → 05 自动截图。不要在截图里放真实数据。
-   - 可选宣传图：`docs/store/promo-440x280.png`（小宣传图）、`docs/store/promo-1400x560.png`（宽幅 Marquee）；Dashboard 显示对应栏位时可直接上传。
-4. **Permissions / 权限理由**：从 [`上架说明.md`](上架说明.md) 的「权限理由」复制每项；重点解释 `tabs`、`cookies`、`webNavigation` 与 optional host 的授权方式。可选全站权限仅在用户主动点击「一键授权所有站点」后由浏览器弹窗确认，也可按站点单独授权。本版不含 `alarms` 或更新下载主机权限。
-5. **Privacy practices（隐私实践）**：按 [`上架说明.md`](上架说明.md) 的「隐私实践问卷」复制并勾选；Limited Use 声明全部确认；`Remote code` 选择「不使用远程代码」。
-6. **Distribution（分发）→ Visibility（可见性）**：选 **Unlisted（不公开列出）**；免费；选择你要发布的国家/地区。
-7. **Reviewer notes**：粘贴 [`上架说明.md`](上架说明.md) 的「给审核员的说明」；`{待填写}` 的真实测试账号只留在 Dashboard，不入库。
-8. 通读确认后点「提交审核 / Submit for review」。第一次审核可能需要数天；留意 Dashboard 邮件。
-
-### 4. 上传前最后过一遍
-
-- [ ] 上传的是 `release/akso-pass-4.9.24.zip`，不是旧包、不是源码，也没有手动改 zip。
-- [ ] 隐私政策 URL 可公开打开且免登录；4.9.24 不新增数据收集。
-- [ ] 截图/listing/reviewer notes 不含真实账号、口令、邮箱或客户名称（截图使用合成演示数据）。
-- [ ] Dashboard 的 Visibility 是 **Unlisted**，不是 Public；价格免费。
-- [ ] `{待填写}` 的审核账号已补到 Dashboard 表单里。
-- [ ] Permissions 框里没有 `alarms` / 更新下载主机的旧理由残留；权限声明来自 4.9.24。
-
-## C. 审核反馈时的快速处置
-
-- **被问“为什么需要 tabs / cookies 等”**：直接引用 [`上架说明.md`](上架说明.md) 的逐项理由；不要只回答“核心功能所需”。
-- **被问 optional host `*://*/*`**：强调这是 Chrome 可选主机权限的声明范围，不是默认访问。用户可在个人中心点击「一键授权所有站点」主动申请全站可选授权，也可在打开账号/使用 Alt+Q 时逐站点申请；两者都需浏览器弹窗确认，且没有全站常驻 content_scripts。
-- **被问更新机制**：说明更新仅由 Chrome Web Store 分发，扩展内无版本检查、下载或自动安装入口，不含 `alarms` 或远程执行代码。
-- **被质疑单一用途**：可另出商店构建隐藏翻译入口；当前包保留默认关闭的可选翻译。需重新 bump 版本、重新 build/pack，并同步问卷。
-- **被质疑缺测试账号**：补充 reviewer notes（不要改代码）后重新提交说明。
-- **被质疑隐私披露不全**：对照 `data-disclosure.md` 中的本地处理说明与线上隐私政策；若 Dashboard 新增类别，以界面口径补充。
-
-## D. 提交后不要做
-
-- 不要手工改 release zip 或 sha256。
-- 主分支只保留 Chrome Web Store 出包流程，不包含云端上传或更新清单发布脚本。
-- 不要把 Dashboard 密码、验证码、审核账号密码写进仓库或截图。
-
-## E. 官方链接
-
-- Developer Dashboard：<https://chrome.google.com/webstore/devconsole>
-- Chrome Web Store User Data FAQ：<https://developer.chrome.com/docs/webstore/program-policies/user-data-faq>
-- 权限政策：<https://developer.chrome.com/docs/webstore/program-policies/permissions>
-- 远程代码政策：<https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements>
-- 隐私政策（已上线）：<https://www.dragonrain.top/privacy/akso-pass>
+- [ ] 两店上传同一个 zip，`manifest.json` 版本 `4.9.29`，`npm run pack` 自检通过。
+- [ ] Chrome 的 short description 与当前 `manifest.description` 一致（80 字符）；详细说明不含旧版“已移除浏览器授权登录”等过期承诺。
+- [ ] 隐私政策 URL 公网 200，匿名可见；网站/支持邮箱真实可达；如果翻译商/数据存储地变了，线上隐私页、data-disclosure、审核说明同步。
+- [ ] 至少 1 张、至多 6 张 1280×800 截图；Edge 300×300 Logo；Chrome/Edge 图标均为 PNG，无透明边过界或旧版本号。
+- [ ] 审核普通账号可登录、非管理员、演示数据足够、密码有效期覆盖审核周期；未把真实密码写进公开文档或 commit。
+- [ ] Chrome Dashboard 的单用途、权限理由、Limited Use、远程代码、数据类别与文案一致；Edge 隐私页同样填写完整。
+- [ ] 公开 listing 前确认公司同意公开分发；仅内部使用则坚持 Unlisted/Hidden。
+- [ ] 提交后保留 Submission ID、截图、提交时间和材料版本；收到结果后记录到上架台账/Release 记录，不自行把“已上传”说成“已上架”。

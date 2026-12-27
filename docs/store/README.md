@@ -1,51 +1,45 @@
-# Akso Pass · Chrome Web Store 上架材料
+# akso-pass 上架材料包（v4.9.29）
 
-适用版本：**4.9.24**（2026-12-27）
+> 更新于 2026-12-28。适用于 Chrome Web Store 与 Microsoft Edge 加载项商店。材料按照当前 `4.9.29` 的真实 UI 和代码重整；旧版浏览器授权登录/钉钉 OAuth/自动更新下载说明已失效，不应再用于提交。
 
-分发方式：**Unlisted（不公开列出，仅持链接者可安装）**，免费。更新统一由 Chrome Web Store 分发。
-
-本目录是提交 Chrome Web Store 用的文案、问卷草案与截图。产品事实以源码、[`USER-MANUAL.md`](../USER-MANUAL.md)、[`INSTALL.md`](../INSTALL.md) 与线上[隐私政策](https://www.dragonrain.top/privacy/akso-pass)为准。
-
-## 交付索引
+## 先读哪份
 
 | 文件 | 用途 |
 |---|---|
-| [`上架说明.md`](上架说明.md) | **提交时打开这一份直接复制粘贴**：按 Dashboard 字段汇总的文案、权限理由、隐私问卷与审核员说明 |
-| [`listing.md`](listing.md) | 商品名称、简介、详细描述、单一用途的展开说明 |
-| [`permissions.md`](permissions.md) | 权限逐项理由、权限声明、远程代码声明 |
-| [`data-disclosure.md`](data-disclosure.md) | 隐私实践问卷建议、Limited Use 声明、数据流说明 |
-| [`reviewer-notes.md`](reviewer-notes.md) | 给审核员的测试步骤模板（提交前必须补齐测试账号） |
-| [`submission-guide.md`](submission-guide.md) | 提交操作顺序、上传前核对、需要开发者本人完成的事项 |
-| [`screenshots/`](screenshots/) | 5 张 1280×800 截图，顺序可直接按文件名使用 |
-| [`promo-440x280.png`](promo-440x280.png) / [`promo-1400x560.png`](promo-1400x560.png) | 可选商店宣传图（小图 / 宽幅 Marquee），按 Dashboard 是否提供该栏位使用 |
+| [上架说明.md](上架说明.md) | 一页总览：需要上传哪些文件、三件必须人工补齐的事项、合规结论。**从这里开始。** |
+| [listing.md](listing.md) | 可复制的中文商店名称、简短说明、详细说明、单一用途声明、Edge 搜索词。 |
+| [permissions.md](permissions.md) | 逐项权限理由（`permissions`、host、optional host 的 `*://*/*` 解释）及远程代码/最小权限声明。 |
+| [data-disclosure.md](data-disclosure.md) | Chrome Privacy practices 与 Edge 数据使用问卷逐项对应，含第三方翻译、保存/删除与人工核对。 |
+| [reviewer-notes.md](reviewer-notes.md) | 可粘贴的中英文审核员测试说明；粘贴前替换审核账号、密码、演示站点占位符。 |
+| [合规检查与调整建议.md](合规检查与调整建议.md) | 两个商店的上架符合性核对：已通过的技术项、仍需人工的项，以及单一用途/权限的退回风险和对策。 |
+| [submission-guide.md](submission-guide.md) | 两店逐步提交流程、最终人工核对单、常见被拒后处理顺序。 |
 
-## 本轮已完成
+## 可直接上传的素材
 
-- **商店分发线**：更新统一由 Chrome Web Store 分发；扩展不内置版本检查、更新包下载或自动安装入口，`manifest.json` 不含 `alarms`、更新下载主机权限或 `update_url`。
-- `npm run pack` 生成官方命名的 **4.9.24** 商店安装包（构建产物）与 `release/akso-pass-4.9.24.zip.sha256`，不生成自更新清单；**上传 Dashboard 的只有一个文件：`release/akso-pass-4.9.24.zip`**。
-- 5 张 **1280×800** 实测界面截图 + 2 张可选宣传图（440×280 / 1400×560）。截图来自加载真实 `dist/` 的隔离测试配置，使用合成演示数据，不含真实账号/凭据/站点。
-- 线上隐私政策：<https://www.dragonrain.top/privacy/akso-pass>，生效日期 **2026-12-25**；DeepSeek API Key 保存在 `chrome.storage.local`、更新/重载/重启后仍保留。4.9.24 不新增数据收集。
-- 文案、权限理由、数据披露问卷草案、审核员步骤模板与可复制总表已同步到 4.9.24。
+都在本目录，按下表找到即可；上传扩展包同时使用仓库 `release/akso-pass-4.9.29.zip`（pack 生成，详见根 `release/`）。
 
-## 提交前仍需开发者本人确认（不能由助手代办）
+| 文件 | 尺寸/格式 | 用途 | 状态 |
+|---|---|---|---|
+| `release/akso-pass-4.9.29.zip` | ZIP（扩展包） | Chrome / Edge 上传包 | 由 `npm run pack` 生成；包内含根层 `manifest.json`、`dist/`，无开发 key |
+| `chrome-icon-128.png` | 128×128 PNG | Chrome 商店图标（若页面要求上传） | 由带透明画布的母图缩放，已留约 16 px 透明边距；未改 manifest 小图标/右键图标 |
+| `edge-icon-300.png` | 300×300 PNG | Edge 商店 Logo（必填） | 300×300、1:1 |
+| `screenshots/01-accounts.png` | 1280×800 PNG | 账号中心：项目/盒子筛选与并行账号卡片 | 当前 UI，演示数据为虚构示例 |
+| `screenshots/02-box-manage.png` | 1280×800 PNG | 盒子管理：项目与盒子排序 | 当前 UI（展开首个项目） |
+| `screenshots/03-add-account.png` | 1280×800 PNG | 添加账号弹窗：站点、盒子、页签名与凭据 | 当前 UI，真实站点字段为空/示例选项 |
+| `screenshots/04-translate.png` | 1280×800 PNG | 翻译面板（可选、默认关闭的统一开关界面） | 当前 UI |
+| `screenshots/05-profile.png` | 1280×800 PNG | 个人中心：云端身份、账号资料与权限提示 | 当前 UI；普通用户不显示管理员“管理台” |
+| `promo-440x280.png` | 440×280 PNG | Chrome/Edge 小促销图（可选） | 已更新版本号与文案，文字可读 |
+| `promo-1400x560.png` | 1400×560 PNG | Chrome Marquee / Edge 大促销图（可选） | 已用最新账号中心截图重做 |
 
-1. **Google 账号与开发者注册**：登录 Chrome Web Store Developer Dashboard、一次性注册费、发布者身份验证、两步验证。
-2. **审核测试账号**：按 [`reviewer-notes.md`](reviewer-notes.md) 填入一个可供 Google 审核员登录的 Akso Cloud 测试账号，以及一个已授权的测试站点/业务账号。Akso Pass 的账号库核心功能需要 Akso Cloud 登录；没有测试凭据审核员可能无法完成核心流程验证。
-3. **对问卷和声明作最终确认并提交**：数据披露、Limited Use 承诺、地区、价格（免费）等必须由账号持有人确认后提交。助手已填写可直接粘贴的草案，但不能代替本人作法律声明或点击最终提交。
+### 图标与截图处理说明
 
-## 提交前需要知道的风险
+- `chrome-icon-128.png` 和 `edge-icon-300.png` 来自带透明通道的品牌母图，而不是把带白底/紧贴边缘的旧 `assets/Icon*.png` 直接放大；因此四周有透明安全边距。打包后本地开发用的 manifest key 会被移除。
+- 截图使用 `tmp/capture-store-shots.mjs` 以 1280×800 视口从最新构建捕获：`screenshots/01-accounts.png` 至 `05-profile.png` 同一次会话；示例数据用 `example.com` 和“演示用户/演示项目”等虚构值。**不得**用旧截图或含真实姓名/邮箱/令牌的截图替代。
+- 商店页面可能有不同的字段名称与顺序（如 Chrome "Store listing"、Edge "Store listing"），以 Dashboard / Partner Center 实时页面为准。图片规格若有变更，以商店官方最新要求为准重新导出。
 
-- **Visibility 选择 Unlisted**：不是 Public；不要把链接公开发布到无关渠道，只发给拿到链接的用户。
-- **单一用途**：主功能是多账号隔离工作台，翻译是默认关闭的可选辅助。若审核员认为两者不属于同一用途，可另出商店构建隐藏翻译入口（需同步隐私问卷），当前包保留可选翻译。
-- **权限范围**：`optional_host_permissions: ["*://*/*"]` 是可选权限，不代表默认拥有全站访问。用户可在个人中心点击「一键授权所有站点」主动申请全站可选授权，或在打开账号/使用 Alt+Q 时逐站点申请；所有站点访问都需用户点击后由浏览器弹窗确认。账号库依赖远端服务，商店页面应明说需要 Akso Cloud 账号。
+## 提交前最重要的提醒
 
-## 相关命令
-
-```powershell
-npm run typecheck
-npm run build
-node tools/verify/run-all.mjs --static
-npm run pack
-```
-
-> 主分支只保留 Chrome Web Store 提交包生成流程，不包含云端上传或更新清单发布脚本。
+1. **审核账号不能留空**：`reviewer-notes.md` 里的 `{{...}}` 必须由你人工填入专用普通账号、密码和（若需要）可访问的演示站点 URL。不要把这些真实信息提交到仓库。
+2. **单一用途风险（翻译/自动截图）**：它们是默认关闭但对扩展整体是额外的可选工具。当前包未擅自删除它们，已如实披露并建议定位为核心多账号工作台；如果审核以单一用途退回，按合规文档做 Store Lite 构建。
+3. **可选主机权限较宽**：`optional_host_permissions: *://*/*` 仅在用户手势中请求，且需浏览器弹窗确认；若审核要求更严格的最小权限，优先移除“一键授权所有站点”，只保留逐站点授权。
+4. **仅内部使用**：建议 Chrome Unlisted、Edge Hidden；仍需审核。外部公开上架请先完成公司审批、商标与隐私政策法务确认。

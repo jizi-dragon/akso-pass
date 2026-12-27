@@ -1,38 +1,94 @@
-# 审核员测试说明（提交前请补齐「测试账号」）
+# 审核员测试说明（Reviewer notes，v4.9.29）
 
-> 这份模板可直接改写进 Chrome Web Store 提交表单的 **Notes for reviewer / 给审核员的说明**。  
-> ⚠️ **不要把真实口令写进本仓库**；提交前只在 Dashboard 表单中填写，或存到密码管理器。下文的 `{待填写}` 若未替换，审核员会无法测试 Akso Pass 的核心账号库功能。
+> 使用方式：把下面中文（或英文）整段粘贴到商店的“测试说明 / Notes for certification”。**先将 `{{...}}` 替换为你为审核准备的专用普通账号和可公开访问的测试站点；不要把真实口令写进本仓库或截图。**
+>
+> 建议为审核准备一个有效期足够的**普通用户账号（不是管理员）**，账号内放 1–2 个演示项目、盒子、站点与账号。商店审核员需要走通核心功能；只看截图不能验证登录/同步。若站点仅内网可达，应在提交前说明并准备可访问的演示环境，否则核心功能可能无法被审核。
 
-## 测试环境
+## 中文（可直接粘贴）
 
-| 项目 | 值 |
-|---|---|
-| Akso Cloud 地址 | `https://www.dragonrain.top` |
-| 审核专用账号邮箱 | `{待填写：仅用于审核、可随时重置的 Akso Cloud 账号}` |
-| 审核专用账号密码 | `{待填写：只在 Dashboard 中填写}` |
-| 测试站点 URL | `{待填写：公开可访问、允许审核员登录的测试业务站点}` |
-| 测试站点账号 / 密码 | `{待填写}` |
+```text
+Akso Pass 是浏览器多账号隔离工作台。审核专用普通账号（非管理员）：
 
-建议在提交前准备：一个独立的审核账号（不要用个人主账号）；其中只放 2–3 个测试项目、盒子与账号，且测试站点凭证有效。若审核账号无法登录或测试站点打不开，审核很可能会以「无法验证核心功能」退回。
+登录邮箱：{{人工填写：审核专用邮箱}}
+登录密码：{{人工填写：审核专用密码}}
+云端入口：https://www.dragonrain.top
+演示站点：{{人工填写：可公开访问的测试站点 URL；如无可不填，见第4步说明}}
 
-## 给审核员的步骤
+这份审核账号是普通用户（不是管理员），因此左侧只会出现账号中心、翻译面板、自动截图和个人中心，不会出现仅管理员可见的“管理台”。账号已预置演示数据：1 个演示项目、2 个盒子，以及至少 1 个已填好的站点和业务账号。若你的环境里数据为空，可点击“账号中心 → 添加账号”自行创建。使用“添加账号”时选择预置站点和盒子，填写页签名、账号名、密码，点击“仅保存”即可（测试环境请使用无敏感信息的示例凭据）。
 
-1. 从 Chrome Web Store 安装 **Akso Pass · 多账号并行**（版本 4.9.24）。首次打开会显示隐私告知页；阅读后点同意继续。扩展默认不启用页面脚本、不开启翻译。
-2. 点击扩展工具栏图标 →「打开管理页」，进入账号中心。在个人中心登录 Akso Cloud 后，如需验证自动填表与站点隔离，点击「一键授权所有站点」并在浏览器弹窗点允许（也可仅授权下方测试站点）。
-3. **账号中心 → 并行账号**：确认可以看到审核账号库中的项目、盒子与账号；切换项目、展开/收起盒子；点击「＋ 添加账号」可看到两列表单（提交前可取消，不要实际改账号库）。可拖动卡片右侧手柄或用 ↑↓ 调整盒内顺序。
-4. **Alt+Q 账号轮盘**：在已授权的测试站点标签页按 `Alt+Q`，确认只显示当前项目的一组盒子；按 `A` / `D` 只在当前项目内首尾循环切换盒子，按 `W` / `S` 可首尾循环切换项目。也可用账号卡片「打开」按钮打开测试站点。若尚未统一授权，在轮盘选账号时弹出站点访问授权请求，请允许。
-5. **可选翻译**：打开任意有可编辑输入框的普通 HTTPS 页面，在输入框选中英文文本，按 `Ctrl+X`；或到「翻译面板」开启翻译功能后用「试一次」。翻译为默认关闭的可选功能；没有 DeepSeek Key 时选择/回落到免费引擎即可验证。
-6. **可选自动截图**：点击扩展图标 →「录制当前页签」；在测试站点点击一两个元素后回到扩展的「自动截图」页面点「停止录制」并查看步骤/截图。所有录制数据只保存在本机，删掉即可。
-7. 其他页面：顶部/侧栏可查看「项目管理」「盒子管理」「常用页面」「翻译面板」「自动截图」「个人中心」。
+一、首次启动与隐私同意
+1. 从 chrome://extensions（Edge 为 edge://extensions）确认 Akso Pass 4.9.29 已启用。
+2. 点击工具栏中的 Akso Pass 图标打开管理页面。首次启动会显示隐私与授权说明；这是多账号扩展必需的数据处理告知，请点击“同意并继续”进入扩展。此步骤仅在首次启动出现。
+3. 点击左侧“个人中心”，在登录卡片使用上面的审核账号登录。登录后右侧显示“已登录”，并能看到云端同步的账号库。
 
-## 权限相关说明
+二、核心功能：多账号隔离与切换
+4. 点击左侧“账号中心”。在“并行账号”页可以看到项目、盒子和账号卡片。点击不同项目/盒子会切换筛选；点击卡片上的“打开”会在新标签页打开对应预置站点，并把标签页标题标为该账号的页签名。若准备了可访问的站点，可重复打开两个已保存账号：每个账号在独立标签页中维护 Cookie、localStorage、缓存与登录状态，切换不会互相顶掉。业务站点只接受有效凭据；预置测试账号可能已过期，页面打开本身已可验证多账号标签页隔离。
+5. 按 Alt+Q 可打开“账号轮盘”，按 项目 → 盒子 → 账号 选择并打开；按 Alt+1 可打开常用页面。Alt+Q 是全局命令，若快捷键被其它程序占用，可在 chrome://extensions/shortcuts（Edge：edge://extensions/shortcuts）调整或点击工具栏图标操作。
+6. 在“盒子管理”页可展开项目查看盒子；调整排序后会自动保存。这里的盒子/账号顺序与 Akso Cloud 同步，列表仅显示当前账号实际拥有的项目，不显示已移除的“全部”。
 
-- 扩展的可选主机权限为 `*://*/*`，不代表默认访问所有网站。用户可在个人中心主动点击「一键授权所有站点」并确认浏览器弹窗，一次覆盖当前与后续新增站点；也可在打开账号/使用 Alt+Q 时逐站点申请。授权在浏览器或扩展设置中可撤回。
-- `cookies` / `webRequest` / `webNavigation` / `declarativeNetRequestWithHostAccess` 用于多账号会话隔离与自动填表；`tabs` 用于账号标签页绑定与切换；`activeTab` + `scripting` 用于用户点击后的页面功能与可选截图。
-- 扩展**不加载或执行远程代码**；不检查、不下载、不自行安装更新，更新统一由 Chrome Web Store 分发。
-- 数据流详见[隐私政策](https://www.dragonrain.top/privacy/akso-pass)与本目录 [`data-disclosure.md`](data-disclosure.md)。
+三、授权与自动填表
+7. 首次打开账号或使用账号轮盘时，浏览器会提示是否允许访问该站点。请选择“仅此站点/允许”以体验；授权只作用于你确认的站点。扩展没有默认全站访问权限。也可以在个人中心点击“一键授权所有站点”并在浏览器弹窗中确认（仅在需要跨多个业务站点时使用）。
+8. 回到“账号中心”，对已存在且站点可访问的账号点击“打开”。扩展会在已授权站点尝试用云端保存的凭据自动填表。为了安全，扩展不会绕过验证码、二次验证或目标网站的访问控制；若站点故意要求附加验证，请按站点自身流程完成。在卡片菜单“查看密码”按提示操作前，需要再次验证 Akso Cloud 登录密码，这是防止他人在你离开电脑后查看凭据的保护。
 
-## 联系方式（建议同时填在 Dashboard）
+四、可选功能（默认关闭，不影响核心体验）
+9. 点击“翻译面板”。顶部开关默认关闭；开启后，在已授权页面把光标放进输入框，按 Ctrl+X，会取选中/当前文本进行翻译并复制译文，原文不会被覆盖。也可开启“点图标复制译文”。目标语言可在高级设置选择。翻译仅在您主动按键/点击时向所选翻译服务发送该输入框文本，不读取或上传整页内容。此可选功能若仅查看界面，无需配置任何 API Key。
+10. 点击“自动截图”。这是一个可选、默认停用的本地录制工具。只有当您点击扩展图标并选择“录制当前页签”后才开始采集当前页签的截图、点击和输入步骤；再次点击“停止录制”后可在扩展内回看并导出图文手册。它不会后台自动录制、不向云端上传。本次审核无需录制，可不启用。
 
-- 支持邮箱：753696108@qq.com（与隐私政策一致；提交前确认可收信）
-- 在线帮助/教程：<https://www.dragonrain.top>
+五、只读/无副作用验证
+11. 点击“个人中心 → 账号安全”可修改云端密码（不会要求明文保存到本地）；点击右上角“退出登录”会清除本机登录状态与账号库缓存，云端账号数据仍保留。退出后回到登录卡片，可重新登录。
+12. 权限申请时机：tabs/脚本/存储等用于多账号管理；访问具体业务站点仅在您授权后；翻译默认关闭；自动截图默认关闭且需要点击录制。未点击录制、未按 Ctrl+X 触发翻译时，不会向第三方发送页面文本。
+
+其他信息
+• Akso Cloud 访问域名：https://www.dragonrain.top（固定自有 HTTPS API）。
+• 隐私政策：https://www.dragonrain.top/privacy/akso-pass
+• 支持邮箱：753696108@qq.com
+• 扩展不收费、无广告、无第三方分析 SDK，不使用远程代码；全部界面和数据入口在扩展内。
+```
+
+## English (copy-paste)
+
+```text
+Akso Pass is a browser workspace for running multiple accounts with isolated sessions.
+
+Dedicated reviewer account (regular user, NOT an administrator):
+Email: {{FILL IN: reviewer email}}
+Password: {{FILL IN: reviewer password}}
+Cloud site: https://www.dragonrain.top
+Demo website: {{OPTIONAL: publicly reachable test site URL}}
+
+Because the reviewer account is a regular user, the management console is intentionally not shown; only Accounts, Translator, Auto Screenshot, and Profile appear. The account includes sample data (projects, boxes, sites and saved accounts). If your environment is empty, click Accounts → Add account to create one.
+
+1. Installation and consent
+Open chrome://extensions (or edge://extensions for Edge), verify Akso Pass 4.9.29 is enabled, then click the Akso Pass toolbar icon. On first launch a privacy and authorization notice is shown. Accept it to continue. This consent screen is shown once on first launch.
+
+2. Sign in
+In the left navigation click Profile. Sign in with the reviewer account above. After login the status shows signed in and the synced account library is available.
+
+3. Core feature — isolated account tabs and switching
+Click Accounts. Use the project and box chips to filter. Click Open on a saved account card to open that account in a new tab, where the tab title is the account's custom title. Opening two saved accounts demonstrates that each tab keeps its own isolated cookies, storage and session while the other stays signed in. The sample business site and its saved credentials are for review only; real third-party sites may require their own normal login/MFA.
+Press Alt+Q to open the account switcher (Project → Box → Account), or Alt+1 for common pages. If another application occupies the shortcut, change it at chrome://extensions/shortcuts (edge://extensions/shortcuts). The toolbar action can be used instead.
+
+4. Permissions and autofill
+When you open an account or use the account switcher, the browser asks for access to that specific site. Grant it to try autofill. No business-site access is granted by default. In Profile you may optionally choose "Grant all sites" and confirm the browser prompt; this is only for users who need several business sites.
+Return to Accounts and click Open on an account whose site is reachable. Akso Pass tries to fill the saved credentials on the authorized site. It never bypasses a site's login, CAPTCHA or access controls. Viewing a saved password from the account menu additionally requires the Akso Cloud login password again.
+
+5. Optional features — both are off by default
+Translator: Open Translator from the left navigation. The top switch is off by default. When enabled, place the caret in an input on an authorized page and press Ctrl+X to fetch a translation of the selected text into the clipboard without replacing the original text. A translation request is sent only after your explicit key press or click, and only the selected input text is sent to the chosen translation provider. No API key is needed just to inspect the UI.
+Auto Screenshot: This local recording tool is inactive until you explicitly click the extension icon and choose "Record current tab". While recording, it collects screenshots and click/input steps from that tab. Stop the recording to review or export a handbook locally. It does not record in the background and does not upload recordings to the cloud. It is not required for this review.
+
+6. Sign out
+Profile → Log out clears the local login state and cached account library while keeping the cloud account data. You can log in again with the reviewer account.
+
+Privacy and contact
+Akso Cloud API: https://www.dragonrain.top (HTTPS only).
+Privacy policy: https://www.dragonrain.top/privacy/akso-pass
+Support: 753696108@qq.com
+The extension is free, contains no ads or third-party analytics SDK, and executes no remote code.
+```
+
+## 提交前人工检查
+
+- [ ] 将 `{{...}}` 全部替换；不要把真实密码保存进仓库或提交到公开工单。
+- [ ] 用该账号在一台干净 Chrome 上按上面步骤走通登录 → 账号中心 → 打开账号 → Alt+Q → 退出登录；在 Edge 上重复一次。
+- [ ] 如果审核方所在网络无法访问你的业务站点，准备公开演示站点或写明限制；只提供内网地址很可能导致“无法测试核心功能”的审核反馈。
+- [ ] 若你最终移除了翻译或操作录制功能，同步删除本说明对应小节后再提交。

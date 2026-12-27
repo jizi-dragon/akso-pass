@@ -130,6 +130,22 @@ const until = async (fn, ms = 5000) => {
   }
   return false;
 };
+const navLayout = () => page.evaluate(() => {
+  const side = document.querySelector('.sb-side');
+  const all = [...document.querySelectorAll('.sb-side .sb-nav-item')];
+  const visible = all.filter((el) => !el.hidden && getComputedStyle(el).display !== 'none');
+  return {
+    labels: visible.map((el) => {
+      const copy = el.cloneNode(true);
+      copy.querySelectorAll('.sb-nav-icon, .sb-nav-badge').forEach((icon) => icon.remove());
+      return copy.textContent?.trim().replace(/\s+/g, ' ') || '';
+    }),
+    visibleCount: visible.length,
+    top: visible.map((el) => el.getBoundingClientRect().top),
+    bottom: visible.map((el) => el.getBoundingClientRect().bottom),
+    sideHeight: side?.getBoundingClientRect().height || 0,
+  };
+});
 const storedAuth = (token) => page.evaluate(({ base, token }) => chrome.storage.local.set({ 'ql:cloudAuth': { baseUrl: base, token, email: token === 'admin-token' ? 'admin@example.com' : 'member@example.com', displayName: token === 'admin-token' ? '管理员' : '普通用户', avatar: '' } }), { base: BASE, token });
 let sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 15000 });
 await sw.evaluate(() => {
@@ -162,10 +178,14 @@ await sw.evaluate(() => {
 });
 const profileUrl = `chrome-extension://${extId}/ui/profile/profile.html`;
 const parallelUrl = `chrome-extension://${extId}/ui/parallel/parallel.html`;
+const translateUrl = `chrome-extension://${extId}/ui/translate/translate.html`;
+const shotUrl = `chrome-extension://${extId}/ui/shot/shot.html`;
 try {
   await page.goto(profileUrl);
   await page.locator('#pf-guest').waitFor({ state: 'visible' });
   await page.locator('#pf-forgot-btn').waitFor({ state: 'visible' });
+  const guestNav = await navLayout();
+  check('未登录时主导航顺序为账号中心、翻译面板、自动截图、个人中心，管理台隐藏', JSON.stringify(guestNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心']) && (await page.locator('#pf-nav-admin').isHidden()));
   check('登录卡保留邮箱/密码登录，不再提供浏览器授权入口', !(await page.locator('body').innerText()).includes('浏览器授权登录'));
   check('设备登录按钮/流程已移除', await page.locator('#pf-device-login').count() === 0 && (await page.content()).includes('忘记密码'));
 
@@ -210,6 +230,8 @@ try {
   await page.locator('#pf-member').waitFor({ state: 'visible' });
   await page.locator('#pf-nav-admin').waitFor({ state: 'visible' });
   check('管理员在左侧导航看到“管理台”，不再占用页内 tab', (await page.locator('#pf-nav-admin').innerText()).includes('管理台') && (await page.locator('#pf-tab-admin').count()) === 0);
+  const adminNav = await navLayout();
+  check('管理员看到的主菜单顺序不变，管理台作为独立最后一项贴近侧栏底部', JSON.stringify(adminNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心', '管理台']) && adminNav.top[4] > adminNav.bottom[3] && adminNav.top[4] > adminNav.sideHeight / 2, JSON.stringify(adminNav));
   await page.click('#pf-nav-admin');
   await page.locator('#pf-admin-panel').waitFor({ state: 'visible' });
   await until(async () => (await page.locator('#pf-admin-user-rows tr').count()) === 2);
@@ -304,12 +326,32 @@ try {
   check('审计页签读取并展示日志', await until(async () => (await page.locator('#pf-admin-audit-rows').innerText()).includes('user.create')));
   check('测试中的非管理员请求未触发', !hits.some((x) => x.path.startsWith('/api/admin/') && x.method === 'GET' && false));
 
+  await page.goto(parallelUrl);
+  await page.locator('.account-card').first().waitFor({ state: 'visible' });
+  await page.locator('.sb-admin-link').waitFor({ state: 'visible' });
+  const parallelAdminNav = await navLayout();
+  check('账号中心也为管理员显示同一个底部管理台入口', JSON.stringify(parallelAdminNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心', '管理台']) && parallelAdminNav.top[4] > parallelAdminNav.bottom[3] && parallelAdminNav.top[4] > parallelAdminNav.sideHeight / 2, JSON.stringify(parallelAdminNav));
+  await page.goto(translateUrl);
+  await page.locator('.sb-admin-link').waitFor({ state: 'visible' });
+  check('翻译面板也为管理员显示底部管理台入口', await page.locator('.sb-admin-link').isVisible());
+
   await storedAuth('user-token');
+  await page.goto(profileUrl);
   await page.reload();
   await page.locator('#pf-member').waitFor({ state: 'visible' });
   await wait(500);
   check('普通用户不显示管理台入口', await page.locator('#pf-nav-admin').isHidden() && (await page.locator('#pf-tab-admin').count()) === 0);
 
+  await page.goto(parallelUrl);
+  await page.locator('.account-card').first().waitFor({ state: 'visible' });
+  await wait(500);
+  check('普通用户在账号中心也不显示管理台入口', await page.locator('.sb-admin-link').isHidden());
+  await page.goto(translateUrl);
+  await wait(500);
+  check('普通用户在翻译面板不显示管理台入口', await page.locator('.sb-admin-link').isHidden());
+  await page.goto(shotUrl);
+  await wait(500);
+  check('普通用户在自动截图不显示管理台入口', await page.locator('.sb-admin-link').isHidden());
   await page.goto(parallelUrl);
   await page.locator('.account-card').first().waitFor({ state: 'visible' });
   await page.locator('.account-card button', { hasText: '查看密码' }).click();

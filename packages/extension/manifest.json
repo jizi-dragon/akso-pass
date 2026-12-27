@@ -3,8 +3,8 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgrqmWvIcwnFDVgV78RDqrx9FQHmgcRY+AwSpGpDsIffWE89bbqkWTc7v0JKSUz3hRXg1PS4inOR7FaUiJ4qZDCrcblyr+n2B3WWe5Ss6EoZcVppA64lWCz1NZ/X1VUYr4tyR4HV7vVgZhQURi5H41Qmxc7tVhT3rWfNMU42dmAV8Mg1Lwg3VbfUFvxRX7BbkA9zTSsktYDX6ok9ujwVGQ9qxfbbvoJ09cBMpxoLyqWpqSijFFBYKHOD4fBiK2hcV9ZQD6n9ie068xIm58CYmybwu+ySK9WgN0U4Tw9l3EqSwtYj1WboaR4Yt0jtOR8EFt860sloPQCdT646my19JVQIDAQAB",
   "name": "Akso Pass · 多账号并行",
   "short_name": "Akso Pass",
-  "version": "4.9.28",
-  "description": "多账号隔离工作台：每账号独立标签页与存储，页签名自定义；可选输入框翻译（默认关闭），账号存云端账号库。",
+  "version": "4.9.29",
+  "description": "同一浏览器窗口并行使用多个账号：独立标签页与隔离存储，支持常用页面与自动填表（需授权）；可选翻译与操作录制，默认关闭。账号库需登录 Akso Cloud 云端。",
   "minimum_chrome_version": "110",
   "commands": {
     "quick-wheel": {
