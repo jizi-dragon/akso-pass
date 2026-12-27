@@ -41,5 +41,5 @@ Chrome Web Store 安装版由商店负责更新。手动解压安装版请解压
 
 ## 更多
 
-用户手册见 [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md)，安全边界见 [`docs/SECURITY.md`](docs/SECURITY.md)，Chrome Web Store 上架材料见 [`docs/store/README.md`](docs/store/README.md)，开发规则见 [`AGENTS.md`](AGENTS.md)。
+用户手册见 [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md)，安全边界见 [`docs/SECURITY.md`](docs/SECURITY.md)，Chrome Web Store / Microsoft Edge 上架材料见 [`docs/store/上架说明.md`](docs/store/上架说明.md)，开发规则见 [`AGENTS.md`](AGENTS.md)。
 新会话的短入口卡（命令分层 / 已确认定位）见 [`docs/AGENT-STATE.md`](docs/AGENT-STATE.md)。
