@@ -6,7 +6,7 @@
 
 ## A. 助手已经完成
 
-- [x] 代码与文档版本统一为 **4.9.24**；更新统一由 Chrome Web Store 分发，扩展内不含版本检查、下载更新包或自动安装入口。Alt+Q 轮盘支持 A/D 循环切换项目、W/S 仅在当前项目内循环切换盒子。
+- [x] 代码与文档版本统一为 **4.9.24**；更新统一由 Chrome Web Store 分发，扩展内不含版本检查、下载更新包或自动安装入口。Alt+Q 轮盘支持 A/D 仅在当前项目内循环切换盒子、W/S 循环切换项目。
 - [x] 重新 typecheck / build / pack，并跑相关验证（详见 `npm run pack` 与最终回复中的验证摘要）。
 - [x] `akso-cloud/web/privacy-akso-pass.html` 已提交（commit `a914a6e`）并同步到生产，线上隐私政策生效日期为 2026-12-25；4.9.24 不新增数据收集。
 - [x] `npm run pack` 只生成官方命名发布物：`release/akso-pass-4.9.24.zip` 与 `release/akso-pass-4.9.24.zip.sha256`，不生成自更新清单。**上传 Dashboard 的只有一个文件：`release/akso-pass-4.9.24.zip`**。

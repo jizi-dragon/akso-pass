@@ -56,8 +56,8 @@ function buildProjectBar(bar: NonNullable<GridOpts['projectBar']>): HTMLElement 
   const kbdS = h('kbd', '');
   kbdS.textContent = 'S';
   hint.append(
-    kbdA, document.createTextNode(' '), kbdD, document.createTextNode(' 切换项目 · '),
-    kbdW, document.createTextNode(' '), kbdS, document.createTextNode(' 项目内切盒'),
+    kbdA, document.createTextNode(' '), kbdD, document.createTextNode(' 项目内切盒 · '),
+    kbdW, document.createTextNode(' '), kbdS, document.createTextNode(' 切换项目'),
   );
   row.append(prev, pill, next, hint);
   return row;

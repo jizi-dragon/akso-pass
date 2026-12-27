@@ -117,13 +117,13 @@ export function switchBoxIndex(ring: WheelRing, pageIndex: number, delta: number
 
 export type WheelKeyAction = 'project-prev' | 'project-next' | 'box-prev' | 'box-next';
 
-/** Alt+Q 轮盘按键：A/D 循环项目，W/S 只在当前项目内循环盒子。 */
+/** Alt+Q 轮盘按键：A/D 只在当前项目内循环盒子，W/S 循环项目。 */
 export function wheelKeyAction(key: string): WheelKeyAction | null {
   switch (key.toLowerCase()) {
-    case 'a': return 'project-prev';
-    case 'd': return 'project-next';
-    case 'w': return 'box-prev';
-    case 's': return 'box-next';
+    case 'a': return 'box-prev';
+    case 'd': return 'box-next';
+    case 'w': return 'project-prev';
+    case 's': return 'project-next';
     default: return null;
   }
 }

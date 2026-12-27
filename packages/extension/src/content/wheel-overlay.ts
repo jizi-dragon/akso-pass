@@ -89,7 +89,7 @@ async function mount(): Promise<void> {
 
   const hint = document.createElement('div');
   hint.className = 'hint';
-  hint.innerHTML = '<span><kbd>A</kbd> <kbd>D</kbd> 切换项目</span><i></i><span><kbd>W</kbd> <kbd>S</kbd> 项目内切换盒子</span><i></i><span>滚轮 / ← → / 点页码切盒</span><i></i><span><kbd>Esc</kbd> 关闭</span>';
+  hint.innerHTML = '<span><kbd>A</kbd> <kbd>D</kbd> 项目内切换盒子</span><i></i><span><kbd>W</kbd> <kbd>S</kbd> 切换项目</span><i></i><span>滚轮 / ← → / 点页码切盒</span><i></i><span><kbd>Esc</kbd> 关闭</span>';
 
   shadow.append(wheelRoot, hint);
   const toast = document.createElement('div');

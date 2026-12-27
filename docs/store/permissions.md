@@ -37,7 +37,7 @@
 | `minimum_chrome_version` | 110；代码构建目标为 `chrome110`。 |
 | `content_scripts` | 默认不注册任何站点常驻脚本；用户同意隐私告知并授予某站点后才由 `chrome.scripting.registerContentScripts` 按需注册与授权站点匹配的脚本。 |
 | `web_accessible_resources` | 只向已授权页面暴露翻译控件/样式等本地静态资源；不暴露可远程加载的脚本。 |
-| `commands` | `Alt+Q` 账号轮盘（轮盘内 `A` / `D` 首尾循环切换项目，`W` / `S` 只在当前项目内首尾循环切换盒子）、`Alt+W`（可选状态快捷键）、`Alt+1` 常用页面、`Ctrl+X` 取译文（仅在翻译面板；用户可在浏览器设置中改键）。 |
+| `commands` | `Alt+Q` 账号轮盘（轮盘内 `A` / `D` 只在当前项目内首尾循环切换盒子，`W` / `S` 循环切换项目）、`Alt+W`（可选状态快捷键）、`Alt+1` 常用页面、`Ctrl+X` 取译文（仅在翻译面板；用户可在浏览器设置中改键）。 |
 | `key` | 仅本地开发版 `dist/manifest.json` 带有固定公钥；`npm run pack` 的 `stage()` **会移除 `key`**，商店上传包不含它。 |
 | `update_url` | 不写；由 Chrome Web Store 推送更新。扩展内不提供检查更新、下载更新包或自行安装入口。 |
 

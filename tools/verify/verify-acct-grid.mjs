@@ -150,7 +150,7 @@ console.log('\n=== ③ 滚轮意图：空页与边界都必须能切页（纯函
   }
 }
 
-console.log('\n=== ③-b Alt+Q 键位：A/D 循环项目，W/S 只在项目内循环盒子 ===');
+console.log('\n=== ③-b Alt+Q 键位：A/D 只在项目内循环盒子，W/S 循环项目 ===');
 {
   const { build } = await import(pathToFileURL(path.join(ROOT, 'node_modules/esbuild/lib/main.js')).href);
   const outfile = path.join(ROOT, 'tmp', 'wheel-core-under-test.mjs');
@@ -176,26 +176,26 @@ console.log('\n=== ③-b Alt+Q 键位：A/D 循环项目，W/S 只在项目内�
   else fail(`项目分组形状异常：${shape}`);
 
   const projCases = [
-    ['项目内第 1 盒按 D → 下一个项目首盒', 1, 1, 3],
-    ['项目内第 1 盒按 A → 上一项目末尾项目首盒', 0, -1, 5],
-    ['最后项目按 D → 回到第一个项目（loop）', 5, 1, 0],
-    ['第一个项目按 A → 回到最后项目（loop）', 0, -1, 5],
+    ['项目内第 1 盒按 S → 下一个项目首盒', 1, 1, 3],
+    ['项目内第 1 盒按 W → 上一项目（loop）', 0, -1, 5],
+    ['最后项目按 S → 回到第一个项目（loop）', 5, 1, 0],
+    ['第一个项目按 W → 回到最后项目（loop）', 0, -1, 5],
   ];
   let projBad = 0;
   for (const [label, from, delta, want] of projCases) {
     const got = mod.switchProjectIndex(ring, from, delta);
     if (got !== want) { fail(`${label}：期望 ${want}，实际 ${got}`); projBad++; }
   }
-  if (!projBad) ok('A/D 切换项目首尾相接（loop）且落在项目首盒');
+  if (!projBad) ok('W/S 切换项目首尾相接（loop）且落在项目首盒');
 
   const boxCases = [
-    ['甲1 按 S → 甲2', 0, 1, 1],
-    ['甲2 按 S → 甲3', 1, 1, 2],
-    ['甲3 按 S → 甲1（项目内 loop）', 2, 1, 0],
-    ['甲1 按 W → 甲3（项目内反向 loop）', 0, -1, 2],
-    ['乙2 按 S → 乙1（不进入丙项目）', 4, 1, 3],
-    ['乙1 按 W → 乙2（不回退到甲项目）', 3, -1, 4],
-    ['仅有 1 个盒子的丙按 S/W → 原地', 5, 1, 5],
+    ['甲1 按 D → 甲2', 0, 1, 1],
+    ['甲2 按 D → 甲3', 1, 1, 2],
+    ['甲3 按 D → 甲1（项目内 loop）', 2, 1, 0],
+    ['甲1 按 A → 甲3（项目内反向 loop）', 0, -1, 2],
+    ['乙2 按 D → 乙1（不进入丙项目）', 4, 1, 3],
+    ['乙1 按 A → 乙2（不回退到甲项目）', 3, -1, 4],
+    ['仅有 1 个盒子的丙按 D/A → 原地', 5, 1, 5],
     ['仅有 1 个盒子的丙反向 → 原地', 5, -1, 5],
   ];
   let boxBad = 0;
@@ -204,11 +204,11 @@ console.log('\n=== ③-b Alt+Q 键位：A/D 循环项目，W/S 只在项目内�
     if (got !== want) { fail(`${label}：期望 ${want}，实际 ${got}`); boxBad++; }
   }
   const singleUsesSame = mod.switchBoxIndex(ring, 5, -1) === 5 && mod.switchBoxIndex(ring, 5, 1) === 5;
-  if (!boxBad && singleUsesSame) ok('W/S 只在当前项目内循环；单盒项目与项目边界都不越界');
+  if (!boxBad && singleUsesSame) ok('A/D 只在当前项目内循环；单盒项目与项目边界都不越界');
 
   const keyCases = [
-    ['a', 'project-prev'], ['A', 'project-prev'], ['d', 'project-next'], ['D', 'project-next'],
-    ['w', 'box-prev'], ['W', 'box-prev'], ['s', 'box-next'], ['S', 'box-next'],
+    ['a', 'box-prev'], ['A', 'box-prev'], ['d', 'box-next'], ['D', 'box-next'],
+    ['w', 'project-prev'], ['W', 'project-prev'], ['s', 'project-next'], ['S', 'project-next'],
     ['q', null], ['e', null], ['Escape', null], ['ArrowLeft', null], ['', null],
   ];
   let keyBad = 0;
@@ -230,10 +230,16 @@ console.log('\n=== ③-b Alt+Q 键位：A/D 循环项目，W/S 只在项目内�
   }
   if (!/['"]q['"]|['"]e['"]/.test(wheelSrc + overlaySrc)) ok('快捷轮盘源码不再保留 Q/E 键位字面量');
   else fail('快捷轮盘源码仍有 Q/E 键位字面量');
-  if (/<kbd>A<\/kbd> <kbd>D<\/kbd>[^']*切换项目/.test(overlaySrc) && /<kbd>W<\/kbd> <kbd>S<\/kbd>[^']*项目内切换盒子/.test(overlaySrc)) {
-    ok('页内浮层提示已改为 A/D 切项目、W/S 项目内切盒');
+  if (/<kbd>A<\/kbd> <kbd>D<\/kbd>[^']*项目内切换盒子/.test(overlaySrc) && /<kbd>W<\/kbd> <kbd>S<\/kbd>[^']*切换项目/.test(overlaySrc)) {
+    ok('页内浮层提示已改为 A/D 项目内切盒、W/S 切项目');
   } else {
-    fail('页内浮层提示未同步 A/D、W/S');
+    fail('页内浮层提示未同步 A/D 切盒、W/S 切项目');
+  }
+  const gridHint = gridSrc.match(/hint\.append\(([\s\S]*?)\);/)?.[1] ?? '';
+  if (/kbdD[^]*?项目内切盒[^]*?kbdS[^]*?切换项目/.test(gridHint)) {
+    ok('独立小窗提示已改为 A/D 项目内切盒、W/S 切项目');
+  } else {
+    fail('独立小窗提示未同步 A/D 切盒、W/S 切项目');
   }
 }
 

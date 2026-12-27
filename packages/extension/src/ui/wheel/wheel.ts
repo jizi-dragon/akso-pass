@@ -242,7 +242,7 @@ function goBox(delta: number): void {
 }
 
 function onKey(e: KeyboardEvent): void {
-  // Esc 关闭；A/D 循环项目，W/S 只在当前项目内循环盒子；数字键快选已移除，避免误触
+  // Esc 关闭；A/D 只在当前项目内循环盒子，W/S 循环项目；数字键快选已移除，避免误触
   if (e.key === 'Escape') {
     e.preventDefault();
     window.close();
