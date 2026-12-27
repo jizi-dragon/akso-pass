@@ -1,6 +1,6 @@
 {
   "name": "akso-pass",
-  "version": "4.9.27",
+  "version": "4.9.28",
   "private": true,
   "description": "Akso Pass：纯浏览器多账号并行（七平面隔离 + 账号轮盘）",
   "type": "module",
@@ -16,7 +16,11 @@
     "typecheck": "tsc --noEmit",
     "check-deps": "node tools/check_deps.mjs",
     "check": "node tools/check_deps.mjs && tsc --noEmit",
+    "check:fast": "npm run check",
+    "check:full": "npm run check && npm run build && npm run verify",
     "verify": "node tools/verify/run-all.mjs --browser",
+    "verify:static": "node tools/verify/run-all.mjs --static",
+    "verify:browser": "node tools/verify/run-all.mjs --browser-only",
     "verify:list": "node tools/verify/run-all.mjs --list",
     "pack": "node scripts/pack-release.mjs"
   },

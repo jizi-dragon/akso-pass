@@ -13,6 +13,7 @@
 >
 > | 想了解 | 去哪 |
 > |---|---|
+> | ★ **先看待办用的短入口卡（命令 / 定位 / 已确认事实）** | [docs/AGENT-STATE.md](docs/AGENT-STATE.md) |
 > | ★ **规则的正文（判据 + 出处叙事）** | [docs/RULES.md](docs/RULES.md) |
 > | **隔离平面总表（权威口径）** | [docs/CODEBASE_OVERVIEW.md](docs/CODEBASE_OVERVIEW.md) §Architecture |
 > | **踩过的坑（66 条，只增不改，含判据）** | [docs/PITFALLS.md](docs/PITFALLS.md) |

@@ -1,3 +1,12 @@
+## 4.9.28（2026-12-28）
+
+**Agent 效率优化：测试与验证分层、短状态入口**
+
+- 新增 `npm run check:fast`（依赖/类型秒检）、`check:full`（快检 + 构建 + 全量验证）、`verify:static`、`verify:browser` 分层入口；保留按目标运行 `npm run verify -- --only <名字>` 与 `verify:list`。
+- 新增 [`docs/AGENT-STATE.md`](docs/AGENT-STATE.md) 短入口卡，并从 `AGENTS.md` 顶部指路；定位稳定事实与验证分层，减少往返重读和微调后重复跑全量浏览器。
+- 未改变任何扩展运行时功能、消息协议、账号数据或构建目标；验证说明见 `tools/verify/README.md`。
+- 版本 `4.9.28`，本地构建与验证，不发布正式 Release。
+
 ## 4.9.27（2026-12-28）
 
 **管理台迁到左侧导航；重置密码改为公司邮箱两步验证；翻译面板去掉使用统计**

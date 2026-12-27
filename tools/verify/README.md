@@ -13,9 +13,18 @@
 
 ```powershell
 npm ci            # 依赖现在已显式声明（含 playwright-core）
-npm run build     # 必须先构建：脚本从 dist/manifest.json 读 key 来算扩展 ID
-npm run verify    # 逐个跑本目录下所有脚本
+npm run check:fast  # 先做秒级依赖/类型检查，不改 dist
+npm run build       # 验证前必须构建：脚本从 dist/manifest.json 读 key 来算扩展 ID
+npm run verify -- --only cloud-console  # 只跑本次改动相关的脚本
+npm run verify:static   # 静态层：不启动浏览器
+npm run verify:browser  # 最终候选：真起 Chromium / Edge 的回归
+npm run check:full      # 最终全量门禁（check + build + 全部验证），每个候选版本跑一次
 ```
+
+**测试分层（2026-12-28）**：先 `check:fast`，再按改动面用 `--only` 目标脚本；静态层通过后再进
+`verify:static`；浏览器层仅在接线完整、构建成功后的候选版本跑一次。不要在每次文案/样式微调后
+重跑全量浏览器回归；同一失败先留证归因，不盲目连续重跑。`npm run verify` 仍等价于显式
+`--browser` 的完整回归，不会偷偷省略任何脚本。
 
 ★ **`npm run build` 是硬前提**：每个脚本都做
 `JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'manifest.json')))`，
