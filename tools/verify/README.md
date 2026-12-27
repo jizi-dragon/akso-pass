@@ -44,7 +44,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 
 | 路径 | 内容 | 何时跑 |
 |---|---|---|
-| `verify-*.mjs` | **68 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
+| `verify-*.mjs` | **69 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
 | `_lib/strip-comments.mjs` | ★ **不是判据，是被判据依赖的公共件**：**字符串感知**的注释剥离器。任何"先剥注释再断言"的脚本都必须用它，**不要自己写剥离正则** —— 非贪婪块注释正则**会跨字符串字面量**匹配，把活代码整段吃掉（`PITFALLS #35`）。 | 写新判据时 |
 | `probe-create.mjs` | **诊断探针**（不是断言用例）：打印扩展创建页签时的实际状态，用于排障 | 排查"页签没建起来"类问题时 |
 | `baseline/*-out.txt` | **历史输出基线**（从 `tmp/` 归档）。用于对照"这次运行与上次是否一致" | 回归出现差异时人工比对 |
@@ -145,8 +145,8 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 | 组 | 个数 | 耗时 | 跑法 |
 |---|---|---|---|
 | 静态（不需要浏览器） | 40 | ≈68 s | `run-all.mjs --static` |
-| 浏览器（真起 Chromium / Edge） | 28 | ≈155 s | `run-all.mjs --browser-only` |
-| 全部 | 68 | ≈240 s | `run-all.mjs --browser` |
+| 浏览器（真起 Chromium / Edge） | 29 | ≈155 s | `run-all.mjs --browser-only` |
+| 全部 | 69 | ≈240 s | `run-all.mjs --browser` |
 
 而 `akso-cloud/tools/acceptance.py` **已经跑了其中 14 个静态脚本**
 （日志打码 4 个 + 图标/文档 4 个 + 字号/间距/圆角 6 个，见那份脚本的 §6/§8/§9）。
@@ -164,7 +164,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 ★ 而日常迭代**不需要**上面任何一种：改哪跑哪，`--only <名字>` 最快
 （例如 `node tools/verify/run-all.mjs --only css-vars`，1 秒内）。
 
-★ **本表里的"68 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
+★ **本表里的"69 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
 （此前本表长期写着 `14 个` / `37/37` / `3/3`，而实际是 `20 个` / `121` / `23`；
 后来又先后写成 `24 个`（实际 25）、`39/39`（实际 42）、`26 个`（实际 27）、
 `27 个`（实际 28），以及 `28 个`（实际 29）——
@@ -174,7 +174,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 所以这一行现在**直接给出可跑的判据**，而不是一个裸数字：
 
 ```powershell
-(Get-ChildItem tools/verify/verify-*.mjs).Count   # 68
+(Get-ChildItem tools/verify/verify-*.mjs).Count   # 69
 node tools/verify/run-all.mjs --list              # 与上一条应当一致
 ```
 
@@ -195,3 +195,10 @@ node tools/verify/run-all.mjs --list              # 与上一条应当一致
    —— 本目录深度是两层，写一层会**静默**指向 `tools/` 并去找 `tools/dist/manifest.json`。
 4. **断言必须能红**：写完先问"拆掉什么它才会红"，答不上来说明它没在验任何东西
    （同 `akso-mogul` 的 PITFALLS #119）。
+
+## 云端账号入口回归（4.9.26）
+
+`verify-cloud-console.mjs`：静态检查已移除浏览器授权 / 「打开 Akso Cloud」入口，并真起 Chromium
+验证邮箱验证码重置密码、管理员个人中心管理台（用户、发信、公告、问题反馈、审计）、普通用户隔离，
+以及并行账号「查看密码」的错误提示、正确口令展示与关闭后清空。默认用本地假云端，36 项通过；
+设置 `CLOUD_CONSOLE_SHOTS=1` 时另留截图到 `tmp/cloud-console-*.png`。

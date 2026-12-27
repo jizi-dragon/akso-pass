@@ -126,7 +126,7 @@ import {
   getCloudAuth,
   invalidateCloudCache,
 } from './core/cloud-store';
-import { cancelDeviceFlow, pollDeviceFlow, startDeviceFlow } from './core/cloud-device';
+import { cloudAdminAccess, cloudAdminFeedbackImage, cloudAdminRequest } from './core/cloud-admin';
 import {
   activateDingTalk,
   ackDingTalkBind,
@@ -143,8 +143,11 @@ import {
   loginCloudAccount,
   logoutCloudAccount,
   registerCloudAccount,
+  resetCloudAccountPassword,
+  revealCloudAccountPassword,
   saveCloudAccountProfile,
   sendCloudRegisterCode,
+  sendCloudPasswordResetCode,
 } from './core/cloud-account';
 import { listFavorites, resetFavorites, resolveFavoriteUrl, saveFavorites } from './core/favorites';
 import { loadObjectWorkflows, resolveDebugLinks } from './core/debug-links';
@@ -753,6 +756,18 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       const r = await tryRun(() => sendCloudRegisterCode(req.email));
       return { kind: 'cloud.account.registerCode', result: r };
     }
+    case 'cloud.account.resetCode': {
+      const r = await tryRun(() => sendCloudPasswordResetCode(req.email));
+      return { kind: 'cloud.account.resetCode', result: r };
+    }
+    case 'cloud.account.resetPassword': {
+      const r = await tryRun(() => resetCloudAccountPassword(req.email, req.code, req.newPassword));
+      return { kind: 'cloud.account.resetPassword', result: r };
+    }
+    case 'cloud.account.revealPassword': {
+      const r = await tryRun(() => revealCloudAccountPassword(req.accountId, req.password));
+      return { kind: 'cloud.account.revealPassword', result: r };
+    }
     case 'cloud.account.register': {
       const r = await tryRun(() => registerCloudAccount(req.email, req.password, req.code));
       return { kind: 'cloud.account.register', result: r };
@@ -804,19 +819,17 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       const r = await tryRun(() => activateDingTalk());
       return { kind: 'cloud.account.dingtalkActivate', result: r };
     }
-    case 'cloud.device.start': {
-      // 设备流第一拍（无凭据）
-      const r = await tryRun(() => startDeviceFlow(req.clientName));
-      return { kind: 'cloud.device.start', result: r };
+    case 'cloud.admin.access': {
+      const r = await tryRun(() => cloudAdminAccess());
+      return { kind: 'cloud.admin.access', result: r };
     }
-    case 'cloud.device.poll': {
-      // 只答当前授权状态，不排程
-      const r = await tryRun(() => pollDeviceFlow());
-      return { kind: 'cloud.device.poll', result: r };
+    case 'cloud.admin.request': {
+      const r = await tryRun(() => cloudAdminRequest(req.method, req.path, req.body));
+      return { kind: 'cloud.admin.request', result: r };
     }
-    case 'cloud.device.cancel': {
-      const r = await tryRun(async () => ({ cancelled: cancelDeviceFlow() }));
-      return { kind: 'cloud.device.cancel', result: r };
+    case 'cloud.admin.feedbackImage': {
+      const r = await tryRun(() => cloudAdminFeedbackImage(req.imageId));
+      return { kind: 'cloud.admin.feedbackImage', result: r };
     }
     //
     //   一句"点了没反应"背后**没有任何线索**。

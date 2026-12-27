@@ -12,6 +12,7 @@ import { currentShortcuts } from '../../shared/shortcuts';
 import { clearUsage, readUsage, USAGE_FEATURES, type UsageStats } from '../../shared/usage-stats';
 import { send } from '../send';
 import { initAccountPanel } from './account-panel';
+import { initAdminPanel } from './admin-panel';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -191,6 +192,7 @@ function exportLogs(): void {
   })();
 }
 
+initAdminPanel();
 const accountPanel = initAccountPanel();
 
 refreshEl.addEventListener('click', () => {

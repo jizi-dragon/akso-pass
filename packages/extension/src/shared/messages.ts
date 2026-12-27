@@ -84,6 +84,9 @@ export type RuntimeRequest =
   | { kind: 'cloud.account.login'; email: string; password: string }
   | { kind: 'cloud.account.registerCode'; email: string }
   | { kind: 'cloud.account.register'; email: string; password: string; code: string }
+  | { kind: 'cloud.account.resetCode'; email: string }
+  | { kind: 'cloud.account.resetPassword'; email: string; code: string; newPassword: string }
+  | { kind: 'cloud.account.revealPassword'; accountId: string; password: string }
   | { kind: 'cloud.account.profile' }
   | { kind: 'cloud.account.saveProfile'; displayName: string; avatar?: string | null }
   | { kind: 'cloud.account.password'; oldPassword: string; newPassword: string }
@@ -95,9 +98,10 @@ export type RuntimeRequest =
   | { kind: 'cloud.account.dingtalkBindAck' }
   | { kind: 'cloud.account.dingtalkUnbind' }
   | { kind: 'cloud.account.dingtalkActivate' }
-  | { kind: 'cloud.device.start'; clientName?: string }
-  | { kind: 'cloud.device.poll' }
-  | { kind: 'cloud.device.cancel' }
+  /** 管理台页面通过后台访问管理员 API（不把云端令牌交给页面）。 */
+  | { kind: 'cloud.admin.access' }
+  | { kind: 'cloud.admin.request'; method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; path: string; body?: unknown }
+  | { kind: 'cloud.admin.feedbackImage'; imageId: string }
   /* ---- 实例状态轮盘（v3.15：Alt+W）---- */
   | { kind: 'status.context' }
   | { kind: 'status.load' }
@@ -182,6 +186,9 @@ export type RuntimeResponse =
   | { kind: 'cloud.account.login'; result: Result<CloudLoginResult> }
   | { kind: 'cloud.account.registerCode'; result: Result<CloudRegisterCodeResult> }
   | { kind: 'cloud.account.register'; result: Result<CloudLoginResult> }
+  | { kind: 'cloud.account.resetCode'; result: Result<CloudRegisterCodeResult> }
+  | { kind: 'cloud.account.resetPassword'; result: Result<{ ok: true }> }
+  | { kind: 'cloud.account.revealPassword'; result: Result<{ username: string; password: string }> }
   | { kind: 'cloud.account.profile'; result: Result<CloudAccountProfile> }
   | { kind: 'cloud.account.saveProfile'; result: Result<CloudAccountProfile> }
   | { kind: 'cloud.account.password'; result: Result<{ ok: true }> }
@@ -193,9 +200,9 @@ export type RuntimeResponse =
   | { kind: 'cloud.account.dingtalkBindAck'; result: Result<{ ok: true }> }
   | { kind: 'cloud.account.dingtalkUnbind'; result: Result<CloudDingTalkBindState> }
   | { kind: 'cloud.account.dingtalkActivate'; result: Result<CloudDingTalkBindState> }
-  | { kind: 'cloud.device.start'; result: Result<CloudDeviceStart> }
-  | { kind: 'cloud.device.poll'; result: Result<CloudDevicePoll> }
-  | { kind: 'cloud.device.cancel'; result: Result<{ cancelled: boolean }> }
+  | { kind: 'cloud.admin.access'; result: Result<{ admin: boolean }> }
+  | { kind: 'cloud.admin.request'; result: Result<unknown> }
+  | { kind: 'cloud.admin.feedbackImage'; result: Result<{ dataUrl: string }> }
   /* ---- 实例状态轮盘（v3.15：Alt+W）---- */
   | { kind: 'status.context'; result: Result<StatusContext> }
   | { kind: 'status.load'; result: Result<StatusList> }
@@ -298,28 +305,6 @@ export interface CloudLogoutResult {
   revoked: boolean;
   warning?: string;
 }
-
-// 设备授权第一拍（可出网部分）
-export interface CloudDeviceStart {
-  verificationUrl: string;
-  userCode: string;
-  /** 本次授权的总时长（秒）——页面据此自动停止轮询 */
-  expiresIn: number;
-  /** 轮询间隔（秒）——**必须遵守** */
-  interval: number;
-  /** 设备自报的名字（批准页会显示） */
-  clientName: string;
-}
-
-// 设备授权一拍的结论
-export type CloudDevicePoll =
-  | { status: 'pending'; interval: number }
-  | { status: 'approved'; email: string }
-  | { status: 'denied' }
-  | { status: 'expired' }
-  | { status: 'consumed' }
-  | { status: 'unknown' }
-  | { status: 'stopped' };
 
 // 常用页面书签条目
 export interface FavoriteItem {

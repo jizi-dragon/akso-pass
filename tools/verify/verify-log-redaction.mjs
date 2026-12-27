@@ -735,15 +735,6 @@ console.log('\n=== 13. 静默失败必须留痕（"失败与成功长得一样"�
         + '"盒子没同步"，诊断包里零痕迹。2026-10-12 那次就查了很久',
     },
     {
-      file: 'background/core/cloud-device.ts',
-      fn: 'pollDeviceFlow',
-      kind: 'fallback',
-      minLevel: 'warn',
-      why: '登录成功后补取邮箱失败 ⇒ 界面退化成不显示"已登录谁"。'
-        + '函数里**没有 catch**（失败被 `fetchMeEmail` 吞成空串），失败路径是'
-        + '`if (!email)` 的 else 分支 ⇒ 用 `fallback` 形态断言',
-    },
-    {
       file: 'content/translate.ts',
       fn: 'getSettings',
       kind: 'catch',

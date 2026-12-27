@@ -212,6 +212,16 @@
   margin: calc(-1 * var(--sp-2)) 0 var(--sp-2);
 }
 
+.pf-reset-back {
+  display: flex;
+  justify-content: flex-end;
+  margin: var(--sp-3) 0 0;
+}
+
+.pf-reset-intro {
+  margin: 0 0 var(--sp-4);
+}
+
 .pf-text-btn {
   padding: var(--sp-0) var(--sp-1);
   border: 0;
@@ -1201,5 +1211,581 @@ body.pf-modal-open {
 
   .pf-security-note {
     align-items: flex-start;
+  }
+}
+
+/* —— 管理员控制台 —— */
+.pf-admin {
+  min-width: 0;
+}
+
+.pf-admin-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+
+.pf-admin-head h4,
+.pf-admin-block-head h5 {
+  margin: 0 0 var(--sp-1);
+  color: var(--sb-text);
+}
+
+.pf-admin-head h4 {
+  font-size: var(--fs-18);
+}
+
+.pf-admin-block-head h5 {
+  font-size: var(--fs-15);
+}
+
+.pf-admin-head > div {
+  max-width: 720px;
+}
+
+.pf-admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-1);
+  border-radius: var(--sb-radius);
+  background: var(--sb-bg);
+}
+
+.pf-admin-navbtn {
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-radius: var(--sb-radius-sm);
+  background: transparent;
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pf-admin-navbtn:hover {
+  color: var(--sb-brand);
+}
+
+.pf-admin-navbtn.is-active {
+  background: var(--sb-surface);
+  color: var(--sb-brand);
+  box-shadow: var(--sb-shadow-sm);
+}
+
+.pf-admin-navbtn:focus-visible,
+.pf-admin-link:focus-visible,
+.pf-admin-modal button:focus-visible {
+  outline: 2px solid var(--sb-brand);
+  outline-offset: 2px;
+}
+
+.pf-admin-notice {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-brand-soft-2);
+  color: var(--sb-text);
+}
+
+.pf-admin-notice.is-error {
+  border-color: var(--sb-danger);
+  background: color-mix(in srgb, var(--sb-danger) 8%, var(--sb-surface));
+  color: var(--sb-text);
+}
+
+.pf-admin-notice.is-ok {
+  border-color: color-mix(in srgb, var(--sb-success) 45%, var(--sb-border));
+  background: color-mix(in srgb, var(--sb-success) 8%, var(--sb-surface));
+  color: var(--sb-text);
+}
+
+.pf-admin-section {
+  min-width: 0;
+  padding-top: var(--sp-1);
+}
+
+.pf-admin-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+
+.pf-admin-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius);
+  background: var(--sb-brand-soft-2);
+}
+
+.pf-admin-stat-value {
+  color: var(--sb-text);
+  font-size: var(--fs-18);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.pf-admin-stat-label {
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.4;
+}
+
+.pf-admin-block {
+  min-width: 0;
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-4);
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius);
+  background: var(--sb-surface-2);
+}
+
+.pf-admin-block-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.pf-admin-block-head h5 {
+  margin-bottom: var(--sp-1);
+}
+
+.pf-admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.pf-admin-toolbar input {
+  flex: 1 1 220px;
+  max-width: 420px;
+}
+
+.pf-admin-toolbar select {
+  flex: none;
+  width: auto;
+}
+
+.pf-admin-mail-test {
+  margin-bottom: var(--sp-1);
+}
+
+.pf-admin-mail-test + .pf-form-status {
+  margin: 0 0 var(--sp-3);
+}
+
+.pf-admin .pf-admin-field {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  margin-bottom: var(--sp-3);
+  color: var(--sb-text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.pf-admin .pf-admin-field > span {
+  line-height: 1.4;
+}
+
+.pf-admin textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius);
+  background: var(--sb-surface);
+  color: var(--sb-text);
+  font: inherit;
+  font-size: var(--fs-13);
+  font-weight: 400;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.pf-admin textarea:focus {
+  outline: none;
+  border-color: var(--sb-brand);
+  box-shadow: 0 0 0 3px rgba(30, 111, 255, 0.14);
+}
+
+.pf-admin textarea::placeholder {
+  color: var(--sb-text-secondary);
+}
+
+.pf-admin .pf-admin-field input,
+.pf-admin .pf-admin-field select,
+.pf-admin .pf-admin-field textarea {
+  width: 100%;
+  font-weight: 400;
+}
+
+.pf-admin select {
+  min-height: 36px;
+  font-size: var(--fs-13);
+}
+
+.pf-admin-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--sp-3);
+}
+
+.pf-admin-form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.pf-admin-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-surface);
+}
+
+.pf-admin-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+  text-align: left;
+}
+
+.pf-admin-table th {
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--sb-bg);
+  color: var(--sb-text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pf-admin-table td {
+  padding: var(--sp-3);
+  border-top: var(--sp-hair) solid var(--sb-border);
+  color: var(--sb-text);
+  line-height: 1.55;
+  vertical-align: middle;
+}
+
+.pf-admin-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.pf-admin-table tbody tr:hover td {
+  background: var(--sb-surface-2);
+}
+
+.pf-admin-user {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-0);
+  min-width: 170px;
+}
+
+.pf-admin-user strong {
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+
+.pf-admin-sub {
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.pf-admin-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.pf-admin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-0) var(--sp-2);
+  border-radius: var(--sb-radius-pill);
+  background: var(--sb-bg);
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.pf-admin-badge.is-ok {
+  background: color-mix(in srgb, var(--sb-success) 15%, var(--sb-surface));
+  color: var(--sb-text);
+}
+
+.pf-admin-badge.is-brand {
+  background: var(--sb-brand-soft);
+  color: var(--sb-brand);
+}
+
+.pf-admin-badge.is-warn {
+  background: color-mix(in srgb, var(--sb-warning) 18%, var(--sb-surface));
+  color: var(--sb-text);
+}
+
+.pf-admin-badge.is-danger {
+  background: color-mix(in srgb, var(--sb-danger) 12%, var(--sb-surface));
+  color: var(--sb-text);
+}
+
+.pf-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 240px;
+}
+
+.pf-admin-link {
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--sb-radius-sm);
+  background: transparent;
+  color: var(--sb-brand);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pf-admin-link:hover {
+  background: var(--sb-brand-soft);
+}
+
+.pf-admin-link.is-danger {
+  color: var(--sb-danger);
+}
+
+.pf-admin-link.is-danger:hover {
+  background: color-mix(in srgb, var(--sb-danger) 9%, var(--sb-surface));
+}
+
+.pf-admin-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pf-admin-empty {
+  margin: 0;
+  padding: var(--sp-5) var(--sp-3);
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-12);
+  text-align: center;
+}
+
+.pf-admin-feedback-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+
+.pf-admin-feedback-card {
+  padding: var(--sp-4);
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius);
+  background: var(--sb-surface-2);
+}
+
+.pf-admin-feedback-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.pf-admin-feedback-user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.pf-admin-feedback-user strong {
+  font-size: var(--fs-13);
+}
+
+.pf-admin-feedback-body {
+  margin: var(--sp-3) 0 var(--sp-2);
+  color: var(--sb-text);
+  font-size: var(--fs-13);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pf-admin-feedback-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.55;
+}
+
+.pf-admin-feedback-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.pf-admin-feedback-image {
+  display: block;
+  width: 112px;
+  height: 84px;
+  padding: 0;
+  overflow: hidden;
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-bg);
+  cursor: zoom-in;
+}
+
+.pf-admin-feedback-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pf-admin-feedback-image-error {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-1) var(--sp-2);
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-11);
+}
+
+.pf-admin-feedback-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--sp-3);
+}
+
+.pf-admin-modal {
+  width: min(100%, 560px);
+  max-height: calc(100vh - var(--sp-8));
+  overflow-y: auto;
+}
+
+.pf-admin-modal .pf-admin-dialog-desc {
+  margin-bottom: var(--sp-3);
+}
+
+.pf-admin-dialog-error {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.pf-admin-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  margin-top: var(--sp-4);
+}
+
+.pf-admin-dialog-actions .pf-btn {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-12);
+}
+
+.pf-admin-secret {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-3);
+  border: var(--sp-hair) solid var(--sb-border);
+  border-radius: var(--sb-radius);
+  background: var(--sb-brand-soft-2);
+}
+
+.pf-admin-secret span {
+  color: var(--sb-text-secondary);
+  font-size: var(--fs-12);
+}
+
+.pf-admin-secret strong {
+  color: var(--sb-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-18);
+  overflow-wrap: anywhere;
+}
+
+.pf-admin-secret strong.is-password {
+  color: var(--sb-brand);
+}
+
+.pf-admin-dialog-note {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-brand-soft-2);
+  color: var(--sb-text);
+  font-size: var(--fs-12);
+  line-height: 1.65;
+}
+
+.pf-admin-image-preview {
+  display: flex;
+  justify-content: center;
+  max-height: 68vh;
+  overflow: auto;
+  border-radius: var(--sb-radius);
+  background: var(--sb-bg);
+}
+
+.pf-admin-image-preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+@media (max-width: 720px) {
+  .pf-admin-head {
+    flex-wrap: wrap;
+  }
+
+  .pf-admin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pf-admin-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-admin-block {
+    padding: var(--sp-3);
+  }
+
+  .pf-admin-toolbar input {
+    max-width: none;
   }
 }

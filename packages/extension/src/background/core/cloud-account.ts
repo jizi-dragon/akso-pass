@@ -125,10 +125,14 @@ export async function loginCloudAccount(email: string, password: string): Promis
   }
 }
 
-export async function sendCloudRegisterCode(email: string): Promise<CloudRegisterCodeResult> {
+async function sendEmailCode(
+  path: '/api/auth/register-code' | '/api/auth/password-reset-code',
+  email: string,
+  fallback: string,
+): Promise<CloudRegisterCodeResult> {
   try {
     const raw = asRecord(
-      await cloudPublicAccountRequest('/api/auth/register-code', {
+      await cloudPublicAccountRequest(path, {
         method: 'POST',
         body: { email: email.trim().toLowerCase() },
       }),
@@ -140,8 +144,16 @@ export async function sendCloudRegisterCode(email: string): Promise<CloudRegiste
       resendAfterSeconds: num(raw.resendAfterSeconds) ?? 60,
     };
   } catch (error) {
-    throw friendlyError(error, '验证码发送失败，请稍后重试。');
+    throw friendlyError(error, fallback);
   }
+}
+
+export function sendCloudRegisterCode(email: string): Promise<CloudRegisterCodeResult> {
+  return sendEmailCode('/api/auth/register-code', email, '验证码发送失败，请稍后重试。');
+}
+
+export function sendCloudPasswordResetCode(email: string): Promise<CloudRegisterCodeResult> {
+  return sendEmailCode('/api/auth/password-reset-code', email, '重置验证码发送失败，请稍后重试。');
 }
 
 export async function registerCloudAccount(
@@ -161,6 +173,43 @@ export async function registerCloudAccount(
     log.warn('注册失败');
     throw friendlyError(error, '注册失败，请稍后重试。');
   }
+}
+
+export async function resetCloudAccountPassword(
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<{ ok: true }> {
+  try {
+    await cloudPublicAccountRequest('/api/auth/password-reset', {
+      method: 'POST',
+      body: { email: email.trim().toLowerCase(), code: code.trim(), newPassword },
+    });
+    return { ok: true };
+  } catch (error) {
+    throw friendlyError(error, '重置密码失败，请稍后重试。');
+  }
+}
+
+/** 仅在查看密码的弹窗里短暂返回到扩展页面，不写存储也不记日志。 */
+export async function revealCloudAccountPassword(
+  accountId: string,
+  password: string,
+): Promise<{ username: string; password: string }> {
+  let raw: Record<string, unknown>;
+  try {
+    raw = asRecord(
+      await cloudAccountRequest(`/api/accounts/${encodeURIComponent(accountId)}/password`, {
+        method: 'POST',
+        body: { password },
+      }),
+    );
+  } catch (error) {
+    throw friendlyError(error, '查看密码失败，请稍后重试。');
+  }
+  const secret = str(raw.password);
+  if (!secret) throw new Error('云端没有返回可查看的密码，请更新平台账号后再试。');
+  return { username: str(raw.username), password: secret };
 }
 
 function profileFromWire(

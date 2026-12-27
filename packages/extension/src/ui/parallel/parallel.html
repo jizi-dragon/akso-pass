@@ -108,9 +108,6 @@
             <button id="cloud-account" class="cloud-account hidden" type="button"
               aria-haspopup="menu" aria-expanded="false"></button>
             <div id="cloud-account-menu" class="cloud-menu hidden" role="menu">
-              <button id="cloud-menu-open" class="cloud-menu-item" type="button" role="menuitem">
-                <b>打开 Akso Cloud</b><i>打开云端账号库管理页</i>
-              </button>
               <button id="cloud-menu-sync" class="cloud-menu-item" type="button" role="menuitem">
                 <b>同步数据</b><i>重新拉取云端账号与站点</i>
               </button>
@@ -391,34 +388,6 @@
             <button class="btn-primary" type="submit">新建盒子</button>
           </div>
         </form>
-      </div>
-    </div>
-
-    <!-- 云端设备授权（RFC 8628）等待面板：转圈 + 批准页链接 + 取消/重试。
-         ★ deviceCode 不进 DOM；这里的链接是服务端拼好的 verificationUrl，原样打开 -->
-    <div id="device-modal" class="modal hidden">
-      <div class="modal-card">
-        <h3>登录云端账号库</h3>
-        <div class="device-status">
-          <span id="device-spinner" class="spinner" aria-hidden="true"></span>
-          <p id="device-status" class="device-status-text" role="status" aria-live="polite">正在向云端申请授权…</p>
-        </div>
-        <p class="desc">请在浏览器批准页登录并点「批准」，完成后这里会自动继续。</p>
-        <p class="desc">没有自动打开？<a id="device-url" href="#" target="_blank" rel="noreferrer noopener">手动打开批准页</a></p>
-        <details id="device-manual" class="device-manual">
-          <summary>需要手动输入授权码？</summary>
-          <p class="desc">批准页要求授权码时，输入本次会话的 8 位码并打开批准页。</p>
-          <div class="device-manual-row">
-            <input id="device-user-code-input" inputmode="numeric" autocomplete="off" maxlength="8"
-              placeholder="8 位数字" aria-label="8 位授权码" />
-            <button id="device-user-code-open" class="btn-ghost btn-sm" type="button">打开批准页</button>
-          </div>
-          <p id="device-manual-msg" class="device-manual-msg"></p>
-        </details>
-        <div class="modal-actions">
-          <button id="device-cancel" class="btn-ghost" type="button">取消</button>
-          <button id="device-retry" class="btn-primary hidden" type="button">重试</button>
-        </div>
       </div>
     </div>
 

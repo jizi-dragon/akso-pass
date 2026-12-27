@@ -27,6 +27,7 @@ const BROWSER_SCRIPTS = new Set([
   'verify-autologin.mjs',
   'verify-bindframe.mjs',
   'verify-boxmgmt.mjs',
+  'verify-cloud-console.mjs',
   'verify-cookiereplay.mjs',
   'verify-debugjump.mjs',
   'verify-defbox.mjs',

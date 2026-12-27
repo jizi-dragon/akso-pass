@@ -1,5 +1,9 @@
 /* 账号中心专属样式 */
 
+[hidden] {
+  display: none !important;
+}
+
 @keyframes pulse {
   0%,
   100% {
@@ -1072,74 +1076,38 @@
   flex: none;
 }
 
-/* ---- 设备授权等待面板（RFC 8628）---- */
-.device-status {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.device-status-text {
-  margin: 0;
-  font-size: var(--fs-13);
-  line-height: 1.6;
-  color: var(--sb-text);
-}
-.device-status-text.err {
-  color: color-mix(in srgb, var(--sb-danger) 78%, var(--sb-text));
-}
-.spinner {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: 2px solid var(--sb-border-strong);
-  border-top-color: var(--sb-brand);
-  animation: spin 0.9s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-#device-url {
-  color: var(--sb-brand);
-  word-break: break-all;
-}
-.device-manual {
-  border-top: 1px dashed var(--sb-border-strong);
-  padding-top: var(--sp-2);
-}
-.device-manual summary {
-  font-size: var(--fs-12);
-  color: var(--sb-text-secondary);
-  cursor: pointer;
-}
-.device-manual summary:hover {
-  color: var(--sb-brand);
-}
-.device-manual .desc {
-  margin-top: var(--sp-2);
-}
-.device-manual-row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  margin-top: var(--sp-2);
-}
-.device-manual-row input {
-  flex: 1;
-  min-width: 0;
-  letter-spacing: 0.22em;
-  font-variant-numeric: tabular-nums;
-}
-.device-manual-msg {
+.password-feedback {
   margin: var(--sp-2) 0 0;
+  color: var(--sb-danger);
   font-size: var(--fs-12);
-  line-height: 1.6;
-  color: var(--sb-text-secondary);
+  line-height: 1.5;
 }
-.device-manual-msg.err {
-  color: color-mix(in srgb, var(--sb-danger) 78%, var(--sb-text));
+
+.password-reveal-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  color: var(--sb-text);
+  font-size: var(--fs-13);
+}
+
+.password-reveal-result[hidden],
+.password-feedback[hidden] {
+  display: none;
+}
+
+.password-reveal-row input {
+  width: 100%;
+  min-height: 40px;
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--sp-hair) solid var(--sb-border-strong);
+  border-radius: var(--sb-radius);
+  background: var(--sb-surface-2);
+  color: var(--sb-text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: var(--fs-13);
+  letter-spacing: 0.04em;
 }
 
 /* ---- 切换确认弹窗里的「不再提示」复选框 ---- */

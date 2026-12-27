@@ -18,7 +18,6 @@ const PS_TS = join(SRC, 'background', 'core', 'parallel-session.ts');
 const PSTORE_TS = join(SRC, 'background', 'core', 'parallel-store.ts');
 const MSGS_TS = join(SRC, 'shared', 'messages.ts');
 const TABRULES_TS = join(SRC, 'background', 'core', 'tab-rules.ts');
-const CDEV_TS = join(SRC, 'background', 'core', 'cloud-device.ts');
 const PH_TS = join(SRC, 'ui', 'parallel', 'parallel.html');
 // ★ 第 13 节（静默失败必须留痕）的三个目标
 const ACACHE_TS = join(SRC, 'background', 'core', 'account-cache.ts');
@@ -96,23 +95,6 @@ const CASES = [
     //     与这里的 `…%s',` 不同。
     anchor: "log.error('addRule #%d **失败**：%s',",
     broken: "log.debug('addRule #%d **失败**：%s',",
-  },
-  {
-    //
-    //   只有静态判据能发现它。⇒ 必须证明这条静态判据真的会红。
-    //
-    label: '⑩ 日志参数直接带 `token` 值（无存在性判断）⇒ 静态判据必须红',
-    file: CDEV_TS,
-    anchor: "      token ? '有' : '无', fernetKey ? '有' : '无', email ? '有' : '无');",
-    broken: '      token, fernetKey ? \'有\' : \'无\', email ? \'有\' : \'无\');',
-  },
-  {
-    // ★ 反证 ② —— **模板串插值**里出现凭据标识符。
-    //   这一条验的是 ① 那条断言（"插值里不得出现凭据标识符"）。
-    label: '⑪ 模板串插值含 `${deviceCode}` ⇒ 明文交给 log()',
-    file: CDEV_TS,
-    anchor: "  log.debug('device-start 发起（clientName=%s，丢弃上一个会话=%s）', clientName, replaced);",
-    broken: '  log.debug(`device-start 发起（clientName=${clientName}，deviceCode=${deviceCode}）`);',
   },
   {
     //   ★ 锚点用**实测原文**（猜标签名会 SKIP）。
@@ -296,7 +278,7 @@ console.log('\n=== 还原核对 ===');
 // ★ 每个"被用例改过的文件"都必须出现在这里。
 //   —— 下一轮的全量验收会红，但原因指向别处。
 const touched = [...new Set(CASES.map((c) => c.file))];
-const COVERED = [LOG_TS, SW_TS, PANEL_TS, PS_TS, PSTORE_TS, MSGS_TS, TABRULES_TS, CDEV_TS, PH_TS,
+const COVERED = [LOG_TS, SW_TS, PANEL_TS, PS_TS, PSTORE_TS, MSGS_TS, TABRULES_TS, PH_TS,
   ACACHE_TS, SAUTH_TS, FAV_TS,
   TRANSLATE_TS, WHEEL_TS];
 const uncovered = touched.filter((f) => !COVERED.includes(f));
@@ -317,8 +299,7 @@ for (const f of COVERED) {
     : f === SAUTH_TS ? "log.warn('probeScheme(%s) 两个探测都失败"
     : f === FAV_TS ? 'log.warn(\'listFavorites 读 storage.local 失败'
     : f === TRANSLATE_TS ? 'log.warn(\'读翻译设置失败'
-    : f === WHEEL_TS ? 'log.warn(\'读盒子配置失败'
-    : "token ? '有' : '无'";
+    : 'log.warn(\'读盒子配置失败';
   const restored = readFileSync(f, 'utf8');
   const ok = restored.includes(marker)
     && !restored.includes('definitely.not.implemented')

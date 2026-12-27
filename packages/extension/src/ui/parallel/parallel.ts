@@ -9,7 +9,6 @@ import type {
   SiteKind,
 } from '../../shared/types';
 import type {
-  CloudDevicePoll,
   DataBackup,
   RuntimeRequest,
   RuntimeResponse,
@@ -129,7 +128,6 @@ const sourceHelpPop = document.getElementById('cloud-help-pop') as HTMLDivElemen
 const cloudAccountEl = document.getElementById('cloud-account') as HTMLSpanElement;
 const cloudMenuEl = document.getElementById('cloud-account-menu') as HTMLDivElement;
 const cloudMenuSync = document.getElementById('cloud-menu-sync') as HTMLButtonElement;
-const cloudMenuOpen = document.getElementById('cloud-menu-open') as HTMLButtonElement;
 const cloudMenuLogout = document.getElementById('cloud-menu-logout') as HTMLButtonElement;
 const authBarEl = document.getElementById('auth-bar') as HTMLDivElement;
 const authReloginBtn = document.getElementById('auth-relogin') as HTMLButtonElement;
@@ -144,18 +142,6 @@ const logoutDialogCancel = document.getElementById('logout-cancel') as HTMLButto
 const logoutDialogConfirm = document.getElementById('logout-confirm') as HTMLButtonElement;
 const logoutDialogError = document.getElementById('logout-dialog-error') as HTMLParagraphElement;
 let logoutDialogBusy = false;
-
-/* ---- 设备授权等待面板（RFC 8628） ---- */
-const deviceModal = document.getElementById('device-modal') as HTMLDivElement;
-const deviceSpinner = document.getElementById('device-spinner') as HTMLSpanElement;
-const deviceStatusEl = document.getElementById('device-status') as HTMLParagraphElement;
-const deviceUrlEl = document.getElementById('device-url') as HTMLAnchorElement;
-const deviceManual = document.getElementById('device-manual') as HTMLDetailsElement;
-const deviceUserCodeInput = document.getElementById('device-user-code-input') as HTMLInputElement;
-const deviceUserCodeOpen = document.getElementById('device-user-code-open') as HTMLButtonElement;
-const deviceManualMsg = document.getElementById('device-manual-msg') as HTMLParagraphElement;
-const deviceCancelBtn = document.getElementById('device-cancel') as HTMLButtonElement;
-const deviceRetryBtn = document.getElementById('device-retry') as HTMLButtonElement;
 
 /** 有历史记录或站点清单有它时优先预选的默认站点 */
 const PREFERRED_HOST = 'tonbridge-config.aksoegmp.com';
@@ -639,6 +625,15 @@ function renderBrowserAccounts(): void {
     editBtn.textContent = '编辑';
     editBtn.addEventListener('click', () => openAccountEditor(a));
 
+    const actionButtons: HTMLButtonElement[] = [openBtn, editBtn];
+    if (a.password) {
+      const revealBtn = document.createElement('button');
+      revealBtn.className = 'btn-ghost';
+      revealBtn.textContent = '查看密码';
+      revealBtn.addEventListener('click', () => openPasswordReveal(a));
+      actionButtons.push(revealBtn);
+    }
+
     const moveBtn = document.createElement('button');
     moveBtn.className = 'btn-ghost';
     moveBtn.textContent = '移入盒子';
@@ -656,7 +651,8 @@ function renderBrowserAccounts(): void {
       }
     });
 
-    actions.append(openBtn, editBtn, moveBtn, del);
+    actionButtons.push(moveBtn, del);
+    actions.append(...actionButtons);
     li.append(head, actions);
     browserListEl.appendChild(li);
   }
@@ -848,6 +844,135 @@ function openAccountEditor(a: BrowserAccount): void {
       close();
       lastListKey = ''; // 强制重渲染（页签名/站点/盒子都可能变了）
       await refreshAll();
+    })();
+  });
+}
+
+function openPasswordReveal(a: BrowserAccount): void {
+  const card = document.createElement('div');
+  card.className = 'modal-card';
+  const h = document.createElement('h3');
+  h.textContent = '查看账号密码';
+  const intro = document.createElement('p');
+  intro.className = 'desc';
+  intro.textContent = `账号「${a.tabName || a.username}」。为保护账号，查看明文前需要验证你的 Akso Cloud 登录密码。`;
+
+  const form = document.createElement('form');
+  form.className = 'form';
+  const label = document.createElement('label');
+  label.className = 'field';
+  const labelText = document.createElement('span');
+  labelText.textContent = 'Akso Cloud 登录密码';
+  const pwdInput = document.createElement('input');
+  pwdInput.type = 'password';
+  pwdInput.required = true;
+  pwdInput.autocomplete = 'current-password';
+  pwdInput.placeholder = '请输入当前云端账号的登录密码';
+  label.append(labelText, pwdInput);
+  const feedback = document.createElement('p');
+  feedback.className = 'password-feedback';
+  feedback.setAttribute('role', 'alert');
+  feedback.hidden = true;
+  form.append(label, feedback);
+
+  const secretBox = document.createElement('div');
+  secretBox.className = 'password-reveal-result';
+  secretBox.hidden = true;
+  const secretLabel = document.createElement('label');
+  secretLabel.textContent = '平台账号密码';
+  const secretRow = document.createElement('div');
+  secretRow.className = 'password-reveal-row';
+  const secretInput = document.createElement('input');
+  secretInput.type = 'text';
+  secretInput.readOnly = true;
+  secretInput.spellcheck = false;
+  secretInput.autocomplete = 'off';
+  secretRow.append(secretInput);
+  secretBox.append(secretLabel, secretRow);
+
+  const actions = document.createElement('div');
+  actions.className = 'modal-actions';
+  const cancel = document.createElement('button');
+  cancel.className = 'btn-ghost';
+  cancel.type = 'button';
+  cancel.textContent = '取消';
+  const submit = document.createElement('button');
+  submit.className = 'btn-primary';
+  // 操作栏在 form 外：不能只靠 type="submit" 的隐式提交，点击时显式 requestSubmit。
+  submit.type = 'button';
+  submit.textContent = '验证并查看';
+  actions.append(cancel, submit);
+  card.append(h, intro, form, secretBox, actions);
+  const overlay = document.createElement('div');
+  overlay.className = 'modal';
+  overlay.append(card);
+  accountModalRoot.append(overlay);
+
+  const close = (): void => {
+    if (!overlay.isConnected) return;
+    pwdInput.value = '';
+    secretInput.value = '';
+    overlay.remove();
+    document.removeEventListener('keydown', onKey);
+    accountEditorClosers.delete(close);
+  };
+  accountEditorClosers.add(close);
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') close();
+  };
+  document.addEventListener('keydown', onKey);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  cancel.addEventListener('click', close);
+  submit.addEventListener('click', () => {
+    if (submit.dataset.mode === 'close') close();
+    else form.requestSubmit();
+  });
+  pwdInput.focus();
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void (async () => {
+      feedback.hidden = true;
+      feedback.textContent = '';
+      if (!pwdInput.value) {
+        pwdInput.focus();
+        return;
+      }
+      submit.disabled = true;
+      cancel.disabled = true;
+      submit.textContent = '正在验证…';
+      try {
+        const res = await send({
+          kind: 'cloud.account.revealPassword',
+          accountId: a.id,
+          password: pwdInput.value,
+        });
+        if (res.kind !== 'cloud.account.revealPassword' || !res.result.ok) {
+          const message = res && res.kind === 'cloud.account.revealPassword' && !res.result.ok
+            ? res.result.error
+            : '后台没有响应，请刷新页面后重试。';
+          throw new Error(message);
+        }
+        pwdInput.value = '';
+        secretInput.value = res.result.data.password;
+        secretLabel.textContent = `${res.result.data.username || a.username} 的账号密码`;
+        form.hidden = true;
+        secretBox.hidden = false;
+        submit.textContent = '关闭';
+        submit.dataset.mode = 'close';
+        submit.disabled = false;
+        cancel.hidden = true;
+        secretInput.focus();
+        secretInput.select();
+      } catch (error) {
+        feedback.textContent = error instanceof Error && error.message ? error.message : '查看密码失败，请稍后重试。';
+        feedback.hidden = false;
+        pwdInput.focus();
+        pwdInput.select();
+        submit.disabled = false;
+        cancel.disabled = false;
+        submit.textContent = '验证并查看';
+      }
     })();
   });
 }
@@ -3899,7 +4024,7 @@ for (const t of Array.from(document.querySelectorAll<HTMLButtonElement>('.tabs .
 
 void restoreTab();
 
-// 账号中心三个登录入口统一打开已有的个人中心登录表单；旧设备流入口保留在个人中心登录卡底部。
+// 账号中心三个登录入口统一打开个人中心的邮箱登录表单。
 for (const btn of [cloudLoginBtn, loginMaskBtn, authReloginBtn]) {
   btn.addEventListener('click', () => {
     window.location.href = '../profile/profile.html';
@@ -3923,15 +4048,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeCloudMenu();
   }
-});
-
-cloudMenuOpen.addEventListener('click', () => {
-  closeCloudMenu();
-  if (!cloudBaseUrl) {
-    alert('还没拿到云端地址：请先登录云端账号库，或稍等片刻再试。');
-    return;
-  }
-  void chrome.tabs.create({ url: cloudBaseUrl });
 });
 
 cloudMenuSync.addEventListener('click', () => {
@@ -4063,42 +4179,15 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// 云端 origin 授权模式
-const CLOUD_ORIGIN_PATTERN = 'https://www.dragonrain.top/*';
-// 设备自报名字
-const DEVICE_CLIENT_NAME = 'Chrome 扩展 · Akso Pass';
-// 轮询间隔兜底（秒）
-const DEVICE_POLL_FALLBACK_S = 3;
-
-// 检查云端授权是否已覆盖。
-// ★ 不能在这里再调 permissions.request：同一次点击的 capture 监听已经发起了
-//   全网通配授权请求；Edge 在第一个权限弹窗未结束时，会直接拒绝第二个
-//   permissions.request ⇒ 登录在 openDevicePanel 之前静默失败（2026-12-16 现场）。
-//   云端 API 所需的 host 权限由 manifest.host_permissions 提供；确实没有授权时，
-//   由调用方显示可见错误，而不是让用户以为按钮没反应。
-async function ensureCloudOriginPermission(): Promise<boolean> {
-  try {
-    return await chrome.permissions.contains({ origins: [CLOUD_ORIGIN_PATTERN] });
-  } catch {
-    return false;
-  }
-}
-
-function setDeviceBusy(busy: boolean): void {
-  deviceBusy = busy;
-  renderAuthBar();
-}
-
 // 认证条唯一渲染点
 function renderAuthBar(): void {
   // ① 未登录 / 登录过期：显示提示条与「重新登录」
   authBarEl.classList.toggle('hidden', cloudAuthorized);
-  authReloginBtn.disabled = deviceBusy;
 
   // ② 已登录：显示"是谁"（头像或首字母色块 + 名字）
   cloudAccountEl.classList.toggle('hidden', !cloudAuthorized);
   cloudAccountEl.textContent = '';
-  cloudAccountEl.title = cloudBaseUrl ? `云端账号库：${cloudBaseUrl}（点此管理）` : '云端账号库（点此管理）';
+  cloudAccountEl.title = 'Akso Cloud 账号菜单';
   if (cloudAuthorized) {
     const label = cloudDisplayName || cloudEmail || '已登录云端';
     const av = document.createElement('span');
@@ -4201,284 +4290,16 @@ async function loadCloudState(): Promise<void> {
   }
 }
 
-// 设备流世代号
-let deviceFlowGen = 0;
-// 唤醒等待中的一拍
-let deviceWake: (() => void) | null = null;
-/** 设备授权进行中（禁掉数据源按钮，杜绝两圈轮询同时跑） */
-let deviceBusy = false;
-// 本次会话 8 位码
-let deviceUserCode = '';
-/** 服务端给的批准页 URL：原样打开，不自己拼 */
-let deviceApprovalUrl = '';
-
-async function openApprovalTab(): Promise<void> {
-  if (!deviceApprovalUrl) {
-    setDeviceManualMsg('还没拿到批准页地址：请稍等片刻，或取消后重新发起登录。', true);
-    return;
-  }
-  try {
-    await chrome.tabs.create({ url: deviceApprovalUrl });
-    setDeviceManualMsg('已打开批准页，请在那边完成批准。', false);
-  } catch {
-    setDeviceManualMsg('浏览器拒绝打开新标签页：请手动复制上面的批准页链接访问。', true);
-  }
-}
-
-deviceCancelBtn.addEventListener('click', () => {
-  deviceFlowGen += 1; // 在跑的那一圈作废（醒来后也不会再发请求）
-  deviceWake?.(); // 立刻叫醒它，不必等满 interval
-  void sendSafe({ kind: 'cloud.device.cancel' }); // 让 SW 把 deviceCode 从内存里丢掉
-  closeDevicePanel();
-});
-
-deviceRetryBtn.addEventListener('click', () => void retryDeviceLogin());
-
-deviceUserCodeOpen.addEventListener('click', () => {
-  // 用户输入的验证码
-  const typed = deviceUserCodeInput.value.replace(/\D/g, '');
-  if (typed.length !== 8) {
-    setDeviceManualMsg('请输入完整的 8 位数字授权码。', true);
-    return;
-  }
-  if (typed !== deviceUserCode) {
-    setDeviceManualMsg(
-      '这 8 位码与本次授权会话不一致（可能是上一次尝试留下的码）。请点上面的批准页链接，或取消后重新发起登录。',
-      true,
-    );
-    return;
-  }
-  setDeviceManualMsg('码与本次会话一致，正在打开批准页…', false);
-  void openApprovalTab();
-});
-
-window.addEventListener('pagehide', () => {
-  void sendSafe({ kind: 'cloud.device.cancel' });
-});
-
-// 本次授权过期时刻
-let deviceExpiresAt = 0;
-
 // sendMessage 安全包装
 async function sendSafe(req: RuntimeRequest): Promise<RuntimeResponse | null> {
   try {
     return ((await send(req)) as RuntimeResponse | undefined) ?? null;
   } catch (e) {
-    //
-    //   但**静默**是错的：三种后果全都是"看起来正常"——
-    //     ① 设备流轮询**无声停住**（用户以为还在等批准）
-    //
+    // 收藏编辑在后台重启/无接收端时会拿不到应答；留日志，页面按空结果处理。
     log.debug('sendSafe(%s) 失败 ⇒ 折成 null（后台重启/无接收端？）：%s',
       req.kind, e instanceof Error ? e.message : String(e));
     return null;
   }
-}
-
-// 归一服务端下发的间隔
-function normalizeInterval(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : DEVICE_POLL_FALLBACK_S;
-}
-
-// 可被打断的一拍等待
-function deviceSleep(ms: number): Promise<'slept' | 'woken'> {
-  return new Promise((resolve) => {
-    const timer = window.setTimeout(() => {
-      deviceWake = null;
-      resolve('slept');
-    }, ms);
-    deviceWake = () => {
-      window.clearTimeout(timer);
-      deviceWake = null;
-      resolve('woken');
-    };
-  });
-}
-
-function openDevicePanel(): void {
-  deviceModal.classList.remove('hidden');
-  deviceRetryBtn.classList.add('hidden');
-  deviceManual.open = false;
-  deviceUserCodeInput.value = '';
-  setDeviceManualMsg('', false);
-  deviceUrlEl.textContent = '（等待服务端返回）';
-  deviceUrlEl.removeAttribute('href');
-  setDeviceWaiting('正在向云端申请授权…');
-}
-
-function closeDevicePanel(): void {
-  deviceModal.classList.add('hidden');
-  deviceUserCode = '';
-  deviceApprovalUrl = '';
-  deviceExpiresAt = 0;
-}
-
-// 设置批准页链接
-function setDeviceLink(url: string): void {
-  deviceApprovalUrl = url;
-  deviceUrlEl.textContent = url;
-  deviceUrlEl.href = url;
-}
-
-function setDeviceWaiting(text = '已打开浏览器，请在那边登录，完成后这里会自动继续。'): void {
-  deviceSpinner.classList.remove('hidden');
-  deviceStatusEl.className = 'device-status-text';
-  deviceStatusEl.textContent = text;
-  deviceRetryBtn.classList.add('hidden');
-}
-
-function showDeviceError(text: string): void {
-  deviceSpinner.classList.add('hidden');
-  deviceStatusEl.className = 'device-status-text err';
-  deviceStatusEl.textContent = text;
-  deviceRetryBtn.classList.remove('hidden');
-}
-
-function setDeviceManualMsg(text: string, err: boolean): void {
-  deviceManualMsg.textContent = text;
-  deviceManualMsg.className = err ? 'device-manual-msg err' : 'device-manual-msg';
-}
-
-// 终态各自的说法
-function deviceTerminalText(status: 'denied' | 'expired' | 'consumed' | 'unknown'): string {
-  switch (status) {
-    case 'denied':
-      return '授权被拒绝：这次登录没有完成。云端账号与本地数据都没有改动，可以稍后重试。';
-    case 'expired':
-      return '授权码已过期，请重试。';
-    case 'consumed':
-      return '这次授权已经被取走过（例如扩展后台重启后重复查询），请重新发起登录。';
-    case 'unknown':
-      return '服务端不认识这次授权会话（可能已过期或被清理），请重新发起登录。';
-  }
-}
-
-type DeviceAttempt = 'approved' | 'cancelled' | 'terminal' | 'error';
-
-// 设备授权轮询循环
-async function pollDeviceUntilDone(gen: number, intervalS: number): Promise<DeviceAttempt> {
-  let delayS = normalizeInterval(intervalS);
-  while (gen === deviceFlowGen) {
-    const remainMs = deviceExpiresAt - Date.now();
-    if (remainMs <= 0) {
-      await sendSafe({ kind: 'cloud.device.cancel' }); // 超时也把 SW 里的 deviceCode 丢掉
-      closeDevicePanel();
-      flashBanner('授权码已过期，请重试。', 'err');
-      return 'terminal';
-    }
-
-    const slept = await deviceSleep(Math.min(delayS * 1000, remainMs));
-    if (slept !== 'slept' || gen !== deviceFlowGen) {
-      return 'cancelled';
-    }
-
-    const res = await sendSafe({ kind: 'cloud.device.poll' });
-    if (gen !== deviceFlowGen) {
-      return 'cancelled'; // 请求在飞的时候被取消：回来什么都不做（更不落令牌）
-    }
-    if (!res || res.kind !== 'cloud.device.poll' || !res.result.ok) {
-      const err = res && res.kind === 'cloud.device.poll' && !res.result.ok ? res.result.error : '后台无响应';
-      showDeviceError(`查询授权状态失败：${err}`);
-      return 'error';
-    }
-
-    const st: CloudDevicePoll = res.result.data;
-    if (st.status === 'pending') {
-      delayS = normalizeInterval(st.interval);
-      setDeviceWaiting();
-      continue;
-    }
-    if (st.status === 'approved') {
-      return 'approved';
-    }
-    if (st.status === 'stopped') {
-      return 'cancelled'; // 本地已取消/已被新会话替换：不是错误，不用提示
-    }
-    closeDevicePanel();
-    flashBanner(deviceTerminalText(st.status), 'err');
-    return 'terminal';
-  }
-  return 'cancelled';
-}
-
-// 一次完整设备授权尝试
-async function runDeviceAttempt(): Promise<DeviceAttempt> {
-  const gen = ++deviceFlowGen;
-  openDevicePanel();
-
-  const started = await sendSafe({ kind: 'cloud.device.start', clientName: DEVICE_CLIENT_NAME });
-  if (gen !== deviceFlowGen) {
-    return 'cancelled';
-  }
-  if (!started || started.kind !== 'cloud.device.start' || !started.result.ok) {
-    const err =
-      started && started.kind === 'cloud.device.start' && !started.result.ok ? started.result.error : '后台无响应';
-    showDeviceError(`发起授权失败：${err}`);
-    return 'error';
-  }
-
-  const info = started.result.data;
-  deviceUserCode = info.userCode; // 只在内存里，用来核对用户手输的码
-  setDeviceLink(info.verificationUrl); // ★ 直接用服务端拼好的 URL
-  deviceExpiresAt = Date.now() + normalizeInterval(info.expiresIn) * 1000;
-
-  // 记录批准页是否打开
-  let opened = true;
-  try {
-    await chrome.tabs.create({ url: info.verificationUrl });
-  } catch {
-    opened = false;
-  }
-  if (gen !== deviceFlowGen) {
-    return 'cancelled';
-  }
-  if (opened) {
-    setDeviceWaiting();
-  } else {
-    deviceManual.open = true; // 自动打开失败 ⇒ 兜底入口直接摊开，别让用户去找
-    setDeviceWaiting('自动打开浏览器失败：请手动打开下面的批准页链接（或在下面手动输入 8 位码）。');
-  }
-
-  return pollDeviceUntilDone(gen, info.interval);
-}
-
-// 云端登录（设备流）
-async function loginCloud(): Promise<boolean> {
-  if (deviceBusy) {
-    return false;
-  }
-  setDeviceBusy(true);
-  try {
-    const outcome = await runDeviceAttempt();
-    if (outcome === 'approved') {
-      closeDevicePanel();
-      await loadCloudState(); // 立刻把「☁ 邮箱」画出来，不等下一轮 3 秒刷新
-      return true;
-    }
-    if (outcome === 'cancelled') {
-      closeDevicePanel();
-      return false;
-    }
-    if (outcome === 'terminal') {
-      return false; // 各自的终态提示已经给过
-    }
-    return false; // 'error'：面板留着，里面有「重试」
-  } finally {
-    setDeviceBusy(false);
-  }
-}
-
-// 重新发起设备授权
-async function retryDeviceLogin(): Promise<void> {
-  if (!(await ensureCloudOriginPermission())) {
-    openDevicePanel();
-    showDeviceError('未获得云端服务的访问授权：请关闭本面板，回到个人中心重新点「使用浏览器授权登录」，并在浏览器授权提示里选择允许。');
-    return;
-  }
-  if (!(await loginCloud())) {
-    return;
-  }
-  flashBanner('云端账号库已登录。', 'ok');
-  await refreshAll();
 }
 
 function setHelpOpen(open: boolean): void {
@@ -5052,18 +4873,6 @@ window.addEventListener('beforeunload', (e) => {
 void refreshAll();
 void fillHotkeyHints();
 void loadFavoritesEditor();
-
-// 个人中心登录卡底部的「使用浏览器授权登录」沿用既有设备流；批准成功后回到个人中心。
-if (new URLSearchParams(window.location.search).get('device') === '1') {
-  const cleanUrl = new URL(window.location.href);
-  cleanUrl.searchParams.delete('device');
-  window.history.replaceState(null, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
-  void (async () => {
-    await refreshAll();
-    if (!cloudAuthorized) await retryDeviceLogin();
-    if (cloudAuthorized) window.location.replace('../profile/profile.html');
-  })();
-}
 
 setInterval(() => void refreshAll(), 3000);
 

@@ -8,6 +8,7 @@ import type {
 } from '../../shared/messages';
 import { ALL_SITES_ORIGIN } from '../../shared/site-origin';
 import { send } from '../send';
+import { PROFILE_AUTH_VIEW_EVENT } from './admin-panel';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -32,6 +33,7 @@ const loginPasswordInput = el<HTMLInputElement>('pf-login-password');
 const loginEmailError = el('pf-login-email-error');
 const loginPasswordError = el('pf-login-password-error');
 const loginSubmitBtn = el<HTMLButtonElement>('pf-login-submit');
+const forgotBtn = el<HTMLButtonElement>('pf-forgot-btn');
 const loginFeedback = el('pf-login-feedback');
 const loginPasswordMode = el('pf-login-password-mode');
 const loginDivider = el('pf-login-divider');
@@ -42,7 +44,20 @@ const dingtalkQr = el('pf-dingtalk-qr');
 const dingtalkLoginFeedback = el('pf-dingtalk-login-feedback');
 const dingtalkRefreshBtn = el<HTMLButtonElement>('pf-dingtalk-refresh');
 const dingtalkBackBtn = el<HTMLButtonElement>('pf-dingtalk-back');
-const deviceLoginBtn = el<HTMLButtonElement>('pf-device-login');
+const resetPanel = el<HTMLFormElement>('pf-reset-panel');
+const resetEmailInput = el<HTMLInputElement>('pf-reset-email');
+const resetCodeInput = el<HTMLInputElement>('pf-reset-code');
+const resetPasswordInput = el<HTMLInputElement>('pf-reset-password');
+const resetConfirmInput = el<HTMLInputElement>('pf-reset-confirm');
+const resetEmailError = el('pf-reset-email-error');
+const resetCodeError = el('pf-reset-code-error');
+const resetPasswordError = el('pf-reset-password-error');
+const resetConfirmError = el('pf-reset-confirm-error');
+const resetCodeHint = el('pf-reset-code-hint');
+const resetSendCodeBtn = el<HTMLButtonElement>('pf-reset-send-code');
+const resetSubmitBtn = el<HTMLButtonElement>('pf-reset-submit');
+const resetFeedback = el('pf-reset-feedback');
+const resetBackBtn = el<HTMLButtonElement>('pf-reset-back');
 const registerEmailInput = el<HTMLInputElement>('pf-register-email');
 const registerCodeInput = el<HTMLInputElement>('pf-register-code');
 const registerPasswordInput = el<HTMLInputElement>('pf-register-password');
@@ -111,7 +126,7 @@ const PROFILE_TIMEOUT_MS = 30_000;
 const passwordToggles = [...document.querySelectorAll<HTMLButtonElement>('.pf-input-toggle')];
 
 type AuthView = 'loading' | 'error' | 'guest' | 'member';
-type AuthMode = 'login' | 'register';
+type AuthMode = 'login' | 'register' | 'reset';
 type MemberTab = 'profile' | 'security';
 type FeedbackKind = 'ok' | 'error' | 'info';
 
@@ -133,6 +148,11 @@ let codeSentOnce = false;
 let codeSentFor = '';
 let codeCountdownUntil = 0;
 let codeTimer: number | null = null;
+let resetSendingCode = false;
+let resetCodeSentOnce = false;
+let resetCodeSentFor = '';
+let resetCountdownUntil = 0;
+let resetCodeTimer: number | null = null;
 let lastFocusBeforeModal: HTMLElement | null = null;
 
 /* 钉钉扫码登录状态 */
@@ -142,6 +162,7 @@ let dingTalkQrSeq = 0;
 let dingTalkQrTimer: number | null = null;
 let dingTalkQrState = '';
 let dingTalkQrFrame: HTMLIFrameElement | null = null;
+let dingTalkLoginEnabled = false;
 
 /* 钉钉绑定状态 */
 let dingTalk: CloudDingTalkBindState | null = null;
@@ -202,6 +223,7 @@ function setAuthView(next: AuthView): void {
   guestEl.hidden = next !== 'guest';
   memberEl.hidden = next !== 'member';
   for (const section of authOnlyEls) section.hidden = next !== 'member';
+  window.dispatchEvent(new CustomEvent(PROFILE_AUTH_VIEW_EVENT, { detail: next }));
 }
 
 function resetSiteAccessPrompt(): void {
@@ -321,18 +343,26 @@ function clearRegisterFeedback(): void {
   setFeedback(registerFeedback, '', 'error');
 }
 
+function clearResetFeedback(): void {
+  setFeedback(resetFeedback, '', 'error');
+}
+
 function setAuthMode(next: AuthMode): void {
   const isLogin = next === 'login';
+  const isRegister = next === 'register';
+  const isReset = next === 'reset';
   tabLoginBtn.classList.toggle('is-active', isLogin);
-  tabRegisterBtn.classList.toggle('is-active', !isLogin);
+  tabRegisterBtn.classList.toggle('is-active', isRegister);
   tabLoginBtn.setAttribute('aria-selected', isLogin ? 'true' : 'false');
-  tabRegisterBtn.setAttribute('aria-selected', isLogin ? 'false' : 'true');
+  tabRegisterBtn.setAttribute('aria-selected', isRegister ? 'true' : 'false');
   loginPanel.hidden = !isLogin;
-  registerPanel.hidden = isLogin;
+  registerPanel.hidden = !isRegister;
+  resetPanel.hidden = !isReset;
   if (dingTalkQrOpen) setDingTalkQrVisible(false);
-  authTitleEl.textContent = isLogin ? '登录 Akso Cloud' : '注册 Akso Cloud';
+  authTitleEl.textContent = isLogin ? '登录 Akso Cloud' : isRegister ? '注册 Akso Cloud' : '重置 Akso Cloud 密码';
   clearLoginFeedback();
   clearRegisterFeedback();
+  clearResetFeedback();
 }
 
 function setMemberTab(next: MemberTab): void {
@@ -422,6 +452,7 @@ function resetRegisterFields(): void {
 function resetGuestFields(): void {
   resetLoginFields();
   resetRegisterFields();
+  resetResetFields();
   resetPasswordVisibility();
   if (dingTalkQrOpen) setDingTalkQrVisible(false);
 }
@@ -532,8 +563,8 @@ function renderDingTalkQrMessage(message: string): void {
 function setDingTalkQrVisible(open: boolean): void {
   dingTalkQrOpen = open;
   loginPasswordMode.hidden = open;
-  loginDivider.hidden = open;
-  loginAlt.hidden = open;
+  loginDivider.hidden = open || !dingTalkLoginEnabled;
+  loginAlt.hidden = open || !dingTalkLoginEnabled;
   dingtalkLoginPanel.hidden = !open;
   if (dingTalkQrTimer !== null) {
     window.clearTimeout(dingTalkQrTimer);
@@ -561,7 +592,10 @@ async function probeDingTalkLogin(): Promise<void> {
     if (view !== 'guest' || res.kind !== 'cloud.account.dingtalkConfig' || !res.result.ok) return;
     dingTalkLoginProbed = true;
     const enabled = res.result.data.enabled === true;
+    dingTalkLoginEnabled = enabled;
     dingtalkLoginBtn.hidden = !enabled;
+    loginDivider.hidden = !enabled;
+    loginAlt.hidden = !enabled;
     if (!enabled && dingTalkQrOpen) {
       setDingTalkQrVisible(false);
       setFeedback(loginFeedback, '钉钉扫码登录当前未启用。', 'error');
@@ -594,6 +628,7 @@ async function loadDingTalkQr(): Promise<void> {
     const config = res.result.data;
     if (!config.enabled) {
       dingTalkLoginProbed = true;
+      dingTalkLoginEnabled = false;
       dingtalkLoginBtn.hidden = true;
       setDingTalkQrVisible(false);
       setFeedback(loginFeedback, '钉钉扫码登录当前未启用。', 'error');
@@ -825,6 +860,204 @@ async function submitRegister(event: SubmitEvent): Promise<void> {
     authBusy = false;
     registerSubmitBtn.disabled = false;
     registerSubmitBtn.textContent = '注册并登录';
+  }
+}
+
+/* ============================== 未登录：邮箱验证码重置密码 ============================== */
+
+function stopResetCodeCountdown(): void {
+  if (resetCodeTimer !== null) {
+    window.clearInterval(resetCodeTimer);
+    resetCodeTimer = null;
+  }
+  resetCountdownUntil = 0;
+}
+
+function resetResetCodeFlow(clearHint = true): void {
+  stopResetCodeCountdown();
+  resetSendingCode = false;
+  resetCodeSentOnce = false;
+  resetCodeSentFor = '';
+  if (clearHint) {
+    resetCodeHint.hidden = true;
+    resetCodeHint.textContent = '';
+  }
+  updateResetSendCodeButton();
+}
+
+function updateResetSendCodeButton(): void {
+  if (resetSendingCode) {
+    resetSendCodeBtn.disabled = true;
+    resetSendCodeBtn.textContent = '发送中…';
+    return;
+  }
+  const active = resetCodeSentOnce &&
+    Date.now() < resetCountdownUntil &&
+    normalizeEmail(resetEmailInput.value) === resetCodeSentFor;
+  if (active) {
+    resetSendCodeBtn.disabled = true;
+    resetSendCodeBtn.textContent = `重新发送 ${Math.max(1, Math.ceil((resetCountdownUntil - Date.now()) / 1000))}s`;
+    if (resetCodeTimer === null) {
+      resetCodeTimer = window.setInterval(() => {
+        updateResetSendCodeButton();
+        if (Date.now() >= resetCountdownUntil && resetCodeTimer !== null) {
+          window.clearInterval(resetCodeTimer);
+          resetCodeTimer = null;
+        }
+      }, 250);
+    }
+    return;
+  }
+  if (resetCodeTimer !== null) {
+    window.clearInterval(resetCodeTimer);
+    resetCodeTimer = null;
+  }
+  resetSendCodeBtn.disabled = false;
+  resetSendCodeBtn.textContent = resetCodeSentOnce ? '重新发送' : '获取验证码';
+}
+
+function resetResetFields(): void {
+  resetEmailInput.value = '';
+  resetCodeInput.value = '';
+  resetPasswordInput.value = '';
+  resetConfirmInput.value = '';
+  setFieldError(resetEmailInput, resetEmailError, '');
+  setFieldError(resetCodeInput, resetCodeError, '');
+  setFieldError(resetPasswordInput, resetPasswordError, '');
+  setFieldError(resetConfirmInput, resetConfirmError, '');
+  clearResetFeedback();
+  resetResetCodeFlow();
+}
+
+async function requestResetCode(): Promise<void> {
+  if (resetSendingCode || authBusy) return;
+  clearResetFeedback();
+  const emailErr = emailFormatError(resetEmailInput.value);
+  setFieldError(resetEmailInput, resetEmailError, emailErr);
+  if (emailErr) {
+    resetEmailInput.focus();
+    return;
+  }
+  const email = normalizeEmail(resetEmailInput.value);
+  resetSendingCode = true;
+  updateResetSendCodeButton();
+  let got: CloudRegisterCodeResult | null = null;
+  try {
+    const res = await send({ kind: 'cloud.account.resetCode', email });
+    if (res.kind !== 'cloud.account.resetCode' || !res.result.ok) {
+      const message = res && res.kind === 'cloud.account.resetCode' && !res.result.ok
+        ? res.result.error
+        : '后台没有响应，请刷新页面后重试。';
+      throw new Error(message);
+    }
+    got = res.result.data;
+  } catch (error) {
+    setFeedback(resetFeedback, errorMessage(error, '重置验证码发送失败，请稍后重试。'), 'error');
+  } finally {
+    resetSendingCode = false;
+  }
+  if (got) {
+    resetCodeSentOnce = true;
+    resetCodeSentFor = email;
+    resetCountdownUntil = Date.now() + Math.max(1, got.resendAfterSeconds) * 1000;
+    const secs = Math.max(1, got.expiresInSeconds);
+    const validFor = secs % 60 === 0 ? `${secs / 60} 分钟内有效` : `${secs} 秒内有效`;
+    resetCodeHint.textContent = `若该邮箱已注册，验证码会发送至 ${got.sentTo || email}，${validFor}。`;
+    resetCodeHint.hidden = false;
+    setFieldError(resetEmailInput, resetEmailError, '');
+    setFieldError(resetCodeInput, resetCodeError, '');
+    resetCodeInput.focus();
+  }
+  updateResetSendCodeButton();
+}
+
+function validatePasswordReset(): HTMLInputElement | null {
+  let first: HTMLInputElement | null = null;
+  const fail = (input: HTMLInputElement, box: HTMLElement, message: string): void => {
+    setFieldError(input, box, message);
+    if (!first && message) first = input;
+  };
+  fail(resetEmailInput, resetEmailError, emailFormatError(resetEmailInput.value));
+  const code = resetCodeInput.value.trim();
+  fail(
+    resetCodeInput,
+    resetCodeError,
+    !code ? '请先获取并填写邮箱验证码。' : !/^\d{6}$/.test(code) ? '请输入 6 位数字验证码。' : '',
+  );
+  const password = resetPasswordInput.value;
+  fail(
+    resetPasswordInput,
+    resetPasswordError,
+    !password
+      ? '请输入新密码。'
+      : password.length < 8
+        ? '密码至少 8 位。'
+        : password.length > 128
+          ? '密码不能超过 128 位。'
+          : '',
+  );
+  const confirm = resetConfirmInput.value;
+  fail(
+    resetConfirmInput,
+    resetConfirmError,
+    !confirm ? '请再次输入新密码。' : confirm !== password ? '两次输入的密码不一致。' : '',
+  );
+  return first;
+}
+
+async function submitPasswordReset(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  if (authBusy) return;
+  clearResetFeedback();
+  const invalid = validatePasswordReset();
+  if (invalid) {
+    invalid.focus();
+    return;
+  }
+  const email = normalizeEmail(resetEmailInput.value);
+  authBusy = true;
+  resetSubmitBtn.disabled = true;
+  resetSubmitBtn.textContent = '正在重置密码…';
+  try {
+    const res = await send({
+      kind: 'cloud.account.resetPassword',
+      email,
+      code: resetCodeInput.value.trim(),
+      newPassword: resetPasswordInput.value,
+    });
+    if (res.kind !== 'cloud.account.resetPassword' || !res.result.ok) {
+      const message = res && res.kind === 'cloud.account.resetPassword' && !res.result.ok
+        ? res.result.error
+        : '后台没有响应，请刷新页面后重试。';
+      if (message.includes('验证码')) {
+        setFieldError(resetCodeInput, resetCodeError, message);
+        resetCodeInput.focus();
+        return;
+      }
+      if (message.includes('邮箱')) {
+        setFieldError(resetEmailInput, resetEmailError, message);
+        resetEmailInput.focus();
+        return;
+      }
+      if (message.includes('密码')) {
+        setFieldError(resetPasswordInput, resetPasswordError, message);
+        resetPasswordInput.focus();
+        return;
+      }
+      throw new Error(message);
+    }
+    resetResetFields();
+    resetLoginFields();
+    setAuthMode('login');
+    loginEmailInput.value = email;
+    setFeedback(loginFeedback, '密码已重置，请使用新密码登录。', 'ok');
+    loginPasswordInput.focus();
+  } catch (error) {
+    setFeedback(resetFeedback, errorMessage(error, '重置密码失败，请稍后重试。'), 'error');
+  } finally {
+    authBusy = false;
+    resetSubmitBtn.disabled = false;
+    resetSubmitBtn.textContent = '重置密码';
   }
 }
 
@@ -1520,12 +1753,18 @@ function bindEvents(): void {
   authRetryBtn.addEventListener('click', () => void reloadAuth());
   loginPanel.addEventListener('submit', (event) => void submitLogin(event));
   registerPanel.addEventListener('submit', (event) => void submitRegister(event));
+  resetPanel.addEventListener('submit', (event) => void submitPasswordReset(event));
   profilePanel.addEventListener('submit', (event) => void saveProfile(event));
   securityPanel.addEventListener('submit', (event) => void submitPasswordChange(event));
   sendCodeBtn.addEventListener('click', () => void requestRegisterCode());
-  deviceLoginBtn.addEventListener('click', () => {
-    window.location.href = '../parallel/parallel.html?device=1';
+  resetSendCodeBtn.addEventListener('click', () => void requestResetCode());
+  forgotBtn.addEventListener('click', () => {
+    const email = normalizeEmail(loginEmailInput.value);
+    if (email && !resetEmailInput.value) resetEmailInput.value = email;
+    setAuthMode('reset');
+    resetEmailInput.focus();
   });
+  resetBackBtn.addEventListener('click', () => setAuthMode('login'));
   dingtalkLoginBtn.addEventListener('click', () => {
     if (authBusy || dingTalkQrOpen) return;
     setDingTalkQrVisible(true);
@@ -1582,6 +1821,28 @@ function bindEvents(): void {
   registerConfirmInput.addEventListener('input', () => {
     setFieldError(registerConfirmInput, registerConfirmError, '');
     clearRegisterFeedback();
+  });
+  resetEmailInput.addEventListener('input', () => {
+    setFieldError(resetEmailInput, resetEmailError, '');
+    clearResetFeedback();
+    if (resetCodeSentOnce && normalizeEmail(resetEmailInput.value) !== resetCodeSentFor) {
+      resetResetCodeFlow();
+      setFieldError(resetCodeInput, resetCodeError, '');
+    }
+  });
+  resetCodeInput.addEventListener('input', () => {
+    const digits = resetCodeInput.value.replace(/\D/g, '').slice(0, 6);
+    if (resetCodeInput.value !== digits) resetCodeInput.value = digits;
+    setFieldError(resetCodeInput, resetCodeError, '');
+    clearResetFeedback();
+  });
+  resetPasswordInput.addEventListener('input', () => {
+    setFieldError(resetPasswordInput, resetPasswordError, '');
+    clearResetFeedback();
+  });
+  resetConfirmInput.addEventListener('input', () => {
+    setFieldError(resetConfirmInput, resetConfirmError, '');
+    clearResetFeedback();
   });
 
   displayNameInput.addEventListener('input', () => {
