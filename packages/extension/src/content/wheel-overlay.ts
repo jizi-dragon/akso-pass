@@ -8,7 +8,9 @@ import {
   fetchWheelState,
   pageIndexOfBox,
   projectIndexOf,
+  switchBoxIndex,
   switchProjectIndex,
+  wheelKeyAction,
   type WheelAccount,
   type WheelRing,
 } from '../ui/wheel/wheel-core';
@@ -87,7 +89,7 @@ async function mount(): Promise<void> {
 
   const hint = document.createElement('div');
   hint.className = 'hint';
-  hint.innerHTML = '<span>滚轮 / ← → / 点页码切盒</span><i></i><span><kbd>Q</kbd> <kbd>E</kbd> 切换项目</span><i></i><span><kbd>Esc</kbd> 关闭</span>';
+  hint.innerHTML = '<span><kbd>A</kbd> <kbd>D</kbd> 切换项目</span><i></i><span><kbd>W</kbd> <kbd>S</kbd> 项目内切换盒子</span><i></i><span>滚轮 / ← → / 点页码切盒</span><i></i><span><kbd>Esc</kbd> 关闭</span>';
 
   shadow.append(wheelRoot, hint);
   const toast = document.createElement('div');
@@ -127,17 +129,19 @@ async function mount(): Promise<void> {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    const key = e.key.toLowerCase();
-    if (e.key !== 'Escape' && key !== 'q' && key !== 'e') {
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
     if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       close();
       return;
     }
-    goProject(key === 'q' ? -1 : 1);
+    const action = wheelKeyAction(e.key);
+    if (!action) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (action === 'project-prev') goProject(-1);
+    else if (action === 'project-next') goProject(1);
+    else goBox(action === 'box-prev' ? -1 : 1);
   }
 
   let picking = false;
@@ -183,6 +187,16 @@ async function mount(): Promise<void> {
       return;
     }
     const next = switchProjectIndex(ring, pageIndex, delta);
+    if (next === pageIndex) {
+      return;
+    }
+    pageIndex = next;
+    render();
+    requestAnimationFrame(() => requestAnimationFrame(() => wheelRoot.classList.add('in')));
+  }
+
+  function goBox(delta: number): void {
+    const next = switchBoxIndex(ring, pageIndex, delta);
     if (next === pageIndex) {
       return;
     }

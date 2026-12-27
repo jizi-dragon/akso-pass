@@ -47,11 +47,18 @@ function buildProjectBar(bar: NonNullable<GridOpts['projectBar']>): HTMLElement 
   next.addEventListener('click', () => bar.onNext());
 
   const hint = h('div', 'ag-project-hint');
-  const kbdQ = h('kbd', '');
-  kbdQ.textContent = 'Q';
-  const kbdE = h('kbd', '');
-  kbdE.textContent = 'E';
-  hint.append(kbdQ, document.createTextNode(' 上一个项目 · '), kbdE, document.createTextNode(' 下一个项目'));
+  const kbdA = h('kbd', '');
+  kbdA.textContent = 'A';
+  const kbdD = h('kbd', '');
+  kbdD.textContent = 'D';
+  const kbdW = h('kbd', '');
+  kbdW.textContent = 'W';
+  const kbdS = h('kbd', '');
+  kbdS.textContent = 'S';
+  hint.append(
+    kbdA, document.createTextNode(' '), kbdD, document.createTextNode(' 切换项目 · '),
+    kbdW, document.createTextNode(' '), kbdS, document.createTextNode(' 项目内切盒'),
+  );
   row.append(prev, pill, next, hint);
   return row;
 }

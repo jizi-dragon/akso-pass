@@ -105,6 +105,29 @@ export function switchProjectIndex(ring: WheelRing, pageIndex: number, delta: nu
   return ring.groups[next].start;
 }
 
+/** 只在当前项目内循环切盒；不会跨到相邻项目，单盒项目保持不变。 */
+export function switchBoxIndex(ring: WheelRing, pageIndex: number, delta: number): number {
+  const current = projectIndexOf(ring, pageIndex);
+  if (current < 0) return pageIndex;
+  const group = ring.groups[current];
+  if (group.count <= 1) return pageIndex;
+  const offset = pageIndex - group.start;
+  return group.start + ((offset + delta) % group.count + group.count) % group.count;
+}
+
+export type WheelKeyAction = 'project-prev' | 'project-next' | 'box-prev' | 'box-next';
+
+/** Alt+Q 轮盘按键：A/D 循环项目，W/S 只在当前项目内循环盒子。 */
+export function wheelKeyAction(key: string): WheelKeyAction | null {
+  switch (key.toLowerCase()) {
+    case 'a': return 'project-prev';
+    case 'd': return 'project-next';
+    case 'w': return 'box-prev';
+    case 's': return 'box-next';
+    default: return null;
+  }
+}
+
 export function buildFlatWheelRing(
   accounts: WheelAccount[],
   defaultBoxName: string,

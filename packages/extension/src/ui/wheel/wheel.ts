@@ -10,7 +10,9 @@ import {
   fetchWheelState,
   pageIndexOfBox,
   projectIndexOf,
+  switchBoxIndex,
   switchProjectIndex,
+  wheelKeyAction,
   type WheelAccount,
   type WheelRing,
 } from './wheel-core';
@@ -229,26 +231,37 @@ function goProject(delta: number): void {
   requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
 }
 
-function onKey(e: KeyboardEvent): void {
-  // 弹窗里 Esc 关闭，Q/E 切换上一个/下一个项目；数字键快选已移除，避免误触
-  const key = e.key.toLowerCase();
-  if (e.key !== 'Escape' && key !== 'q' && key !== 'e') {
+function goBox(delta: number): void {
+  const next = switchBoxIndex(ring, pageIndex, delta);
+  if (next === pageIndex) {
     return;
   }
-  e.preventDefault();
+  pageIndex = next;
+  render();
+  requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
+}
+
+function onKey(e: KeyboardEvent): void {
+  // Esc 关闭；A/D 循环项目，W/S 只在当前项目内循环盒子；数字键快选已移除，避免误触
   if (e.key === 'Escape') {
+    e.preventDefault();
     window.close();
     return;
   }
+  const action = wheelKeyAction(e.key);
+  if (!action) return;
+  e.preventDefault();
   e.stopPropagation();
-  goProject(key === 'q' ? -1 : 1);
+  if (action === 'project-prev') goProject(-1);
+  else if (action === 'project-next') goProject(1);
+  else goBox(action === 'box-prev' ? -1 : 1);
 }
 
 // 3s 轮询指纹
 let lastFingerprint = '';
 // 起始盒子只应用一次
 let preferredApplied = false;
-// 目标账号只在首次定位一次，之后用户仍可用 Q/E 自由翻页
+// 目标账号只在首次定位一次，之后用户仍可用 A/D、W/S 自由翻页
 let targetApplied = false;
 function fingerprint(pages: WheelRing['pages']): string {
   return JSON.stringify(pages.map((p) => [p.label, p.projectId, p.projectName, p.accounts.map((a) => a.id)]));

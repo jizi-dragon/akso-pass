@@ -1,4 +1,4 @@
-# 权限逐项理由（Version 4.9.20）
+# 权限逐项理由（Version 4.9.24）
 
 来源：`packages/extension/manifest.json`。以下理由可直接改写进 Dashboard 的「权限理由（Permission justification）」；每条都只说明一个权限的**具体用途**与**最小范围**，避免只写「为了正常工作」。
 
@@ -14,23 +14,20 @@
 | `webNavigation` | 跟踪页面跳转与登录重定向：把新开的账号标签页绑定到账号、识别网页登录页以触发自动填表，以及完成钉钉 OAuth 回跳后把授权结果交回扩展。只在扩展自身的受控标签页/已授权站点上处理。 | `parallel-session.ts`（新窗口/导航绑定）、`cloud-dingtalk.ts`（OAuth 回调）、`service-worker.ts`（错误页）。 |
 | `activeTab` | 自动截图的「录制当前页签」只在用户点击扩展图标时由浏览器授予当前页签的临时访问，用于截图和采集点击/输入步骤；不申请全站常驻访问。 | `shot-capture` 消息、`shot` 页面与 popup 的录制按钮；授权在用户手势内发起。 |
 | `scripting` | 在用户已授权的站点上运行隔离/自动登录/翻译等脚本；在执行前通过可选主机权限或 activeTab 的用户授权取得该页 access。 | `content-scripts` 注册、`scripting.executeScript`（自动填表/翻译控件/页面调试辅助等）。 |
-| `alarms` | 扩展启动后及每隔 6 小时检查 Akso Cloud 上的 Akso Pass 更新清单，以提示用户有新版本可用；只用于扩展更新检查，不采集数据。 | `update-manager.ts` 注册 `update-check` 周期 alarm；`profile.ts` 手动检查仍可用。 |
 
 ## 主机权限（host permissions）
 
 | 声明 | 理由 |
 |---|---|
 | `https://www.dragonrain.top/api/*` | Akso Cloud 账号库 API：登录、账号/站点/盒子/项目配置与云端凭据服务的调用。 |
-| `https://www.dragonrain.top/downloads/akso-pass/*` | 读取 Akso Pass 的公开更新清单 `latest.json`，判断是否有新版本、获取版本说明和更新包信息。 |
-| `https://jizi-1345427022.cos.ap-shanghai.myqcloud.com/*` | 仅在用户点击「下载并更新」并已登录 Akso Cloud 后，从云端返回的短时签名地址下载更新 ZIP；不访问其它对象。 |
 
 ## 可选主机权限（optional_host_permissions）
 
 | 声明 | 理由 |
 |---|---|
-| `*://*/*` | 仅作为**可选申请范围**（Chrome 的可选主机权限必须写成宽松模式），不会静默授予。登录后用户在个人中心点击「一键授权所有站点」，扩展在该点击手势中直接调用 `chrome.permissions.request({origins:['*://*/*']})`，由浏览器弹窗明示确认 http/https 访问；未完成该授权时也可在轮盘选择账号时按具体 site origin 申请。授权后仍只对已同意隐私告知且已添加的站点动态注册页面脚本，新增站点或账号无需再次授权。不授权时不会读取/改写业务站点，也不会注入内容脚本。用户可随时在浏览器扩展设置中撤回。 |
+| `*://*/*` | 仅作为**可申请范围**（Chrome 的可选主机权限必须写成宽松模式），不代表默认拥有全站访问。用户可在个人中心点击「一键授权所有站点」，由扩展申请全站可选权限；也可在打开账号或使用 Alt+Q 时申请具体站点 origin。两种方式都必须在用户点击后由浏览器弹窗确认，未授权时不会读取/改写该站点或注入内容脚本。用户可在浏览器扩展设置中随时撤回。 |
 
-> 说明：`*://*/*` 是审核时最容易引起追问的一项。建议在 Dashboard 的权限理由中如实写出「optional host permission, not granted by default; requested directly from the user's click on 'Authorize all sites at once' via chrome.permissions.request (or per-origin from the account wheel when not yet granted); content scripts are dynamically registered only for user-added, consented sites」。不能写成扩展默认拥有全站访问。
+> 说明：`*://*/*` 是审核时最容易引起追问的一项。建议在 Dashboard 的权限理由中如实说明「optional, not granted by default; all-sites access is requested only after the user explicitly clicks 一键授权所有站点 and confirms the browser prompt; a specific site origin can instead be requested when the user opens an account；no content scripts by default」。不能写成扩展默认拥有全站访问。
 
 ## 其他 manifest 字段
 
@@ -38,15 +35,15 @@
 |---|---|
 | `manifest_version` | 3（Chrome Manifest V3；CSP `script-src 'self'; object-src 'self'`） |
 | `minimum_chrome_version` | 110；代码构建目标为 `chrome110`。 |
-| `content_scripts` | 默认不注册任何站点常驻脚本；用户同意隐私告知并完成站点授权后，才由 `chrome.scripting.registerContentScripts` 按需注册与**已添加站点**匹配的脚本（全站可选权限只决定能否访问，不等于向所有站点注入）。 |
+| `content_scripts` | 默认不注册任何站点常驻脚本；用户同意隐私告知并授予某站点后才由 `chrome.scripting.registerContentScripts` 按需注册与授权站点匹配的脚本。 |
 | `web_accessible_resources` | 只向已授权页面暴露翻译控件/样式等本地静态资源；不暴露可远程加载的脚本。 |
-| `commands` | `Alt+Q` 账号轮盘、`Alt+W`（可选状态快捷键）、`Alt+1` 常用页面、`Ctrl+X` 取译文（仅在翻译面板；用户可在浏览器设置中改键）。 |
-| `key` | 本地开发版 `dist/manifest.json` 带有固定公钥；默认 `npm run pack` 的 `stage()` 会移除 `key`，商店上传包不含它。站外自更新包由 `npm run release` 以 `pack --keep-key` 生成，**必须保留 `key`**；否则更新重载后扩展 ID 变化，`chrome.storage.local` 中的数据会丢失。 |
-| `update_url` | 不写；Chrome Web Store 安装版仍走商店更新。4.9.20 的站外解压版另有个人中心自更新（见下）。 |
+| `commands` | `Alt+Q` 账号轮盘（轮盘内 `A` / `D` 首尾循环切换项目，`W` / `S` 只在当前项目内首尾循环切换盒子）、`Alt+W`（可选状态快捷键）、`Alt+1` 常用页面、`Ctrl+X` 取译文（仅在翻译面板；用户可在浏览器设置中改键）。 |
+| `key` | 仅本地开发版 `dist/manifest.json` 带有固定公钥；`npm run pack` 的 `stage()` **会移除 `key`**，商店上传包不含它。 |
+| `update_url` | 不写；由 Chrome Web Store 推送更新。扩展内不提供检查更新、下载更新包或自行安装入口。 |
 
 ## 远程代码与审核员备注
 
-- **4.9.20 含自更新（请勿选 Remote code: No）**：扩展启动及每 6 小时从 `https://www.dragonrain.top/downloads/akso-pass/latest.json` 检查新版本；发现新版在扩展图标显示 `NEW` 角标并在个人中心展示。用户点击「下载并更新」后必须选择当前加载的解压目录（验明其中 `manifest.json`、`background.js` 与运行包一致），再登录 Akso Cloud 换取短时 HTTPS 地址，下载并校验更新 ZIP（大小、SHA-256、版本号、manifest/入口、路径与 CRC）；更新卡片显示下载、校验、写入、重新加载四阶段进度条与实时文件进度。写入该目录、清理旧文件并替换入口后，弹窗提示用户确认「重新加载扩展」并刷新已打开的业务页面，确认后才调用 `chrome.runtime.reload()`（也可选择稍后）。更新包来自云端，不能在「Remote code」问卷中声明不使用远程代码。清单仅靠 HTTPS 域名真实性，无独立离线签名；写盘失败没有完整事务回滚。
-- 除自更新外，扩展不动态执行其它远程 JavaScript，不使用 `eval` / `new Function`；CSP 仅允许 `'self'`。账号库、翻译结果与更新清单是数据；翻译内容仅作为数据发送，绝不作为代码执行。
-- **Chrome Web Store 核查提示**：CWS 远程代码政策可能把上述自更新视为不被允许；提交 4.9.20 前先向平台确认，或单独提供不含自更新与相关权限的商店构建。
+- 扩展**不加载远程 JavaScript**，不使用 `eval` / `new Function` / 远程可执行脚本；CSP 仅允许 `'self'`。
+- 所有网络响应均为 JSON 数据（账号库、翻译结果）；翻译内容作为数据发送，绝不作为代码执行。
+- 扩展不检查扩展版本、不下载或安装更新包；更新统一由 Chrome Web Store 分发。
 - 如审核员要求解释为何权限出现警告标签：`tabs`/`cookies`/`webRequest`/`webNavigation` 是多账号会话隔离与切换所必需，删除会直接破坏核心功能；`host_permissions` 已压缩到只列自己的 Akso Cloud 域名，其它站点全部走可选授权。

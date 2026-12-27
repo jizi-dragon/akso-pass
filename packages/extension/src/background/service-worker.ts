@@ -147,7 +147,6 @@ import {
   sendCloudRegisterCode,
 } from './core/cloud-account';
 import { listFavorites, resetFavorites, resolveFavoriteUrl, saveFavorites } from './core/favorites';
-import { checkForUpdate, initUpdateManager, paintUpdateBadge, readUpdateState, resolveUpdateDownload } from './core/update-manager';
 import { loadObjectWorkflows, resolveDebugLinks } from './core/debug-links';
 import {
   changeInstanceStatus,
@@ -818,18 +817,6 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     case 'cloud.device.cancel': {
       const r = await tryRun(async () => ({ cancelled: cancelDeviceFlow() }));
       return { kind: 'cloud.device.cancel', result: r };
-    }
-    case 'update.state': {
-      const r = await tryRun(() => readUpdateState());
-      return { kind: 'update.state', result: r };
-    }
-    case 'update.check': {
-      const r = await tryRun(() => checkForUpdate({ force: req.force === true }));
-      return { kind: 'update.check', result: r };
-    }
-    case 'update.resolveDownload': {
-      const r = await tryRun(() => resolveUpdateDownload());
-      return { kind: 'update.resolveDownload', result: r };
     }
     //
     //   一句"点了没反应"背后**没有任何线索**。
@@ -1741,8 +1728,7 @@ async function flashBadge(text: string): Promise<void> {
     await chrome.action.setBadgeBackgroundColor({ color: '#1E6FFF' });
     await chrome.action.setBadgeText({ text });
     setTimeout(() => {
-      // 临时角标结束后不能盖掉常驻的新版本提醒。
-      void readUpdateState().then(paintUpdateBadge).catch(() => chrome.action.setBadgeText({ text: '' }));
+      void chrome.action.setBadgeText({ text: '' }).catch(() => {});
     }, 1200);
   } catch {
     // 角标不可用忽略
@@ -1760,7 +1746,6 @@ async function logCommandBindings(): Promise<void> {
   }
 }
 
-void initUpdateManager();
 registerParallelHandlers();
 registerDingTalkHandlers();
 initContentScriptSync();

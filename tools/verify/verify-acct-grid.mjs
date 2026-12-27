@@ -65,10 +65,10 @@ for (const [rel, label] of keyOverlays) {
   } else {
     ok(`${label}：无数字键分支`);
   }
-  if (!/e\.key !== 'Escape'/.test(src)) {
-    fail(`${label}（${rel}）没有「Esc 先于输入框守卫」的写法`);
+  if (!/(?:e\.key === 'Escape'|e\.key !== 'Escape')/.test(src)) {
+    fail(`${label}（${rel}）没有明确优先处理 Esc 的写法`);
   } else {
-    ok(`${label}：Esc 优先，输入框聚焦也能关`);
+    ok(`${label}：Esc 优先处理，输入框聚焦也能关`);
   }
 }
 if (/ag-key|数字键/.test(itemSrc + readFileSync(path.join(SRC, 'ui/wheel/grid-style.ts'), 'utf8'))) {
@@ -147,6 +147,93 @@ console.log('\n=== ③ 滚轮意图：空页与边界都必须能切页（纯函
     ok('空页双向都能切页（事故场景：切到空盒子后滚轮失效 —— 已修）');
   } else {
     fail('空页仍会被判成 scroll ⇒ 用户会被困在空页里（正是本次要修的缺陷）');
+  }
+}
+
+console.log('\n=== ③-b Alt+Q 键位：A/D 循环项目，W/S 只在项目内循环盒子 ===');
+{
+  const { build } = await import(pathToFileURL(path.join(ROOT, 'node_modules/esbuild/lib/main.js')).href);
+  const outfile = path.join(ROOT, 'tmp', 'wheel-core-under-test.mjs');
+  await build({
+    entryPoints: [path.join(SRC, 'ui/wheel/wheel-core.ts')],
+    outfile, bundle: true, format: 'esm', platform: 'node', target: 'node20', logLevel: 'silent',
+  });
+  const mod = await import(pathToFileURL(outfile).href);
+  const boxes = [
+    ['甲1', 'p1', '项目甲'], ['甲2', 'p1', '项目甲'], ['甲3', 'p1', '项目甲'],
+    ['乙1', 'p2', '项目乙'], ['乙2', 'p2', '项目乙'],
+    ['丙1', 'p3', '项目丙'],
+  ].map(([name, projectId, projectName]) => ({ name, projectId, projectName, disabled: false }));
+  const ring = mod.buildWheelRing({
+    boxes,
+    accounts: boxes.map((box, i) => ({
+      id: `a${i}`, tabName: box.name, username: 'u', color: '#1e6fff', box: box.name,
+    })),
+    defaultBox: '默认盒子',
+  });
+  const shape = ring.groups.map((g) => [g.projectId, g.start, g.count]).map((x) => x.join(':')).join(',');
+  if (shape === 'p1:0:3,p2:3:2,p3:5:1') ok('测试环：3 个项目共 6 个盒子（3 / 2 / 1）');
+  else fail(`项目分组形状异常：${shape}`);
+
+  const projCases = [
+    ['项目内第 1 盒按 D → 下一个项目首盒', 1, 1, 3],
+    ['项目内第 1 盒按 A → 上一项目末尾项目首盒', 0, -1, 5],
+    ['最后项目按 D → 回到第一个项目（loop）', 5, 1, 0],
+    ['第一个项目按 A → 回到最后项目（loop）', 0, -1, 5],
+  ];
+  let projBad = 0;
+  for (const [label, from, delta, want] of projCases) {
+    const got = mod.switchProjectIndex(ring, from, delta);
+    if (got !== want) { fail(`${label}：期望 ${want}，实际 ${got}`); projBad++; }
+  }
+  if (!projBad) ok('A/D 切换项目首尾相接（loop）且落在项目首盒');
+
+  const boxCases = [
+    ['甲1 按 S → 甲2', 0, 1, 1],
+    ['甲2 按 S → 甲3', 1, 1, 2],
+    ['甲3 按 S → 甲1（项目内 loop）', 2, 1, 0],
+    ['甲1 按 W → 甲3（项目内反向 loop）', 0, -1, 2],
+    ['乙2 按 S → 乙1（不进入丙项目）', 4, 1, 3],
+    ['乙1 按 W → 乙2（不回退到甲项目）', 3, -1, 4],
+    ['仅有 1 个盒子的丙按 S/W → 原地', 5, 1, 5],
+    ['仅有 1 个盒子的丙反向 → 原地', 5, -1, 5],
+  ];
+  let boxBad = 0;
+  for (const [label, from, delta, want] of boxCases) {
+    const got = mod.switchBoxIndex(ring, from, delta);
+    if (got !== want) { fail(`${label}：期望 ${want}，实际 ${got}`); boxBad++; }
+  }
+  const singleUsesSame = mod.switchBoxIndex(ring, 5, -1) === 5 && mod.switchBoxIndex(ring, 5, 1) === 5;
+  if (!boxBad && singleUsesSame) ok('W/S 只在当前项目内循环；单盒项目与项目边界都不越界');
+
+  const keyCases = [
+    ['a', 'project-prev'], ['A', 'project-prev'], ['d', 'project-next'], ['D', 'project-next'],
+    ['w', 'box-prev'], ['W', 'box-prev'], ['s', 'box-next'], ['S', 'box-next'],
+    ['q', null], ['e', null], ['Escape', null], ['ArrowLeft', null], ['', null],
+  ];
+  let keyBad = 0;
+  for (const [key, want] of keyCases) {
+    const got = mod.wheelKeyAction(key);
+    if (got !== want) { fail(`按键 ${JSON.stringify(key)}：期望 ${want}，实际 ${got}`); keyBad++; }
+  }
+  if (!keyBad) ok('A/D/W/S 大小写均生效；旧 Q/E 与其他键不再触发切页');
+
+  const wheelSrc = code('ui/wheel/wheel.ts');
+  const overlaySrc = code('content/wheel-overlay.ts');
+  for (const [src, label] of [[wheelSrc, '独立小窗'], [overlaySrc, '页内浮层']]) {
+    const usesActions = /wheelKeyAction\(e\.key\)/.test(src)
+      && /action === 'project-prev'/.test(src) && /action === 'project-next'/.test(src)
+      && /action === 'box-prev'/.test(src) && /goBox\(/.test(src);
+    const oldKeysGone = !/key\s*===\s*'q'|key\s*!==\s*'q'|key\s*===\s*'e'|key\s*!==\s*'e'/.test(src);
+    if (usesActions && oldKeysGone) ok(`${label}：键盘事件接到 A/D/W/S 动作，旧 Q/E 分支已移除`);
+    else fail(`${label}：键盘接线不完整（actions=${usesActions}，oldKeysGone=${oldKeysGone}）`);
+  }
+  if (!/['"]q['"]|['"]e['"]/.test(wheelSrc + overlaySrc)) ok('快捷轮盘源码不再保留 Q/E 键位字面量');
+  else fail('快捷轮盘源码仍有 Q/E 键位字面量');
+  if (/<kbd>A<\/kbd> <kbd>D<\/kbd>[^']*切换项目/.test(overlaySrc) && /<kbd>W<\/kbd> <kbd>S<\/kbd>[^']*项目内切换盒子/.test(overlaySrc)) {
+    ok('页内浮层提示已改为 A/D 切项目、W/S 项目内切盒');
+  } else {
+    fail('页内浮层提示未同步 A/D、W/S');
   }
 }
 
