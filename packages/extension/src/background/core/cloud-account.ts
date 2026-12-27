@@ -156,6 +156,18 @@ export function sendCloudPasswordResetCode(email: string): Promise<CloudRegister
   return sendEmailCode('/api/auth/password-reset-code', email, '重置验证码发送失败，请稍后重试。');
 }
 
+export async function verifyCloudPasswordResetCode(email: string, code: string): Promise<{ ok: true }> {
+  try {
+    await cloudPublicAccountRequest('/api/auth/password-reset/verify', {
+      method: 'POST',
+      body: { email: email.trim().toLowerCase(), code: code.trim() },
+    });
+    return { ok: true };
+  } catch (error) {
+    throw friendlyError(error, '验证码校验失败，请稍后重试。');
+  }
+}
+
 export async function registerCloudAccount(
   email: string,
   password: string,

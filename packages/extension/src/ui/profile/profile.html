@@ -23,6 +23,10 @@
           <span class="sb-nav-icon" aria-hidden="true">▦</span>
           <span>账号中心</span>
         </a>
+        <a id="pf-nav-admin" class="sb-nav-item" href="profile.html?view=admin" hidden>
+          <span class="sb-nav-icon" aria-hidden="true">盾</span>
+          <span>管理台</span>
+        </a>
         <a class="sb-nav-item" href="../translate/translate.html">
           <span class="sb-nav-icon" aria-hidden="true">文</span>
           <span>翻译面板</span>
@@ -31,7 +35,7 @@
           <span class="sb-nav-icon" aria-hidden="true">◉</span>
           <span>自动截图</span>
         </a>
-        <a class="sb-nav-item is-active" href="profile.html" aria-current="page">
+        <a id="pf-nav-profile" class="sb-nav-item is-active" href="profile.html" aria-current="page">
           <span class="sb-nav-icon" aria-hidden="true">人</span>
           <span>个人中心</span>
         </a>
@@ -46,7 +50,7 @@
 
     <main class="wrap sb-main">
       <header class="pf-head">
-        <h2>个人中心</h2>
+        <h2 id="pf-page-title">个人中心</h2>
       </header>
       <p id="pf-account-notice" class="pf-account-notice" role="status" hidden></p>
 
@@ -144,10 +148,10 @@
             </form>
 
             <form id="pf-reset-panel" class="pf-auth-form" role="tabpanel" aria-label="重置 Akso Cloud 密码" novalidate hidden>
-              <p class="pf-field-hint pf-reset-intro">输入账号邮箱，我们会发送 6 位验证码。验证后即可设置新密码。</p>
+              <p class="pf-field-hint pf-reset-intro">仅支持 <strong>@aksoinfo.com</strong> 公司邮箱。我们会发送 6 位验证码，校验成功后再设置新密码。</p>
               <div class="pf-form-field">
                 <label for="pf-reset-email">邮箱</label>
-                <input id="pf-reset-email" type="email" autocomplete="username" placeholder="name@company.com" aria-describedby="pf-reset-email-error" />
+                <input id="pf-reset-email" type="email" autocomplete="username" placeholder="name@aksoinfo.com" aria-describedby="pf-reset-email-error" />
                 <p id="pf-reset-email-error" class="pf-field-error" role="alert" hidden></p>
               </div>
               <div class="pf-form-field">
@@ -159,24 +163,27 @@
                 <p id="pf-reset-code-error" class="pf-field-error" role="alert" hidden></p>
                 <p id="pf-reset-code-hint" class="pf-form-status is-ok" role="status" hidden></p>
               </div>
-              <div class="pf-form-field">
-                <label for="pf-reset-password">新密码</label>
-                <div class="pf-input-wrap">
-                  <input id="pf-reset-password" type="password" autocomplete="new-password" placeholder="至少 8 位" aria-describedby="pf-reset-password-error" />
-                  <button class="pf-input-toggle" type="button" data-target="pf-reset-password" aria-label="显示密码" aria-pressed="false">显示</button>
+              <button id="pf-reset-verify" class="pf-submit" type="button">验证验证码</button>
+              <div id="pf-reset-password-step" hidden>
+                <div class="pf-form-field">
+                  <label for="pf-reset-password">新密码</label>
+                  <div class="pf-input-wrap">
+                    <input id="pf-reset-password" type="password" autocomplete="new-password" placeholder="至少 8 位" aria-describedby="pf-reset-password-error" />
+                    <button class="pf-input-toggle" type="button" data-target="pf-reset-password" aria-label="显示密码" aria-pressed="false">显示</button>
+                  </div>
+                  <p class="pf-field-hint">8–128 位。</p>
+                  <p id="pf-reset-password-error" class="pf-field-error" role="alert" hidden></p>
                 </div>
-                <p class="pf-field-hint">8–128 位。</p>
-                <p id="pf-reset-password-error" class="pf-field-error" role="alert" hidden></p>
-              </div>
-              <div class="pf-form-field">
-                <label for="pf-reset-confirm">确认新密码</label>
-                <div class="pf-input-wrap">
-                  <input id="pf-reset-confirm" type="password" autocomplete="new-password" placeholder="再输入一次新密码" aria-describedby="pf-reset-confirm-error" />
-                  <button class="pf-input-toggle" type="button" data-target="pf-reset-confirm" aria-label="显示密码" aria-pressed="false">显示</button>
+                <div class="pf-form-field">
+                  <label for="pf-reset-confirm">确认新密码</label>
+                  <div class="pf-input-wrap">
+                    <input id="pf-reset-confirm" type="password" autocomplete="new-password" placeholder="再输入一次新密码" aria-describedby="pf-reset-confirm-error" />
+                    <button class="pf-input-toggle" type="button" data-target="pf-reset-confirm" aria-label="显示密码" aria-pressed="false">显示</button>
+                  </div>
+                  <p id="pf-reset-confirm-error" class="pf-field-error" role="alert" hidden></p>
                 </div>
-                <p id="pf-reset-confirm-error" class="pf-field-error" role="alert" hidden></p>
+                <button id="pf-reset-submit" class="pf-submit" type="submit">重置密码</button>
               </div>
-              <button id="pf-reset-submit" class="pf-submit" type="submit">重置密码</button>
               <p id="pf-reset-feedback" class="pf-form-status is-error" role="alert" hidden></p>
               <p class="pf-reset-back pf-field-hint">
                 <button id="pf-reset-back" class="pf-text-btn" type="button">返回登录</button>
@@ -220,15 +227,12 @@
             </div>
           </div>
 
-          <div class="pf-subtabs" role="tablist" aria-label="云端账号设置">
+          <div id="pf-subtabs" class="pf-subtabs" role="tablist" aria-label="云端账号设置">
             <button id="pf-tab-profile" class="pf-subtab is-active" type="button" role="tab" aria-selected="true" aria-controls="pf-profile-panel">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>个人资料
             </button>
             <button id="pf-tab-security" class="pf-subtab" type="button" role="tab" aria-selected="false" aria-controls="pf-security-panel">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 3 3-2 2-2-2m-3 3 2 2"/></svg>账号安全
-            </button>
-            <button id="pf-tab-admin" class="pf-subtab" type="button" role="tab" aria-selected="false" aria-controls="pf-admin-panel" hidden>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.1 7.5 9.5 4.4-1.4 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m8.5 12 2.3 2.3 4.7-4.8"/></svg>管理台
             </button>
           </div>
 
@@ -337,7 +341,7 @@
             </div>
           </form>
 
-          <section id="pf-admin-panel" class="pf-subpanel pf-admin" role="tabpanel" aria-labelledby="pf-tab-admin" hidden>
+          <section id="pf-admin-panel" class="pf-subpanel pf-admin" role="tabpanel" aria-label="管理台" hidden>
             <div class="pf-admin-head">
               <div>
                 <h4>管理员控制台</h4>

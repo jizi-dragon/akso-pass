@@ -1,6 +1,6 @@
 # akso-pass · 多账号并行
 
-[![version](https://img.shields.io/badge/version-4.9.26-informational)](#安装)
+[![version](https://img.shields.io/badge/version-4.9.27-informational)](#安装)
 
 纯浏览器扩展（Chrome / Edge，MV3）：在同一个浏览器窗口里同时在线多个内部低代码平台账号。每个账号一个独立标签页，账号之间存储、Cookie、请求头、缓存、Service Worker 与 IndexedDB 全链路隔离；账号轮盘（Alt+Q / Ctrl+Shift+Q）一键切换。账号与口令由服务端加密保管。
 
@@ -14,7 +14,7 @@
 | 翻译（可选，默认关闭） | 主动开启并同意隐私政策后，页面文本一键翻译（Ctrl+X 取译文），支持 DeepSeek（自带 Key）/网易有道/MyMemory |
 | 自动截图（可选） | 点击扩展图标后仅录制当前页签，使用 activeTab 临时授权，不申请全站常驻权限 |
 | 账号库 | 账号、站点、盒子由云端统一维护，本机只缓存元数据快照；口令不下发到普通页面 |
-| 云端账号管理 | 在个人中心登录后可用邮箱验证码重置 Akso Cloud 密码；管理员账号还可在扩展内管理用户、发信、更新公告、问题反馈与审计 |
+| 云端账号管理 | 在个人中心登录后，可用公司邮箱（`@aksoinfo.com`）接收验证码，校验成功后再重置 Akso Cloud 密码；管理员账号可从左侧导航的「管理台」管理用户、发信、更新公告、问题反馈与审计 |
 | 查看账号密码 | 在并行账号点击「查看密码」，再次输入当前 Akso Cloud 登录密码后查看并复制平台账号口令 |
 | 更新 | 扩展仅由 Chrome Web Store 分发更新；手动安装版用新压缩包覆盖原目录后在 `chrome://extensions` 点「重新加载」。不内置更新检查、下载或自动安装入口 |
 

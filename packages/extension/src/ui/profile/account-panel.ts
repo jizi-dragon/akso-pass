@@ -55,6 +55,8 @@ const resetPasswordError = el('pf-reset-password-error');
 const resetConfirmError = el('pf-reset-confirm-error');
 const resetCodeHint = el('pf-reset-code-hint');
 const resetSendCodeBtn = el<HTMLButtonElement>('pf-reset-send-code');
+const resetVerifyBtn = el<HTMLButtonElement>('pf-reset-verify');
+const resetPasswordStep = el('pf-reset-password-step');
 const resetSubmitBtn = el<HTMLButtonElement>('pf-reset-submit');
 const resetFeedback = el('pf-reset-feedback');
 const resetBackBtn = el<HTMLButtonElement>('pf-reset-back');
@@ -153,6 +155,11 @@ let resetCodeSentOnce = false;
 let resetCodeSentFor = '';
 let resetCountdownUntil = 0;
 let resetCodeTimer: number | null = null;
+let resetVerifying = false;
+let resetVerified = false;
+let resetVerifiedEmail = '';
+let resetVerifiedCode = '';
+let resetVerifySeq = 0;
 let lastFocusBeforeModal: HTMLElement | null = null;
 
 /* 钉钉扫码登录状态 */
@@ -182,6 +189,13 @@ function emailFormatError(raw: string): string {
   const value = raw.trim();
   if (!value) return '请输入邮箱。';
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? '' : '请输入有效的邮箱地址。';
+}
+
+function companyEmailError(raw: string): string {
+  const formatError = emailFormatError(raw);
+  if (formatError) return formatError;
+  const domain = normalizeEmail(raw).split('@').pop() ?? '';
+  return domain === 'aksoinfo.com' ? '' : '仅支持 @aksoinfo.com 公司邮箱找回密码。';
 }
 
 function firstChar(value: string): string {
@@ -363,6 +377,7 @@ function setAuthMode(next: AuthMode): void {
   clearLoginFeedback();
   clearRegisterFeedback();
   clearResetFeedback();
+  if (!isReset) resetResetVerification();
 }
 
 function setMemberTab(next: MemberTab): void {
@@ -875,6 +890,7 @@ function stopResetCodeCountdown(): void {
 
 function resetResetCodeFlow(clearHint = true): void {
   stopResetCodeCountdown();
+  resetResetVerification();
   resetSendingCode = false;
   resetCodeSentOnce = false;
   resetCodeSentFor = '';
@@ -883,6 +899,23 @@ function resetResetCodeFlow(clearHint = true): void {
     resetCodeHint.textContent = '';
   }
   updateResetSendCodeButton();
+}
+
+function resetResetVerification(): void {
+  resetVerifySeq += 1;
+  resetVerifying = false;
+  resetVerified = false;
+  resetVerifiedEmail = '';
+  resetVerifiedCode = '';
+  resetPasswordStep.hidden = true;
+  resetPasswordInput.value = '';
+  resetConfirmInput.value = '';
+  setFieldError(resetPasswordInput, resetPasswordError, '');
+  setFieldError(resetConfirmInput, resetConfirmError, '');
+  resetVerifyBtn.disabled = false;
+  resetVerifyBtn.textContent = '验证验证码';
+  resetSubmitBtn.disabled = false;
+  resetSubmitBtn.textContent = '重置密码';
 }
 
 function updateResetSendCodeButton(): void {
@@ -932,13 +965,14 @@ function resetResetFields(): void {
 async function requestResetCode(): Promise<void> {
   if (resetSendingCode || authBusy) return;
   clearResetFeedback();
-  const emailErr = emailFormatError(resetEmailInput.value);
+  const emailErr = companyEmailError(resetEmailInput.value);
   setFieldError(resetEmailInput, resetEmailError, emailErr);
   if (emailErr) {
     resetEmailInput.focus();
     return;
   }
   const email = normalizeEmail(resetEmailInput.value);
+  resetResetVerification();
   resetSendingCode = true;
   updateResetSendCodeButton();
   let got: CloudRegisterCodeResult | null = null;
@@ -948,6 +982,11 @@ async function requestResetCode(): Promise<void> {
       const message = res && res.kind === 'cloud.account.resetCode' && !res.result.ok
         ? res.result.error
         : '后台没有响应，请刷新页面后重试。';
+      if (message.includes('邮箱')) {
+        setFieldError(resetEmailInput, resetEmailError, message);
+        resetEmailInput.focus();
+        return;
+      }
       throw new Error(message);
     }
     got = res.result.data;
@@ -971,13 +1010,81 @@ async function requestResetCode(): Promise<void> {
   updateResetSendCodeButton();
 }
 
+async function verifyResetCode(): Promise<void> {
+  if (resetVerifying || authBusy) return;
+  clearResetFeedback();
+  setFieldError(resetEmailInput, resetEmailError, '');
+  setFieldError(resetCodeInput, resetCodeError, '');
+  const emailErr = companyEmailError(resetEmailInput.value);
+  if (emailErr) {
+    setFieldError(resetEmailInput, resetEmailError, emailErr);
+    resetEmailInput.focus();
+    return;
+  }
+  const code = resetCodeInput.value.trim();
+  if (!code) {
+    setFieldError(resetCodeInput, resetCodeError, '请先获取并填写邮箱验证码。');
+    resetCodeInput.focus();
+    return;
+  }
+  if (!/^\d{6}$/.test(code)) {
+    setFieldError(resetCodeInput, resetCodeError, '请输入 6 位数字验证码。');
+    resetCodeInput.focus();
+    return;
+  }
+  const email = normalizeEmail(resetEmailInput.value);
+  const seq = ++resetVerifySeq;
+  resetVerifying = true;
+  resetVerifyBtn.disabled = true;
+  resetVerifyBtn.textContent = '正在验证…';
+  try {
+    const res = await send({ kind: 'cloud.account.verifyResetCode', email, code });
+    if (seq !== resetVerifySeq) return;
+    if (res.kind !== 'cloud.account.verifyResetCode' || !res.result.ok) {
+      const message = res && res.kind === 'cloud.account.verifyResetCode' && !res.result.ok
+        ? res.result.error
+        : '后台没有响应，请刷新页面后重试。';
+      if (message.includes('邮箱')) {
+        setFieldError(resetEmailInput, resetEmailError, message);
+        resetEmailInput.focus();
+        return;
+      }
+      if (message.includes('验证码')) {
+        setFieldError(resetCodeInput, resetCodeError, message);
+        resetCodeInput.focus();
+        return;
+      }
+      throw new Error(message);
+    }
+    resetVerified = true;
+    resetVerifiedEmail = email;
+    resetVerifiedCode = code;
+    resetPasswordStep.hidden = false;
+    resetVerifyBtn.disabled = true;
+    resetVerifyBtn.textContent = '已验证 ✓';
+    resetPasswordInput.focus();
+  } catch (error) {
+    if (seq === resetVerifySeq) {
+      setFeedback(resetFeedback, errorMessage(error, '验证码校验失败，请稍后重试。'), 'error');
+    }
+  } finally {
+    if (seq === resetVerifySeq) {
+      resetVerifying = false;
+      if (!resetVerified) {
+        resetVerifyBtn.disabled = false;
+        resetVerifyBtn.textContent = '验证验证码';
+      }
+    }
+  }
+}
+
 function validatePasswordReset(): HTMLInputElement | null {
   let first: HTMLInputElement | null = null;
   const fail = (input: HTMLInputElement, box: HTMLElement, message: string): void => {
     setFieldError(input, box, message);
     if (!first && message) first = input;
   };
-  fail(resetEmailInput, resetEmailError, emailFormatError(resetEmailInput.value));
+  fail(resetEmailInput, resetEmailError, companyEmailError(resetEmailInput.value));
   const code = resetCodeInput.value.trim();
   fail(
     resetCodeInput,
@@ -1009,6 +1116,15 @@ async function submitPasswordReset(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   if (authBusy) return;
   clearResetFeedback();
+  if (
+    !resetVerified ||
+    resetVerifiedEmail !== normalizeEmail(resetEmailInput.value) ||
+    resetVerifiedCode !== resetCodeInput.value.trim()
+  ) {
+    setFeedback(resetFeedback, '请先完成邮箱验证码校验。', 'error');
+    resetCodeInput.focus();
+    return;
+  }
   const invalid = validatePasswordReset();
   if (invalid) {
     invalid.focus();
@@ -1030,6 +1146,7 @@ async function submitPasswordReset(event: SubmitEvent): Promise<void> {
         ? res.result.error
         : '后台没有响应，请刷新页面后重试。';
       if (message.includes('验证码')) {
+        resetResetVerification();
         setFieldError(resetCodeInput, resetCodeError, message);
         resetCodeInput.focus();
         return;
@@ -1753,14 +1870,23 @@ function bindEvents(): void {
   authRetryBtn.addEventListener('click', () => void reloadAuth());
   loginPanel.addEventListener('submit', (event) => void submitLogin(event));
   registerPanel.addEventListener('submit', (event) => void submitRegister(event));
-  resetPanel.addEventListener('submit', (event) => void submitPasswordReset(event));
+  resetPanel.addEventListener('submit', (event) => {
+    if (!resetVerified) {
+      event.preventDefault();
+      void verifyResetCode();
+      return;
+    }
+    void submitPasswordReset(event);
+  });
   profilePanel.addEventListener('submit', (event) => void saveProfile(event));
   securityPanel.addEventListener('submit', (event) => void submitPasswordChange(event));
   sendCodeBtn.addEventListener('click', () => void requestRegisterCode());
   resetSendCodeBtn.addEventListener('click', () => void requestResetCode());
+  resetVerifyBtn.addEventListener('click', () => void verifyResetCode());
   forgotBtn.addEventListener('click', () => {
     const email = normalizeEmail(loginEmailInput.value);
     if (email && !resetEmailInput.value) resetEmailInput.value = email;
+    resetResetVerification();
     setAuthMode('reset');
     resetEmailInput.focus();
   });
@@ -1833,6 +1959,7 @@ function bindEvents(): void {
   resetCodeInput.addEventListener('input', () => {
     const digits = resetCodeInput.value.replace(/\D/g, '').slice(0, 6);
     if (resetCodeInput.value !== digits) resetCodeInput.value = digits;
+    if (resetVerified) resetResetVerification();
     setFieldError(resetCodeInput, resetCodeError, '');
     clearResetFeedback();
   });

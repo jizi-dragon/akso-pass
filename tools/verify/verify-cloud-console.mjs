@@ -143,7 +143,13 @@ await sw.evaluate(() => {
     if (url.hostname === 'www.dragonrain.top' && url.pathname === '/api/auth/dingtalk/config') return Response.json({ enabled: false });
     if (url.hostname === 'www.dragonrain.top' && url.pathname === '/api/auth/password-reset-code' && method === 'POST') {
       globalThis.__resetCalls.push({ path: url.pathname, body });
-      return Response.json({ ok: true, sentTo: 'd***@example.com', expiresInSeconds: 600, resendAfterSeconds: 60 });
+      if (!body?.email?.toLowerCase().endsWith('@aksoinfo.com')) return Response.json({ detail: '仅允许使用 @aksoinfo.com 的邮箱找回密码' }, { status: 403 });
+      return Response.json({ ok: true, sentTo: 'd***@aksoinfo.com', expiresInSeconds: 600, resendAfterSeconds: 60 });
+    }
+    if (url.hostname === 'www.dragonrain.top' && url.pathname === '/api/auth/password-reset/verify' && method === 'POST') {
+      globalThis.__resetCalls.push({ path: url.pathname, body });
+      if (!body || body.code !== '123456') return Response.json({ detail: '验证码不正确或已过期。' }, { status: 400 });
+      return Response.json({ ok: true });
     }
     if (url.hostname === 'www.dragonrain.top' && url.pathname === '/api/auth/password-reset' && method === 'POST') {
       globalThis.__resetCalls.push({ path: url.pathname, body });
@@ -163,38 +169,48 @@ try {
   check('登录卡保留邮箱/密码登录，不再提供浏览器授权入口', !(await page.locator('body').innerText()).includes('浏览器授权登录'));
   check('设备登录按钮/流程已移除', await page.locator('#pf-device-login').count() === 0 && (await page.content()).includes('忘记密码'));
 
-  await page.fill('#pf-login-email', 'demo@example.com');
+  await page.fill('#pf-login-email', 'demo@aksoinfo.com');
   await page.click('#pf-forgot-btn');
   await page.locator('#pf-reset-panel').waitFor({ state: 'visible' });
-  check('忘记密码切换至验证码重置表单', await page.locator('#pf-login-panel').isHidden() && (await page.inputValue('#pf-reset-email')) === 'demo@example.com');
+  check('忘记密码切换至验证码重置表单', await page.locator('#pf-login-panel').isHidden() && (await page.inputValue('#pf-reset-email')) === 'demo@aksoinfo.com');
+  check('重置密码步骤默认隐藏', await page.locator('#pf-reset-password-step').isHidden());
   await page.fill('#pf-reset-email', 'bad-email');
   await page.click('#pf-reset-send-code');
-  check('重置验证码：拦截非法邮箱', await until(async () => (await page.locator('#pf-reset-email-error').innerText()).includes('邮箱')));
-  await page.fill('#pf-reset-email', 'demo@example.com');
+  check('重置验证码：拦截非法邮箱格式', await until(async () => (await page.locator('#pf-reset-email-error').innerText()).includes('有效的邮箱')));
+  await page.fill('#pf-reset-email', 'someone@example.com');
   await page.click('#pf-reset-send-code');
-  check('重置验证码：提示脱敏邮箱和有效期', await until(async () => /若该邮箱已注册.*d\*\*\*@example\.com.*10 分钟/.test(await page.locator('#pf-reset-code-hint').innerText())));
+  check('重置验证码：拦截非公司邮箱', await until(async () => (await page.locator('#pf-reset-email-error').innerText()).includes('@aksoinfo.com')));
+  check('非公司邮箱不发出验证码请求', (await sw.evaluate(() => globalThis.__resetCalls.length)) === 0);
+  await page.fill('#pf-reset-email', 'demo@aksoinfo.com');
+  await page.click('#pf-reset-send-code');
+  check('重置验证码：提示脱敏邮箱和有效期', await until(async () => /若该邮箱已注册.*d\*\*\*@aksoinfo\.com.*10 分钟/.test(await page.locator('#pf-reset-code-hint').innerText())));
+  check('发送验证码后仍未解锁密码步骤', await page.locator('#pf-reset-password-step').isHidden());
   await page.fill('#pf-reset-code', '111111');
-  await page.fill('#pf-reset-password', 'NewPass!234');
-  await page.fill('#pf-reset-confirm', 'NewPass!234');
-  await page.click('#pf-reset-submit');
-  check('重置密码：后端拒绝错误验证码并留在表单', await until(async () => (await page.locator('#pf-reset-code-error').innerText()).includes('验证码')) && await page.locator('#pf-reset-panel').isVisible());
+  await page.click('#pf-reset-verify');
+  check('验证码校验失败时留在验证步骤', await until(async () => (await page.locator('#pf-reset-code-error').innerText()).includes('验证码')) && await page.locator('#pf-reset-password-step').isHidden() && await page.locator('#pf-reset-panel').isVisible());
   await page.screenshot({ path: path.join(TMP, 'cloud-console-reset.png') }).catch(() => {});
   await page.fill('#pf-reset-code', '123456');
+  await page.click('#pf-reset-verify');
+  await page.locator('#pf-reset-password-step').waitFor({ state: 'visible' });
+  const verifiedCalls = await sw.evaluate(() => globalThis.__resetCalls.filter((x) => x.path === '/api/auth/password-reset/verify'));
+  const verifyCall = [...verifiedCalls].reverse().find((x) => x.body?.code === '123456');
+  check('验证码校验成功后才显示重置密码步骤', !!verifyCall && verifyCall.body.email === 'demo@aksoinfo.com' && (await sw.evaluate(() => globalThis.__resetCalls.some((x) => x.path === '/api/auth/password-reset'))) === false);
   await page.fill('#pf-reset-password', 'NewPass!234');
   await page.fill('#pf-reset-confirm', 'NewPass!234');
+  await page.screenshot({ path: path.join(TMP, 'cloud-console-reset-password.png') }).catch(() => {});
   await page.click('#pf-reset-submit');
   await page.locator('#pf-login-panel').waitFor({ state: 'visible' });
-  check('重置成功回到登录并保留邮箱与成功提示', (await page.inputValue('#pf-login-email')) === 'demo@example.com' && (await page.locator('#pf-login-feedback').innerText()).includes('密码已重置'));
+  check('重置成功回到登录并保留邮箱与成功提示', (await page.inputValue('#pf-login-email')) === 'demo@aksoinfo.com' && (await page.locator('#pf-login-feedback').innerText()).includes('密码已重置'));
   const resetCalls = await sw.evaluate(() => globalThis.__resetCalls);
   const resetCall = [...resetCalls].reverse().find((x) => x.path === '/api/auth/password-reset');
-  check('重置请求带邮箱、验证码和新密码', !!resetCall && resetCall.body.email === 'demo@example.com' && resetCall.body.code === '123456' && resetCall.body.newPassword === 'NewPass!234', JSON.stringify(resetCall?.body));
+  check('重置请求带邮箱、验证码和新密码', !!resetCall && resetCall.body.email === 'demo@aksoinfo.com' && resetCall.body.code === '123456' && resetCall.body.newPassword === 'NewPass!234', JSON.stringify(resetCall?.body));
 
   await storedAuth('admin-token');
   await page.reload();
   await page.locator('#pf-member').waitFor({ state: 'visible' });
-  await page.locator('#pf-tab-admin').waitFor({ state: 'visible' });
-  check('管理员在个人中心看到“管理台”页签', (await page.locator('#pf-tab-admin').innerText()).includes('管理台'));
-  await page.click('#pf-tab-admin');
+  await page.locator('#pf-nav-admin').waitFor({ state: 'visible' });
+  check('管理员在左侧导航看到“管理台”，不再占用页内 tab', (await page.locator('#pf-nav-admin').innerText()).includes('管理台') && (await page.locator('#pf-tab-admin').count()) === 0);
+  await page.click('#pf-nav-admin');
   await page.locator('#pf-admin-panel').waitFor({ state: 'visible' });
   await until(async () => (await page.locator('#pf-admin-user-rows tr').count()) === 2);
   check('管理台默认显示用户列表与统计', (await page.locator('#pf-admin-user-rows').innerText()).includes('普通用户') && (await page.locator('#pf-admin-stats').innerText()).includes('2'));
@@ -292,7 +308,7 @@ try {
   await page.reload();
   await page.locator('#pf-member').waitFor({ state: 'visible' });
   await wait(500);
-  check('普通用户不显示管理台入口', await page.locator('#pf-tab-admin').isHidden());
+  check('普通用户不显示管理台入口', await page.locator('#pf-nav-admin').isHidden() && (await page.locator('#pf-tab-admin').count()) === 0);
 
   await page.goto(parallelUrl);
   await page.locator('.account-card').first().waitFor({ state: 'visible' });

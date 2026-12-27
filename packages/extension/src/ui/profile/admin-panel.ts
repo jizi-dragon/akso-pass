@@ -166,7 +166,10 @@ function setButtonBusy(button: HTMLButtonElement, busy: boolean, normalText: str
   button.textContent = busy ? busyText || normalText : normalText;
 }
 
-const tabAdmin = el<HTMLButtonElement>('pf-tab-admin');
+const navAdmin = el<HTMLAnchorElement>('pf-nav-admin');
+const navProfile = el<HTMLAnchorElement>('pf-nav-profile');
+const pageTitle = el<HTMLElement>('pf-page-title');
+const memberTabs = el<HTMLElement>('pf-subtabs');
 const tabProfileBtn = el<HTMLButtonElement>('pf-tab-profile');
 const tabSecurityBtn = el<HTMLButtonElement>('pf-tab-security');
 const adminPanel = el<HTMLElement>('pf-admin-panel');
@@ -856,15 +859,20 @@ function selectSection(next: AdminSection): void {
 
 function openAdminTab(): void {
   if (!isAdminSession || !adminPanel.hidden) return;
-  tabAdmin.classList.add('is-active');
-  tabAdmin.setAttribute('aria-selected', 'true');
+  navAdmin.classList.add('is-active');
+  navAdmin.setAttribute('aria-current', 'page');
+  navProfile.classList.remove('is-active');
+  navProfile.removeAttribute('aria-current');
   tabProfileBtn.classList.remove('is-active');
   tabProfileBtn.setAttribute('aria-selected', 'false');
   tabSecurityBtn.classList.remove('is-active');
   tabSecurityBtn.setAttribute('aria-selected', 'false');
+  memberTabs.hidden = true;
   profilePanel.hidden = true;
   securityPanel.hidden = true;
   adminPanel.hidden = false;
+  pageTitle.textContent = '管理台';
+  document.title = '管理台 · Akso Pass';
   showNotice('');
   void loadCurrentSection();
 }
@@ -872,8 +880,13 @@ function openAdminTab(): void {
 function leaveAdminTab(): void {
   if (adminPanel.hidden) return;
   adminPanel.hidden = true;
-  tabAdmin.classList.remove('is-active');
-  tabAdmin.setAttribute('aria-selected', 'false');
+  memberTabs.hidden = false;
+  navAdmin.classList.remove('is-active');
+  navAdmin.removeAttribute('aria-current');
+  navProfile.classList.add('is-active');
+  navProfile.setAttribute('aria-current', 'page');
+  pageTitle.textContent = '个人中心';
+  document.title = '个人中心 · Akso Pass';
 }
 
 function resetAdminView(): void {
@@ -885,9 +898,14 @@ function resetAdminView(): void {
   feedbackGeneration += 1;
   auditGeneration += 1;
   activeModal?.close();
-  tabAdmin.hidden = true;
-  tabAdmin.classList.remove('is-active');
-  tabAdmin.setAttribute('aria-selected', 'false');
+  navAdmin.hidden = true;
+  navAdmin.classList.remove('is-active');
+  navAdmin.removeAttribute('aria-current');
+  navProfile.classList.add('is-active');
+  navProfile.setAttribute('aria-current', 'page');
+  memberTabs.hidden = false;
+  pageTitle.textContent = '个人中心';
+  document.title = '个人中心 · Akso Pass';
   adminPanel.hidden = true;
   allUsers = [];
   feedbackEntries = [];
@@ -915,7 +933,7 @@ function resetAdminView(): void {
 async function checkAdminAccess(): Promise<void> {
   const generation = ++adminAccessGeneration;
   isAdminSession = false;
-  tabAdmin.hidden = true;
+  navAdmin.hidden = true;
   adminPanel.hidden = true;
   try {
     const reply = await send({ kind: 'cloud.admin.access' });
@@ -923,14 +941,18 @@ async function checkAdminAccess(): Promise<void> {
     const allowed = reply.kind === 'cloud.admin.access' && reply.result.ok && reply.result.data.admin;
     if (!allowed) return;
     isAdminSession = true;
-    tabAdmin.hidden = false;
+    navAdmin.hidden = false;
+    if (new URLSearchParams(window.location.search).get('view') === 'admin') openAdminTab();
   } catch {
     // 无法确认管理员身份时保持入口隐藏；普通用户不需要看到额外报错。
   }
 }
 
 function bindEvents(): void {
-  tabAdmin.addEventListener('click', openAdminTab);
+  navAdmin.addEventListener('click', (event) => {
+    event.preventDefault();
+    openAdminTab();
+  });
   tabProfileBtn.addEventListener('click', leaveAdminTab);
   tabSecurityBtn.addEventListener('click', leaveAdminTab);
   for (const button of sectionButtons) {

@@ -1,5 +1,5 @@
 // 版本号与存储键常量
-export const EXT_VERSION = '4.9.26';
+export const EXT_VERSION = '4.9.27';
 export const IDB_NAME = 'sessionbox-reborn';
 export const IDB_VERSION = 2;
 export const IDB_STORE_SESSIONS = 'sessions';
@@ -61,9 +61,6 @@ export const TRANSLATE_MESSAGE = {
 
 // 翻译命令名
 export const TRANSLATE_COMMAND = 'translate-input';
-
-/** 翻译次数统计在 `storage.local` 里的键 */
-export const TRANSLATION_STATS_KEY = 'ql:translateStats';
 
 // 翻译历史存储键
 export const TRANSLATION_HISTORY_KEY = 'ql:translateHistory';

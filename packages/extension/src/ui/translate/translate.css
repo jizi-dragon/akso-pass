@@ -425,21 +425,6 @@
   line-height: 1.65;
 }
 
-.t-stats-card .block-head h2 {
-  font-size: var(--fs-13);
-}
-
-.t-stats {
-  display: flex;
-  gap: var(--sp-7);
-  flex-wrap: wrap;
-}
-
-.t-stats .stat b {
-  font-size: var(--fs-18);
-  font-variant-numeric: tabular-nums;
-}
-
 .t-shell {
   display: flex;
   flex-direction: column;

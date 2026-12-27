@@ -104,7 +104,6 @@ import { translate } from '../shared/engines';
 import { loadTranslationSettings } from '../shared/translate-settings';
 import { loadLlmSettings } from '../shared/llm-settings';
 import { translateWithDeepSeek } from '../shared/deepseek';
-import { incrementStats } from '../shared/translate-stats';
 import { recordUsageQueued } from '../shared/usage-stats';
 import { appendTranslationHistory } from '../shared/translate-history';
 import { hasCurrentPrivacyConsent } from '../shared/privacy-consent';
@@ -148,6 +147,7 @@ import {
   saveCloudAccountProfile,
   sendCloudRegisterCode,
   sendCloudPasswordResetCode,
+  verifyCloudPasswordResetCode,
 } from './core/cloud-account';
 import { listFavorites, resetFavorites, resolveFavoriteUrl, saveFavorites } from './core/favorites';
 import { loadObjectWorkflows, resolveDebugLinks } from './core/debug-links';
@@ -760,6 +760,10 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       const r = await tryRun(() => sendCloudPasswordResetCode(req.email));
       return { kind: 'cloud.account.resetCode', result: r };
     }
+    case 'cloud.account.verifyResetCode': {
+      const r = await tryRun(() => verifyCloudPasswordResetCode(req.email, req.code));
+      return { kind: 'cloud.account.verifyResetCode', result: r };
+    }
     case 'cloud.account.resetPassword': {
       const r = await tryRun(() => resetCloudAccountPassword(req.email, req.code, req.newPassword));
       return { kind: 'cloud.account.resetPassword', result: r };
@@ -1257,7 +1261,6 @@ async function handleTranslateRequest(rawText: string): Promise<{
       log.warn('写翻译历史失败（不影响本次翻译）：%s', e instanceof Error ? e.message : String(e));
     });
 
-    await incrementStats();
     await recordUsageQueued('translate');
     log.info('翻译成功 engine=%s snake=always len=%d', result.engine, finalText.length);
     return {

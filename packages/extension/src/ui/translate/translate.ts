@@ -17,7 +17,6 @@ import {
   TARGET_LANGUAGES,
   type TranslationSettings,
 } from '../../shared/translate-settings';
-import { readStats, dateKeys } from '../../shared/translate-stats';
 import { shortcutsPageText, shortcutsPageUrl } from '../../shared/browser-env';
 import { hasCurrentPrivacyConsent } from '../../shared/privacy-consent';
 import { ENGINE_LABEL, type EngineId } from '../../shared/engines';
@@ -69,9 +68,6 @@ const el = {
   llmFeedback: $<HTMLElement>('deepseek-feedback'),
   adv: $<HTMLDetailsElement>('adv'),
   advCurrent: $<HTMLElement>('adv-current'),
-  statToday: $<HTMLElement>('stat-today'),
-  statMonth: $<HTMLElement>('stat-month'),
-  statTotal: $<HTMLElement>('stat-total'),
   historyList: $<HTMLDivElement>('history-list'),
   historyEmpty: $<HTMLDivElement>('history-empty'),
   historyClear: $<HTMLButtonElement>('history-clear'),
@@ -438,15 +434,6 @@ async function onClearHistory(): Promise<void> {
   }
 }
 
-/* ── 渲染：统计 ── */
-async function renderStats(): Promise<void> {
-  const stats = await readStats();
-  const { day, month } = dateKeys();
-  el.statToday.textContent = String(stats.days[day] ?? 0);
-  el.statMonth.textContent = String(stats.months[month] ?? 0);
-  el.statTotal.textContent = String(stats.total ?? 0);
-}
-
 /* ── 保存 ── */
 async function collect(): Promise<TranslationSettings> {
   return {
@@ -617,7 +604,7 @@ async function init(): Promise<void> {
 
   el.targetLang.addEventListener('change', renderAdvCurrent);
 
-  await Promise.all([renderStats(), renderHotkey(), renderHistory()]);
+  await Promise.all([renderHotkey(), renderHistory()]);
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync') {
@@ -632,8 +619,6 @@ async function init(): Promise<void> {
         renderIconFillState(next.icon_fill_enabled);
       });
     } else if (area === 'session' || area === 'local') {
-      // 翻译发生在别的页面 → 统计变了就刷新（不需要轮询）
-      void renderStats();
       if (changes[TRANSLATION_HISTORY_KEY]) {
         void renderHistory();
       }

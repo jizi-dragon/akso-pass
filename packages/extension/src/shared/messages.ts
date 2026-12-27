@@ -85,6 +85,7 @@ export type RuntimeRequest =
   | { kind: 'cloud.account.registerCode'; email: string }
   | { kind: 'cloud.account.register'; email: string; password: string; code: string }
   | { kind: 'cloud.account.resetCode'; email: string }
+  | { kind: 'cloud.account.verifyResetCode'; email: string; code: string }
   | { kind: 'cloud.account.resetPassword'; email: string; code: string; newPassword: string }
   | { kind: 'cloud.account.revealPassword'; accountId: string; password: string }
   | { kind: 'cloud.account.profile' }
@@ -187,6 +188,7 @@ export type RuntimeResponse =
   | { kind: 'cloud.account.registerCode'; result: Result<CloudRegisterCodeResult> }
   | { kind: 'cloud.account.register'; result: Result<CloudLoginResult> }
   | { kind: 'cloud.account.resetCode'; result: Result<CloudRegisterCodeResult> }
+  | { kind: 'cloud.account.verifyResetCode'; result: Result<{ ok: true }> }
   | { kind: 'cloud.account.resetPassword'; result: Result<{ ok: true }> }
   | { kind: 'cloud.account.revealPassword'; result: Result<{ username: string; password: string }> }
   | { kind: 'cloud.account.profile'; result: Result<CloudAccountProfile> }
