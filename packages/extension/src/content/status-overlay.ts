@@ -1,6 +1,6 @@
 // 状态轮盘页内浮层
 import type { StatusContext, StatusList } from '../shared/messages';
-import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
+import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/grid-style';
 import { buildStatusWheel, type StatusWheelItem } from '../ui/wheel/status-core';
 
 const WIN = window as typeof window & {

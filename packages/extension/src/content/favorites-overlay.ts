@@ -1,7 +1,7 @@
 // 常用页面轮盘浮层
 import type { FavoriteItem } from '../shared/messages';
 import { buildFavoritesWheel } from '../ui/wheel/favorites-core';
-import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
+import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/grid-style';
 
 const WIN = window as typeof window & {
   __QL_FAV_ACTIVE__?: boolean;

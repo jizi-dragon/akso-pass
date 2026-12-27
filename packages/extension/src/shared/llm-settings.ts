@@ -84,10 +84,6 @@ export async function saveLlmSettings(
   }
 }
 
-export function hasDeepSeekKey(settings: LlmSettings): boolean {
-  return settings.api_key.length > 0;
-}
-
 // Key 脱敏回显
 export function maskKey(key: string): string {
   if (!key) return '';

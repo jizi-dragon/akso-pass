@@ -1,7 +1,7 @@
 // 构建入口（esbuild）
 
 import { build, context as createContext } from 'esbuild';
-import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -37,44 +37,30 @@ async function generateGridCss() {
   return outFile;
 }
 
-// 复制 UI 静态文件
-function copyUiStatics(from, to) {
+// 复制目录内指定类型的静态文件（UI 取 HTML/CSS，content 取 CSS）
+function copyStatics(from, to, extensions) {
   mkdirSync(to, { recursive: true });
-  for (const entry of readdirSync(from)) {
-    const src = path.join(from, entry);
-    const out = path.join(to, entry);
-    if (statSync(src).isDirectory()) {
-      copyUiStatics(src, out);
-    } else if (entry.endsWith('.html') || entry.endsWith('.css')) {
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const src = path.join(from, entry.name);
+    const out = path.join(to, entry.name);
+    if (entry.isDirectory()) {
+      copyStatics(src, out, extensions);
+    } else if (extensions.some((ext) => entry.name.endsWith(ext))) {
       copyFileSync(src, out);
     }
   }
 }
 
-// 复制 content 的 CSS
-function copyContentStatics() {
-  const from = path.join(extDir, 'src', 'content');
-  const to = path.join(dist, 'content');
-  mkdirSync(to, { recursive: true });
-  for (const entry of readdirSync(from)) {
-    if (entry.endsWith('.css')) {
-      copyFileSync(path.join(from, entry), path.join(to, entry));
-    }
-  }
-}
-
 function copyExtensionStatics() {
-  //
-  //
-  //   所以这里**按文件名白名单**挑，而不是整目录递归。
+  // assets/ 还有图标源文件，这里只按文件名白名单复制运行时图标。
   mkdirSync(path.join(dist, 'assets'), { recursive: true });
   for (const n of [16, 32, 48, 128]) {
-    copyFileSync(path.join(root, 'assets', `Icon${n}.png`),
-                 path.join(dist, 'assets', `Icon${n}.png`));
+    const name = `Icon${n}.png`;
+    copyFileSync(path.join(root, 'assets', name), path.join(dist, 'assets', name));
   }
   copyFileSync(path.join(extDir, 'manifest.json'), path.join(dist, 'manifest.json'));
-  copyUiStatics(path.join(extDir, 'src', 'ui'), path.join(dist, 'ui'));
-  copyContentStatics();
+  copyStatics(path.join(extDir, 'src', 'ui'), path.join(dist, 'ui'), ['.html', '.css']);
+  copyStatics(path.join(extDir, 'src', 'content'), path.join(dist, 'content'), ['.css']);
 }
 
 const extensionOptions = {

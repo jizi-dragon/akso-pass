@@ -2,7 +2,7 @@
 import type { DebugLinks, DebugWorkflowRef, Result } from '../shared/messages';
 import { workflowEditUrl } from '../shared/deeplinks';
 import { buildItemGrid, GRID_SLOTS, type GridItem } from '../ui/wheel/item-grid';
-import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
+import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/grid-style';
 
 const WIN = window as typeof window & {
   __QL_DEBUG_ACTIVE__?: boolean;

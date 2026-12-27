@@ -15,7 +15,7 @@ import {
   type WheelRing,
 } from '../ui/wheel/wheel-core';
 import { buildAccountGrid } from '../ui/wheel/grid-core';
-import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/ring-wheel-style';
+import { ACCT_GRID_CSS, OVERLAY_CHROME_CSS } from '../ui/wheel/grid-style';
 import { getForwardingLogger } from '../shared/log';
 import { installLogForwarding } from '../shared/forward-log';
 
