@@ -1,47 +1,6 @@
-// 跨域 iframe 不泄漏凭据
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
+// 跨域 iframe 不泄漏凭据：真实登录夹具 + 动态注册的页内桥。
 import http from 'node:http';
-import path from 'node:path';
-import os from 'node:os';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-const TMP = path.join(ROOT, 'tmp');
-
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  let dirs;
-  try {
-    dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  } catch {
-    return null;
-  }
-  for (const d of dirs) {
-    for (const sub of ['chrome-win64', 'chrome-win']) {
-      const p = path.join(mp, d, sub, 'chrome.exe');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-
-function extensionIdFromKey(keyB64) {
-  const der = Buffer.from(keyB64, 'base64');
-  const hash = createHash('sha256').update(der).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
-
-// 测试副本目录
-const TESTDIST = path.join(TMP, 'verify-bindframe-dist');
-fs.rmSync(TESTDIST, { recursive: true, force: true });
-fs.cpSync(DIST, TESTDIST, { recursive: true });
-const mf = JSON.parse(fs.readFileSync(path.join(TESTDIST, 'manifest.json'), 'utf8'));
-mf.host_permissions = ['*://*/*'];
-fs.writeFileSync(path.join(TESTDIST, 'manifest.json'), JSON.stringify(mf, null, 2));
-const extId = extensionIdFromKey(mf.key);
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
 
 // 顶层站点令牌
 const TOP_TOKEN = 'tok-bindframe-TOP';
@@ -76,26 +35,29 @@ const check = (name, ok, extra = '') => {
   console.log(`${name}: ${ok ? '✔' : '✖'}${extra ? ' ' + extra : ''}`);
 };
 
-const profile = path.join(TMP, 'verify-bindframe-profile');
-fs.rmSync(profile, { recursive: true, force: true });
-const exe = findPwChromium();
-if (!exe) {
-  console.error('找不到 Playwright Chromium');
-  process.exit(2);
-}
-const ctx = await chromium.launchPersistentContext(profile, {
-  executablePath: exe,
-  headless: true,
-  args: [`--disable-extensions-except=${TESTDIST}`, `--load-extension=${TESTDIST}`, '--no-first-run'],
+const fixture = await prepareSignedInPass({
+  name: 'bindframe', profileName: 'verify-bindframe-profile',
+  hostPermissions: ['*://example.com/*', '*://localhost/*', '*://127.0.0.1/*', 'https://www.dragonrain.top/*'],
 });
+const ctx = fixture.context;
+const ext = fixture.page;
+const cloud = fixture.cloud;
 
 try {
-  const ext = await ctx.newPage();
-  await ext.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
-  await ext.waitForTimeout(400);
-
-  const site = await ctx.newPage();
-  await site.goto(TOP_URL, { waitUntil: 'load' });
+  const created = await ext.evaluate((siteHost) => chrome.runtime.sendMessage({
+    kind: 'par.create', siteHost, tabName: 'bindframe', username: 'bind-user', password: 'pw-test', open: false, scheme: 'http',
+  }), `localhost:${PORT}`);
+  if (!created?.result?.ok) throw new Error(`建账号失败: ${JSON.stringify(created?.result)}`);
+  const opened = await ext.evaluate((id) => chrome.runtime.sendMessage({ kind: 'par.open', id }), created.result.data.id);
+  if (!opened?.result?.ok) throw new Error(`打开账号失败: ${JSON.stringify(opened?.result)}`);
+  let site;
+  for (let i = 0; i < 40; i++) {
+    site = ctx.pages().find((p) => p.url().startsWith(TOP_URL));
+    if (site) break;
+    await ext.waitForTimeout(250);
+  }
+  if (!site) throw new Error('站点页未加载');
+  await site.waitForLoadState('load');
   await site.waitForTimeout(700); // document_start 的两个壳都装好
 
   const tabId = await ext.evaluate(async (url) => {
@@ -118,6 +80,7 @@ try {
       },
     });
   }, { id: tabId, token: TOP_TOKEN });
+  const frameHitsBeforeBind = hits.frame;
   await sendBind();
   await site.waitForTimeout(900);
   await sendBind();
@@ -141,11 +104,11 @@ try {
   check('跨域 iframe 确实收到了下行 bind（不是没投递）', third.downs >= 1, `downs=${third.downs}`);
   check('跨域 iframe 的 localStorage 没有任何账号命名空间键', third.keys.length === 0, JSON.stringify(third.keys));
   check('跨域 iframe 的 document.cookie 为空（袋未落进第三方 origin）', third.cookie === '', third.cookie);
-  check('跨域 iframe 未被 bind 触发刷新（host 校验在迟到路径之前就拒了）', hits.frame === 1, `hits=${hits.frame}`);
+  check('跨域 iframe 未被 bind 触发刷新（host 校验在迟到路径之前就拒了）', hits.frame === frameHitsBeforeBind, `before=${frameHitsBeforeBind} after=${hits.frame}`);
 } finally {
   await ctx.close();
+  await cloud.close();
   server.close();
-  fs.rmSync(TESTDIST, { recursive: true, force: true });
 }
 
 console.log(`=== ${results.filter(Boolean).length}/${results.length} 通过 ===`);

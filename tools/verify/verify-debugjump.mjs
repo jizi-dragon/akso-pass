@@ -1,16 +1,12 @@
-// 调试跳转真机判据
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
+// 调试跳转真机判据：真实登录+隐私同意后，动态注册的内容脚本才会注入。
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { stripComments } from './_lib/strip-comments.mjs';
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-const TMP = path.join(ROOT, 'tmp');
 
 {
   const src = stripComments(
@@ -44,36 +40,6 @@ const TMP = path.join(ROOT, 'tmp');
     process.exit(1);
   }
 }
-
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  let dirs;
-  try {
-    dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  } catch {
-    return null;
-  }
-  for (const d of dirs) {
-    for (const sub of ['chrome-win64', 'chrome-win']) {
-      const p = path.join(mp, d, sub, 'chrome.exe');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-
-function extensionIdFromKey(keyB64) {
-  const der = Buffer.from(keyB64, 'base64');
-  const hash = createHash('sha256').update(der).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
-
-const TESTDIST = path.join(TMP, 'verify-debugjump-dist');
-fs.rmSync(TESTDIST, { recursive: true, force: true });
-fs.cpSync(DIST, TESTDIST, { recursive: true });
-const mf = JSON.parse(fs.readFileSync(path.join(TESTDIST, 'manifest.json'), 'utf8'));
-mf.host_permissions = ['*://*/*'];
-fs.writeFileSync(path.join(TESTDIST, 'manifest.json'), JSON.stringify(mf, null, 2));
 
 const OBJ = '3a1934a8-738a-dd93-dfb0-de2669ba0a11';
 const LIFE = '3a1934a8-738a-f302-f044-e3dd70e30e6a';
@@ -315,29 +281,16 @@ const check = (name, ok, extra = '') => {
   console.log(`${name}: ${ok ? '✔' : '✖'}${extra ? ' ' + extra : ''}`);
 };
 
-const profile = path.join(TMP, 'verify-debugjump-profile');
-fs.rmSync(profile, { recursive: true, force: true });
-const exe = findPwChromium();
-if (!exe) {
-  console.error('找不到 Playwright Chromium');
-  process.exit(2);
-}
-const ctx = await chromium.launchPersistentContext(profile, {
-  executablePath: exe,
-  headless: true,
-  args: [
-    `--disable-extensions-except=${TESTDIST}`,
-    `--load-extension=${TESTDIST}`,
-    '--no-first-run',
-    '--no-proxy-server',
-  ],
+const fixture = await prepareSignedInPass({
+  name: 'debugjump', profileName: 'verify-debugjump-profile',
+  hostPermissions: ['*://example.com/*', '*://127.0.0.1/*', 'https://www.dragonrain.top/*'],
+  args: ['--no-proxy-server'],
 });
+const ctx = fixture.context;
+const ext = fixture.page;
+const cloud = fixture.cloud;
 
 try {
-  const ext = await ctx.newPage();
-  await ext.goto(`chrome-extension://${extensionIdFromKey(mf.key)}/ui/parallel/parallel.html`);
-  await ext.waitForTimeout(300);
-
   const resolveFor = async (page) => {
     const tabId = await ext.evaluate(async (prefix) => {
       const tabs = await chrome.tabs.query({});
@@ -640,8 +593,8 @@ try {
 
 } finally {
   await ctx.close();
+  await cloud.close();
   server.close();
-  fs.rmSync(TESTDIST, { recursive: true, force: true });
 }
 
 console.log(`=== ${results.filter(Boolean).length}/${results.length} 通过 ===`);

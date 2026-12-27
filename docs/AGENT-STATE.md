@@ -25,6 +25,12 @@
 验证输出在 `tmp/verify-run-*.log`；失败时先看日志/截图/控制台，一次归因并批量修完再重跑，
 不要逐个文案或样式小问题重跑整条浏览器回归。
 
+云账号相关的浏览器回归统一走 `tools/verify/_lib/browser-fixture.mjs` 的真实登录夹具
+（`prepareSignedInPass` + `MockCloud`），不再手工伪造 token。改动云端响应结构或
+`MockCloud` 后，先跑秒级的 `npm run verify:cloud-contract`（真实 `akso-cloud` 与
+`MockCloud` 的状态码/字段形状契约），再跑目标浏览器脚本。夹具约定见
+`tools/verify/README.md`「真实登录夹具」。
+
 ## 当前稳定事实（2026-12-28 核对）
 
 - 产品形态：Chrome MV3 扩展，构建入口 `scripts/build.mjs` → `dist/`；`dist/` 不入库、不手改。

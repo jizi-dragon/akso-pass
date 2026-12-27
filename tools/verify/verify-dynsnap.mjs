@@ -1,39 +1,14 @@
 // Cookie 快照动态化判据
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
 import https from 'node:https';
-import 'reflect-metadata';
-import * as x509 from '@peculiar/x509';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-const mfPath = path.join(DIST, 'manifest.json');
-const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-mf.host_permissions = ['*://example.com/*', '*://127.0.0.1/*'];
-fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
+import { startTlsOrigin } from './_lib/tls-origin.mjs';
 
 const HOSTNAME = '127.0.0.1';
-x509.cryptoProvider.set(globalThis.crypto);
-const certAlg = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
-const certKeys = await globalThis.crypto.subtle.generateKey(certAlg, true, ['sign', 'verify']);
-const certObj = await x509.X509CertificateGenerator.createSelfSigned({
-  serial: '01', name: 'CN=qllocal.test',
-  notBefore: new Date(Date.now() - 864e5), notAfter: new Date(Date.now() + 365 * 864e5),
-  keys: certKeys, alg: certAlg,
-  extensions: [new x509.SubjectAlternativeNameExtension([{ type: 'dns', value: 'qllocal.test' }, { type: 'ip', value: '127.0.0.1' }])],
-});
-const CERT_PEM = certObj.toString('pem');
-const keyB64 = Buffer.from(await globalThis.crypto.subtle.exportKey('pkcs8', certKeys.privateKey)).toString('base64').replace(/(.{64})/g, '$1\n');
-const KEY_PEM = `-----BEGIN PRIVATE KEY-----\n${keyB64}\n-----END PRIVATE KEY-----\n`;
 const getJSON = (url) => new Promise((res, rej) => { const r = https.get(url, { rejectUnauthorized: false }, (rs) => { let d = ''; rs.on('data', (c) => (d += c)); rs.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }); r.on('error', rej); });
 
 /** 模拟平台服务端 */
 const fileCookies = []; // 每次 /download/file 请求的 Cookie 头
-const server = https.createServer({ key: KEY_PEM, cert: CERT_PEM }, (req, res) => {
+const origin = await startTlsOrigin((req, res) => {
   const url = new URL(req.url ?? '/', `https://${HOSTNAME}`);
   const js = (body, headers = {}) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...headers });
@@ -83,46 +58,13 @@ const server = https.createServer({ key: KEY_PEM, cert: CERT_PEM }, (req, res) =
   }
   res.writeHead(404); res.end('nf');
 });
-await new Promise((resolve, reject) => {
-  server.once('error', reject);
-  server.listen(443, '127.0.0.1', resolve);
-});
 const port = 443;
 
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  const dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  for (const d of dirs) {
-    for (const sub of ['chrome-win64', 'chrome-win']) {
-      const p = path.join(mp, d, sub, 'chrome.exe');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-function extensionIdFromKey(keyB64) {
-  const der = Buffer.from(keyB64, 'base64');
-  const hash = createHash('sha256').update(der).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
-const manifest = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-const extId = extensionIdFromKey(manifest.key);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${name}: ${ok ? '✔' : '✖'}${extra ? ' ' + extra : ''}`); };
 
-const profile = path.join(ROOT, 'tmp', 'ui-dynsnap');
-try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
-const ctx = await chromium.launchPersistentContext(profile, {
-  executablePath: findPwChromium(),
-  headless: true,
-  args: [
-    `--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`,
-    '--no-first-run', '--ignore-certificate-errors',
-  ],
-});
-const page = await ctx.newPage();
-await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
+const { context: ctx, page, cloud } = await prepareSignedInPass({ name: 'dynsnap', args: ['--ignore-certificate-errors'] });
 await page.waitForTimeout(800);
 
 const acc = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: '127.0.0.1', tabName: 'A1', username: 'alice', password: 'pw', open: false }))).result.data;
@@ -179,5 +121,7 @@ if (!last4.includes('jsck=JSVAL')) {
 }
 
 await ctx.close();
-server.close();
+await cloud.close();
+origin.close();
 console.log(`=== ${results.filter(Boolean).length}/${results.length} 通过 ===`);
+process.exitCode = results.every(Boolean) ? 0 : 1;

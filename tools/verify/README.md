@@ -16,6 +16,7 @@ npm ci            # 依赖现在已显式声明（含 playwright-core）
 npm run check:fast  # 先做秒级依赖/类型检查，不改 dist
 npm run build       # 验证前必须构建：脚本从 dist/manifest.json 读 key 来算扩展 ID
 npm run verify -- --only cloud-console  # 只跑本次改动相关的脚本
+npm run verify:cloud-contract          # 云 API 轻量契约：MockCloud ↔ 真实 akso-cloud
 npm run verify:static   # 静态层：不启动浏览器
 npm run verify:browser  # 最终候选：真起 Chromium / Edge 的回归
 npm run check:full      # 最终全量门禁（check + build + 全部验证），每个候选版本跑一次
@@ -25,6 +26,15 @@ npm run check:full      # 最终全量门禁（check + build + 全部验证）�
 `verify:static`；浏览器层仅在接线完整、构建成功后的候选版本跑一次。不要在每次文案/样式微调后
 重跑全量浏览器回归；同一失败先留证归因，不盲目连续重跑。`npm run verify` 仍等价于显式
 `--browser` 的完整回归，不会偷偷省略任何脚本。
+
+**真实登录夹具（2026-12-28）**：浏览器回归不再手工伪造云端会话或向 storage 塞 token。
+`_lib/browser-fixture.mjs` 的 `prepareSignedInPass()` 复制一份 `dist/` 到 `tmp/`，启动本机
+`MockCloud`，然后在真实扩展页面走邮箱密码登录并同意隐私说明（不修改产品代码）。
+`_lib/cloud-fixture.mjs` 只实现测试需要的云端 API；`_lib/tls-origin.mjs` 提供隔离测试用的
+本地 HTTPS 原站。`verify-cloud-contract.mjs` 会同时启动真实 `akso-cloud` 源码（同级的
+`akso-cloud/src`，可用 `AKSO_CLOUD_ROOT` 指定）和 `MockCloud`，对同一串登录/读/写请求比对
+HTTP 状态与响应 JSON 字段形状（21 项，不比较动态值）。它防的是两边契约漂移，不替代各自的
+业务行为测试。找不到云端源码时明确 SKIP，不假装通过。
 
 ★ **`npm run build` 是硬前提**：每个脚本都做
 `JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'manifest.json')))`，
@@ -53,8 +63,12 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 
 | 路径 | 内容 | 何时跑 |
 |---|---|---|
-| `verify-*.mjs` | **69 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
+| `verify-*.mjs` | **70 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测；29 个需要浏览器）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
 | `_lib/strip-comments.mjs` | ★ **不是判据，是被判据依赖的公共件**：**字符串感知**的注释剥离器。任何"先剥注释再断言"的脚本都必须用它，**不要自己写剥离正则** —— 非贪婪块注释正则**会跨字符串字面量**匹配，把活代码整段吃掉（`PITFALLS #35`）。 | 写新判据时 |
+| `_lib/browser-fixture.mjs` | 浏览器脚本的公共夹具：找 Chromium、复制 `dist/`、授权测试域名、从真实登录页建立云端会话；`prepareSignedInPass()` 返回扩展页 / 模拟云 / 浏览器上下文。 | 写需要云账号的浏览器回归时 |
+| `_lib/cloud-fixture.mjs` | 确定性 `MockCloud`：账号/站点/盒子/项目/资料/凭据/管理 API；客户端仍走真实扩展登录与后台消息链。 | 目标浏览器脚本接入夹具时 |
+| `_lib/tls-origin.mjs` | 自签证书的本地 HTTPS 原站（127.0.0.1:443），供隔离、Cookie、填充节奏测试使用。 | 需要同源 HTTPS 的浏览器回归时 |
+| `verify-cloud-contract.mjs` | **云 API 轻量契约**：真实 `akso-cloud` 与 `MockCloud` 并排比较状态码和响应字段形状（21 项）；`npm run verify:cloud-contract`。 | 改云 API、`MockCloud` 或请求形状时 |
 | `probe-create.mjs` | **诊断探针**（不是断言用例）：打印扩展创建页签时的实际状态，用于排障 | 排查"页签没建起来"类问题时 |
 | `baseline/*-out.txt` | **历史输出基线**（从 `tmp/` 归档）。用于对照"这次运行与上次是否一致" | 回归出现差异时人工比对 |
 | `../e2e-records/vpn-experience-*.mjs` | **4 个真机联调记录**。依赖真实 VPN + `10.100.0.105` 环境，**不参与常规回归** | 只有在那个内网环境里才跑 |
@@ -153,9 +167,9 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 
 | 组 | 个数 | 耗时 | 跑法 |
 |---|---|---|---|
-| 静态（不需要浏览器） | 40 | ≈68 s | `run-all.mjs --static` |
+| 静态（不需要浏览器） | 41 | ≈70 s | `run-all.mjs --static` |
 | 浏览器（真起 Chromium / Edge） | 29 | ≈155 s | `run-all.mjs --browser-only` |
-| 全部 | 69 | ≈240 s | `run-all.mjs --browser` |
+| 全部 | 70 | ≈225 s | `run-all.mjs --browser` |
 
 而 `akso-cloud/tools/acceptance.py` **已经跑了其中 14 个静态脚本**
 （日志打码 4 个 + 图标/文档 4 个 + 字号/间距/圆角 6 个，见那份脚本的 §6/§8/§9）。
@@ -173,7 +187,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 ★ 而日常迭代**不需要**上面任何一种：改哪跑哪，`--only <名字>` 最快
 （例如 `node tools/verify/run-all.mjs --only css-vars`，1 秒内）。
 
-★ **本表里的"69 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
+★ **本表里的"70 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
 （此前本表长期写着 `14 个` / `37/37` / `3/3`，而实际是 `20 个` / `121` / `23`；
 后来又先后写成 `24 个`（实际 25）、`39/39`（实际 42）、`26 个`（实际 27）、
 `27 个`（实际 28），以及 `28 个`（实际 29）——
@@ -183,7 +197,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 所以这一行现在**直接给出可跑的判据**，而不是一个裸数字：
 
 ```powershell
-(Get-ChildItem tools/verify/verify-*.mjs).Count   # 69
+(Get-ChildItem tools/verify/verify-*.mjs).Count   # 70
 node tools/verify/run-all.mjs --list              # 与上一条应当一致
 ```
 

@@ -1,41 +1,16 @@
 // 填表节奏门控判据
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
 import https from 'node:https';
-import 'reflect-metadata';
-import * as x509 from '@peculiar/x509';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-const mfPath = path.join(DIST, 'manifest.json');
-const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-mf.host_permissions = ['*://example.com/*', '*://127.0.0.1/*'];
-fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
+import { startTlsOrigin } from './_lib/tls-origin.mjs';
 
 const HOSTNAME = '127.0.0.1';
-x509.cryptoProvider.set(globalThis.crypto);
-const certAlg = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
-const certKeys = await globalThis.crypto.subtle.generateKey(certAlg, true, ['sign', 'verify']);
-const certObj = await x509.X509CertificateGenerator.createSelfSigned({
-  serial: '01', name: 'CN=127.0.0.1',
-  notBefore: new Date(Date.now() - 864e5), notAfter: new Date(Date.now() + 365 * 864e5),
-  keys: certKeys, alg: certAlg,
-  extensions: [new x509.SubjectAlternativeNameExtension([{ type: 'dns', value: '127.0.0.1' }, { type: 'ip', value: '127.0.0.1' }])],
-});
-const CERT_PEM = certObj.toString('pem');
-const keyB64 = Buffer.from(await globalThis.crypto.subtle.exportKey('pkcs8', certKeys.privateKey)).toString('base64').replace(/(.{64})/g, '$1\n');
-const KEY_PEM = `-----BEGIN PRIVATE KEY-----\n${keyB64}\n-----END PRIVATE KEY-----\n`;
 const getJSON = (url) => new Promise((res, rej) => { const r = https.get(url, { rejectUnauthorized: false }, (rs) => { let d = ''; rs.on('data', (c) => (d += c)); rs.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }); r.on('error', rej); });
 
 // 登录 POST 记录
 const loginLog = [];
 const pwMounted = {};
 const loginCount = {};
-const server = https.createServer({ key: KEY_PEM, cert: CERT_PEM }, (req, res) => {
+const origin = await startTlsOrigin((req, res) => {
   const url = new URL(req.url ?? '/', `https://${HOSTNAME}`);
   const js = (body, headers = {}) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...headers }); res.end(body); };
   const page = `
@@ -95,33 +70,16 @@ login page</body></html>`;
   if (url.pathname === '/__log') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ loginLog, pwMounted })); return; }
   res.writeHead(404); res.end('nf');
 });
-await new Promise((resolve, reject) => { server.once('error', reject); server.listen(443, '127.0.0.1', resolve); });
 
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  const dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  for (const d of dirs) { for (const s of ['chrome-win64', 'chrome-win']) { const p = path.join(mp, d, s, 'chrome.exe'); if (fs.existsSync(p)) return p; } }
-  return null;
-}
-function extensionIdFromKey(keyB64) {
-  const der = Buffer.from(keyB64, 'base64');
-  const hash = createHash('sha256').update(der).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
-const manifest = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-const extId = extensionIdFromKey(manifest.key);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${name}: ${ok ? '✔' : '✖'}${extra ? ' ' + extra : ''}`); };
 
-const profile = path.join(ROOT, 'tmp', 'ui-fillrhythm');
-try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
-const ctx = await chromium.launchPersistentContext(profile, {
-  executablePath: findPwChromium(), headless: true,
-  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--ignore-certificate-errors'],
+const { context: ctx, page, cloud } = await prepareSignedInPass({
+  name: 'fillrhythm',
+  args: ['--ignore-certificate-errors'],
+  hostPermissions: ['*://127.0.0.1/*', 'https://www.dragonrain.top/*'],
 });
-const page = await ctx.newPage();
-await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
 await page.waitForTimeout(800);
 
 const waitExamplePage = async () => {
@@ -176,18 +134,20 @@ const logFor = (u) => getJSON(`https://127.0.0.1:443/__log`).then((l) => l.login
   check('C2 用户点击后扩展让位（不再追加自动重试）', log.length === 2, `POST数=${log.length}`);
   await tab.close();
 }
-/* 场景 D：服务端连续拒绝 → 最多一次重填重试后让位 */
+/* 场景 D：前两次被拒后重填，第 3 次成功；受控重试上限为 3 次（不进入无限重试） */
 {
   const tab = await createAndOpen('d');
   await sleep(12000);
   const log = await logFor('d-user');
-  check('D1 失败感知停止（POST ≤ 2）', log.length <= 2, `POST数=${log.length}`);
+  check('D1 重试受限且第 3 次提交成功（POST = 3）', log.length === 3 && log[0].ok === false && log[1].ok === false && log[2].ok === true, `POST数=${log.length} 结果=[${log.map((e) => e.ok).join(',')}]`);
   await sleep(4000);
   const log2 = (await logFor('d-user')).length;
-  check('D2 停止后不再重试', log2 === log.length, `前=${log.length} 后=${log2}`);
+  check('D2 成功收口后不再重试', log2 === log.length, `前=${log.length} 后=${log2}`);
   await tab.close();
 }
 
 await ctx.close();
-server.close();
+await cloud.close();
+origin.close();
 console.log(`=== ${results.filter(Boolean).length}/${results.length} 通过 ===`);
+process.exitCode = results.every(Boolean) ? 0 : 1;

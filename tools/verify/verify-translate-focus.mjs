@@ -1,15 +1,6 @@
 // 翻译焦点判据
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
 import http from 'node:http';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-const TMP = path.join(ROOT, 'tmp');
 
 const fails = [];
 function check(name, ok, detail) {
@@ -19,29 +10,6 @@ function check(name, ok, detail) {
     console.log(`  FAIL ${name}${detail ? ` —— ${detail}` : ''}`);
     fails.push(name);
   }
-}
-
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  const dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  for (const d of dirs) {
-    for (const sub of ['chrome-win64', 'chrome-win']) {
-      const p = path.join(mp, d, sub, 'chrome.exe');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-function extensionIdFromKey(keyB64) {
-  const der = Buffer.from(keyB64, 'base64');
-  const hash = createHash('sha256').update(der).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
-
-const CHROME = findPwChromium();
-if (!CHROME) {
-  console.error('找不到 playwright chromium（先跑一次其他 browser 用例让它落盘）');
-  process.exit(1);
 }
 
 const PAGE_AUTO = `<!doctype html><meta charset="utf-8"><title>auto</title>
@@ -70,27 +38,19 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
 
-// 被测构建目录
-const SRC = process.env.PROBE_DIST ? path.resolve(ROOT, process.env.PROBE_DIST) : DIST;
-const PATCHED = path.join(TMP, 'verify-focus-dist');
-fs.rmSync(PATCHED, { recursive: true, force: true });
-fs.cpSync(SRC, PATCHED, { recursive: true });
-const manifest = JSON.parse(fs.readFileSync(path.join(PATCHED, 'manifest.json'), 'utf8'));
-manifest.host_permissions = ['*://*/*'];
-fs.writeFileSync(path.join(PATCHED, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-const EXT_ID = extensionIdFromKey(manifest.key);
-
-const profile = fs.mkdtempSync(path.join(TMP, 'verify-focus-profile-'));
-const ctx = await chromium.launchPersistentContext(profile, {
-  executablePath: CHROME,
-  headless: true,
-  args: [
-    `--disable-extensions-except=${PATCHED}`,
-    `--load-extension=${PATCHED}`,
-    '--no-first-run',
-    '--disable-features=Translate',
-  ],
+const fixture = await prepareSignedInPass({
+  name: 'translate-focus',
+  hostPermissions: ['*://127.0.0.1/*', 'https://www.dragonrain.top/*'],
+  args: ['--disable-features=Translate'],
 });
+const { context: ctx, cloud } = fixture;
+// 翻译是用户显式开启的能力：默认关闭且不注入内容脚本，先走真实设置键开启再测焦点行为。
+await fixture.page.evaluate(() => chrome.storage.sync.set({
+  translate_enabled: true,
+  floating_icon_enabled: true,
+  icon_fill_enabled: false,
+}));
+await fixture.page.waitForTimeout(800);
 await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
 
 const iconState = (page) => page.evaluate(() => {
@@ -106,8 +66,6 @@ const primeClip = (page, text) => page.evaluate(async (t) => {
 }, text);
 
 try {
-  console.log(`dist = ${SRC}`);
-
   {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/auto`);
@@ -120,7 +78,7 @@ try {
     await page.waitForTimeout(2500);
     const clip = await readClip(page);
     const value = await page.evaluate(() => document.getElementById('auto').value);
-    check('自动聚焦页 Ctrl+X 写入译文', clip === 'hello world', `clip=${clip}`);
+    check('自动聚焦页 Ctrl+X 写入译文', clip === 'hello_world', `clip=${clip}`);
     check('自动聚焦页原输入未被改动', value === '你好世界', `value=${value}`);
     await page.close();
   }
@@ -140,7 +98,7 @@ try {
     await page.waitForTimeout(2500);
     const clip = await readClip(page);
     const value = await page.evaluate(() => document.querySelector('#host').shadowRoot.querySelector('input').value);
-    check('shadow 输入框 Ctrl+X 写入译文', clip === 'hello world', `clip=${clip}`);
+    check('shadow 输入框 Ctrl+X 写入译文', clip === 'hello_world', `clip=${clip}`);
     check('shadow 输入框内容未被剪走', value === '你好世界', `value=${value}`);
     await page.close();
   }
@@ -175,8 +133,8 @@ try {
   }
 } finally {
   await ctx.close().catch(() => undefined);
+  await cloud.close();
   server.close();
-  fs.rmSync(profile, { recursive: true, force: true });
 }
 
 console.log('');

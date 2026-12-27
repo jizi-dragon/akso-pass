@@ -21,6 +21,7 @@
     "verify": "node tools/verify/run-all.mjs --browser",
     "verify:static": "node tools/verify/run-all.mjs --static",
     "verify:browser": "node tools/verify/run-all.mjs --browser-only",
+    "verify:cloud-contract": "node tools/verify/verify-cloud-contract.mjs",
     "verify:list": "node tools/verify/run-all.mjs --list",
     "pack": "node scripts/pack-release.mjs"
   },

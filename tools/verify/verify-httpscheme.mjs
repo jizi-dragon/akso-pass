@@ -1,21 +1,9 @@
-// scheme 自动化判据
-import { chromium } from 'playwright-core';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
+// scheme 自动化判据：本地 HTTP/HTTPS 平台 + 真实登录夹具，不修改 dist。
 import http from 'node:http';
 import https from 'node:https';
-import { createHash } from 'node:crypto';
 import 'reflect-metadata';
 import * as x509 from '@peculiar/x509';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-const mfPath = path.join(DIST, 'manifest.json');
-const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-mf.host_permissions = ['*://example.com/*', '*://127.0.0.1/*', '*://qllocal.test/*'];
-fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
 
 x509.cryptoProvider.set(globalThis.crypto);
 const certAlg = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
@@ -88,17 +76,9 @@ await new Promise((resolve, reject) => { httpServer.once('error', reject); httpS
 // 本地 https 服务
 const httpsServer = https.createServer({ key: KEY_PEM, cert: CERT_PEM }, makeHandler());
 await new Promise((resolve, reject) => { httpsServer.once('error', reject); httpsServer.listen(443, '127.0.0.2', resolve); });
-console.log('[S] 模拟平台就绪：http://127.0.0.1（80）+ https://qllocal.test（443，经 host-resolver-rules）');
+console.log('[S] 模拟平台就绪：http://127.0.0.1（80）+ https://127.0.0.2（443，自签证书）');
 
 /* ---- 扩展环境 ---- */
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  const dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  for (const d of dirs) { for (const s of ['chrome-win64', 'chrome-win']) { const p = path.join(mp, d, s, 'chrome.exe'); if (fs.existsSync(p)) return p; } }
-  return null;
-}
-const manifest = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-const extId = [...createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${name}: ${ok ? '✔' : '✖'}${extra ? ' ' + extra : ''}`); };
@@ -139,21 +119,18 @@ function skipRest(reason) {
 }
 
 async function launch(tag) {
-  const profile = path.join(ROOT, 'tmp', `ui-scheme-${tag}`);
-  try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
-  const ctx = await chromium.launchPersistentContext(profile, {
-    executablePath: findPwChromium(), headless: true,
-    args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--ignore-certificate-errors', '--host-resolver-rules=MAP qllocal.test 127.0.0.2'],
+  const fixture = await prepareSignedInPass({
+    name: `httpscheme-${tag}`,
+    profileName: `ui-scheme-${tag}`,
+    hostPermissions: ['*://example.com/*', '*://127.0.0.1/*', '*://127.0.0.2/*', 'https://www.dragonrain.top/*'],
+    args: ['--ignore-certificate-errors'],
   });
-  const page = await ctx.newPage();
-  await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
-  await page.waitForTimeout(800);
-  return { ctx, page };
+  return { ctx: fixture.context, page: fixture.page, cloud: fixture.cloud };
 }
-const siteTabOf = (ctx) => ctx.pages().find((p) => /10\.100|127\.0\.0\.1|qllocal\.test/.test(p.url()) && !p.url().includes('chrome-extension'));
+const siteTabOf = (ctx) => ctx.pages().find((p) => /10\.100|127\.0\.0\./.test(p.url()) && !p.url().includes('chrome-extension'));
 
 {
-  const { ctx, page } = await launch('a');
+  const { ctx, page, cloud } = await launch('a');
   const probe = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.probeScheme', host: '127.0.0.1' }));
   check('A1 探测纯 http 站点返回 http', probe?.result?.ok === true && probe?.result?.data === 'http', JSON.stringify(probe?.result));
   await page.evaluate(() => chrome.storage.local.set({ 'ql:siteSchemes': { '127.0.0.1': 'http' } }));
@@ -167,6 +144,7 @@ const siteTabOf = (ctx) => ctx.pages().find((p) => /10\.100|127\.0\.0\.1|qllocal
     if (aErr.includes(NEEDS_CLOUD)) {
       skipRest(aErr);
       await ctx.close();
+      await cloud.close();
       httpServer.close(); httpsServer.close();
       console.log(`\n=== ${results.filter(Boolean).length}/${results.length} 通过（因环境前置提前结束）===`);
       process.exit(1);
@@ -181,9 +159,10 @@ const siteTabOf = (ctx) => ctx.pages().find((p) => /10\.100|127\.0\.0\.1|qllocal
   check('A2b 打开直达 http（无重试）', url.startsWith('http://127.0.0.1/'), `URL=${url.slice(0, 60)}`);
   check('A2c 自动登录成功（hasToken）', rec?.hasToken === true, `hasToken=${rec?.hasToken}`);
   await ctx.close();
+  await cloud.close();
 }
 {
-  const { ctx, page } = await launch('b');
+  const { ctx, page, cloud } = await launch('b');
   const cr = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: '127.0.0.1', tabName: 'B-账号', username: 'T01', password: '88888888', open: false }));
   const id = cr?.result?.data?.id;
   await page.evaluate((i) => chrome.runtime.sendMessage({ kind: 'par.open', id: i }), id);
@@ -194,20 +173,22 @@ const siteTabOf = (ctx) => ctx.pages().find((p) => /10\.100|127\.0\.0\.1|qllocal
   check('B2 scheme 已写回账号档案', rec?.scheme === 'http', `scheme=${rec?.scheme}`);
   check('B3 自愈后登录成功（hasToken）', rec?.hasToken === true, `hasToken=${rec?.hasToken}`);
   await ctx.close();
+  await cloud.close();
 }
 {
-  const { ctx, page } = await launch('c');
-  const probe = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.probeScheme', host: 'qllocal.test' }));
+  const { ctx, page, cloud } = await launch('c');
+  const probe = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.probeScheme', host: '127.0.0.2' }));
   check('C1 探测 https 站点返回 https', probe?.result?.data === 'https', JSON.stringify(probe?.result));
-  const cr = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: 'qllocal.test', tabName: 'C-账号', username: 'T01', password: '88888888', open: false, scheme: 'https' }));
+  const cr = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: '127.0.0.2', tabName: 'C-账号', username: 'T01', password: '88888888', open: false, scheme: 'https' }));
   const id = cr?.result?.data?.id;
   await page.evaluate((i) => chrome.runtime.sendMessage({ kind: 'par.open', id: i }), id);
-  const rec = await waitAccount(page, 'qllocal.test');
+  const rec = await waitAccount(page, '127.0.0.2');
   const tab = siteTabOf(ctx);
   const url = tab?.url() ?? '';
-  check('C2 https 站点打开直达（不误伤）', url.startsWith('https://qllocal.test/'), `URL=${url.slice(0, 60)}`);
+  check('C2 https 站点打开直达（不误伤）', url.startsWith('https://127.0.0.2/'), `URL=${url.slice(0, 60)}`);
   check('C3 https 自动登录成功（hasToken）', rec?.hasToken === true, `hasToken=${rec?.hasToken}`);
   await ctx.close();
+  await cloud.close();
 }
 
 httpServer.close();

@@ -1,15 +1,6 @@
-// 复制页签归属判据
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
+// 复制页签归属判据：真实登录夹具 + 假平台票据隔离验证。
 import http from 'node:http';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-const TMP = path.join(ROOT, 'tmp');
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
 
 const fails = [];
 function check(name, ok, detail) {
@@ -21,37 +12,12 @@ function check(name, ok, detail) {
   }
 }
 
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  const dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  for (const d of dirs) {
-    for (const sub of ['chrome-win64', 'chrome-win']) {
-      const p = path.join(mp, d, sub, 'chrome.exe');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-function extensionIdFromKey(keyB64) {
-  const der = Buffer.from(keyB64, 'base64');
-  const hash = createHash('sha256').update(der).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
 function b64url(s) {
   return Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 function fakeJwt(who) {
   return `${b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${b64url(JSON.stringify({ sub: who, name: who, AuthCode: 'x1' }))}.sig`;
 }
-
-// 测试扩展副本目录
-const TESTDIST = path.join(TMP, 'verify-duplicate-dist');
-fs.rmSync(TESTDIST, { recursive: true, force: true });
-fs.cpSync(DIST, TESTDIST, { recursive: true });
-const mf = JSON.parse(fs.readFileSync(path.join(TESTDIST, 'manifest.json'), 'utf8'));
-mf.host_permissions = ['*://*/*'];
-fs.writeFileSync(path.join(TESTDIST, 'manifest.json'), JSON.stringify(mf, null, 2));
-const extId = extensionIdFromKey(mf.key);
 
 /* ---------- 假平台 ---------- */
 const reqs = [];
@@ -86,55 +52,28 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const HOST = `127.0.0.1:${server.address().port}`;
-console.log(`verify-duplicate：假平台 http://${HOST}/  扩展 ${extId}`);
-
-const profile = path.join(TMP, 'verify-duplicate-profile');
-fs.rmSync(profile, { recursive: true, force: true });
-const browserPath = findPwChromium();
-if (!browserPath) {
-  console.log('  SKIP 找不到 Playwright chromium（ms-playwright/chromium*/chrome-win64/chrome.exe）');
-  server.close();
-  process.exit(0);
-}
-const ctx = await chromium.launchPersistentContext(profile, {
-  executablePath: browserPath,
-  headless: true,
-  proxy: { server: 'http://127.0.0.1:1', bypass: '127.0.0.1,localhost' },
-  args: [`--disable-extensions-except=${TESTDIST}`, `--load-extension=${TESTDIST}`, '--no-first-run'],
-});
+console.log(`verify-duplicate：假平台 http://${HOST}/`);
 
 let page;
+let ctx;
+let cloud;
 try {
-  page = await ctx.newPage();
-  await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
-  await page.waitForTimeout(600);
-
-  const now = Date.now();
-  const accA = { id: 'accA', siteHost: HOST, scheme: 'http', tabName: '账号A', username: 'ua', color: '#4f8cff', hasPassword: false, createdAt: now, updatedAt: now };
-  const accB = { id: 'accB', siteHost: HOST, scheme: 'http', tabName: '账号B', username: 'ub', color: '#ff7a59', hasPassword: false, createdAt: now, updatedAt: now };
-  await page.evaluate(async ({ accounts }) => {
-    await chrome.storage.local.set({
-      'ql:cloudAuth': { baseUrl: 'https://www.dragonrain.top', token: 'verify-fake-token', email: 'verify@local' },
-      'ql:cacheMeta': { savedAt: Date.now(), revision: -1, count: accounts.length, email: 'verify@local' },
-    });
-    const db = await new Promise((res, rej) => {
-      const r = indexedDB.open('sessionbox-reborn', 2);
-      r.onupgradeneeded = () => {
-        const d = r.result;
-        if (!d.objectStoreNames.contains('accounts')) d.createObjectStore('accounts', { keyPath: 'id' });
-      };
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
-    });
-    await new Promise((res, rej) => {
-      const t = db.transaction('accounts', 'readwrite');
-      const s = t.objectStore('accounts');
-      s.clear();
-      for (const a of accounts) s.put(a);
-      t.oncomplete = () => res();
-      t.onerror = () => rej(t.error);
-    });
-  }, { accounts: [accA, accB] });
+  const fixture = await prepareSignedInPass({
+    name: 'duplicate', profileName: 'verify-duplicate-profile',
+    hostPermissions: ['*://127.0.0.1/*', 'https://www.dragonrain.top/*'],
+  });
+  ctx = fixture.context;
+  page = fixture.page;
+  cloud = fixture.cloud;
+  const create = async (tabName, username) => {
+    const r = await page.evaluate((input) => chrome.runtime.sendMessage({
+      kind: 'par.create', siteHost: input.HOST, scheme: 'http', tabName: input.tabName, username: input.username, password: 'pw-test', open: false,
+    }), { HOST, tabName, username });
+    if (!r?.result?.ok) throw new Error(`建账号失败: ${JSON.stringify(r?.result)}`);
+    return r.result.data.id;
+  };
+  const accA = await create('账号A', 'ua');
+  const accB = await create('账号B', 'ub');
 
   const diag = async () => (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'ql.diag' })))?.result?.data;
   const tabInfo = (id) => page.evaluate((t) => chrome.tabs.get(t).then((x) => ({ id: x.id, index: x.index, url: x.url, opener: x.openerTabId ?? null })), id);
@@ -154,22 +93,22 @@ try {
   }
 
   // 开账号并登录
-  async function openAndLogin(accId, appPath) {
+  async function openAndLogin(accId, who, appPath) {
     const r = await open(accId);
     const tabId = r?.result?.data?.tabId;
     if (!tabId) return { tabId: null, ok: false, why: JSON.stringify(r?.result) };
-    await nav(tabId, `http://${HOST}/login?who=${accId.slice(-1).toLowerCase()}`);
+    await nav(tabId, `http://${HOST}/login?who=${who}`);
     const ok = await waitToken(accId);
     await nav(tabId, `http://${HOST}${appPath}`);
     await page.waitForTimeout(1200);
     return { tabId, ok };
   }
 
-  const a = await openAndLogin('accA', '/app-a?who=a');
-  const b = await openAndLogin('accB', '/app-b?who=b');
+  const a = await openAndLogin(accA, 'a', '/app-a?who=a');
+  const b = await openAndLogin(accB, 'b', '/app-b?who=b');
   check('前置：两个账号都拿到 token（登录链可用）', a.tabId !== null && b.tabId !== null && a.ok && b.ok, JSON.stringify({ a, b }));
   if (a.tabId !== null && b.tabId !== null) {
-    check('前置：A/B 各自绑定在自己的页签上', (await bindingOf(a.tabId))?.accountId === 'accA' && (await bindingOf(b.tabId))?.accountId === 'accB');
+    check('前置：A/B 各自绑定在自己的页签上', (await bindingOf(a.tabId))?.accountId === accA && (await bindingOf(b.tabId))?.accountId === accB);
 
     console.log('\n▶ 场景 0：站点开窗（前台 = 源页签 A）');
     await activate(a.tabId);
@@ -179,7 +118,7 @@ try {
     if (srcPage) await srcPage.evaluate((h) => window.open(`http://${h}/app-a?who=pop`), HOST);
     await page.waitForTimeout(2500);
     const pop = (await page.evaluate(() => chrome.tabs.query({}))).find((t) => !before0.has(t.id) && (t.url ?? '').includes('who=pop'));
-    check('站点开窗的新页签继承源账号 accA', !!pop && (await bindingOf(pop.id))?.accountId === 'accA', JSON.stringify(pop ?? null));
+    check('站点开窗的新页签继承源账号 accA', !!pop && (await bindingOf(pop.id))?.accountId === accA, JSON.stringify(pop ?? null));
 
     console.log('\n▶ 场景 1：前台 = B(accB)，复制 A(accA)');
     await activate(b.tabId);
@@ -189,7 +128,7 @@ try {
     const b1 = await bindingOf(dup1.id);
     check(
       '复制页签绑到**源**账号 accA（不是前台账号 accB）',
-      b1?.accountId === 'accA',
+      b1?.accountId === accA,
       `绑定=${b1?.accountId ?? '无'}（opener=${dup1.opener}）`,
     );
 
@@ -199,7 +138,7 @@ try {
     const dup2 = await page.evaluate((t) => chrome.tabs.duplicate(t).then((x) => ({ id: x.id, opener: x.openerTabId ?? null })), a.tabId);
     await page.waitForTimeout(3000);
     const b2 = await bindingOf(dup2.id);
-    check('前台未绑定时，复制页签仍绑到源账号 accA', b2?.accountId === 'accA', `绑定=${b2?.accountId ?? '无'}（opener=${dup2.opener}）`);
+    check('前台未绑定时，复制页签仍绑到源账号 accA', b2?.accountId === accA, `绑定=${b2?.accountId ?? '无'}（opener=${dup2.opener}）`);
     check('未绑定的前台页签没有被误绑', (await bindingOf(plain)) === null);
     check(
       '复制页签读到的是 accA 的票据（不是 NULL / 别人的）',
@@ -241,7 +180,8 @@ try {
     check('导航没被打断：页签停在刚点的 /slow（不是退回旧 URL）', slowUrl.includes('/slow'), slowUrl);
     check('这次请求没有触发刷新', !reloaded);
 
-    await page.waitForTimeout(600);
+    // needsReload 自带 4s 令牌桶最小间隔；等过限流窗口再验证导航结束后的真实刷新。
+    await page.waitForTimeout(2600);
     const before2 = (await forensics()).length;
     await injectNeedsReload(a.tabId);
     await page.waitForTimeout(1200);
@@ -250,7 +190,8 @@ try {
     check('刷新后仍在同一 URL（刷新没有改变地址）', (((await tabInfo(a.tabId))?.url ?? '').includes('/slow')));
   }
 } finally {
-  await ctx.close().catch(() => {});
+  await ctx?.close().catch(() => {});
+  await cloud?.close().catch(() => {});
   server.close();
 }
 

@@ -1,89 +1,97 @@
-// 会话卫生判据
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
-import { fileURLToPath } from 'node:url';
+// 会话卫生判据（真实 HTTPS 响应写 Cookie；不直接操作 Cookie 数据库）
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
+import { startTlsOrigin } from './_lib/tls-origin.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-
-// 读 dist 的 manifest
-const mfPath = path.join(DIST, 'manifest.json');
-const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-mf.host_permissions = ['*://example.com/*'];
-fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
-
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  const dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  for (const d of dirs) {
-    for (const sub of ['chrome-win64', 'chrome-win']) {
-      const p = path.join(mp, d, sub, 'chrome.exe');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-function extensionIdFromKey(keyB64) {
-  const der = Buffer.from(keyB64, 'base64');
-  const hash = createHash('sha256').update(der).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
-const manifest = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-const extId = extensionIdFromKey(manifest.key);
-
-const profile = path.join(ROOT, 'tmp', 'ui-jar-hygiene');
-try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
-const ctx = await chromium.launchPersistentContext(profile, {
-  executablePath: findPwChromium(),
-  headless: true,
-  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run'],
-});
-const page = await ctx.newPage();
-await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
-await page.waitForTimeout(800);
-const jar = () => page.evaluate(() => chrome.cookies.getAll({ url: 'https://example.com/' }));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const origin = await startTlsOrigin((req, res) => {
+  const url = new URL(req.url ?? '/', 'https://127.0.0.1');
+  if (url.pathname === '/raw-base') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'R_raw_session=v0-baseline; Path=/' });
+    res.end('<html><body>raw base</body></html>');
+    return;
+  }
+  if (url.pathname === '/raw-new') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'B_raw_newlogin=v2-userB; Path=/' });
+    res.end('<html><body>raw new login</body></html>');
+    return;
+  }
+  if (url.pathname === '/login') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html><body><script>
+      fetch('/api/login', { method: 'POST' }).then(() => {
+        localStorage.setItem('__auth_token__', 'eyJhbGciOiJIUzI1NiJ9.eyJ1aWQiOjF9.c2ln');
+        localStorage.setItem('__auth_user__', JSON.stringify({ uid: 1, username: 'alice' }));
+        document.title = 'LOGGED_IN';
+      });
+    </script>login</body></html>`);
+    return;
+  }
+  if (url.pathname === '/api/login' || url.pathname === '/api/reenter') {
+    res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': 'S_login_session=v1-accountA; Path=/' });
+    res.end('{"ok":true}');
+    return;
+  }
+  res.writeHead(404);
+  res.end('not found');
+});
 
-await page.evaluate(() => chrome.cookies.set({ url: 'https://example.com/', name: 'R_raw_session', value: 'v0-baseline' }));
+const results = [];
+const check = (name, ok, extra = '') => { results.push(ok); console.log(`${name}: ${ok ? '✔' : '✖'}${extra ? ' ' + extra : ''}`); };
+let ctx;
+let cloud;
+let page;
+try {
+  ({ context: ctx, page, cloud } = await prepareSignedInPass({ name: 'jarhygiene', args: ['--ignore-certificate-errors'] }));
+  await page.waitForTimeout(800);
+  const jar = () => page.evaluate(() => chrome.cookies.getAll({ url: 'https://127.0.0.1/' }));
 
-// 建号并快速登录
-const acc = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: 'example.com', tabName: 'A1', username: 'a1', password: 'p', open: false }))).result.data;
-await page.evaluate((id) => chrome.runtime.sendMessage({ kind: 'par.open', id }), acc.id);
-await sleep(1500); // 页签导航 + 绑定 + 桥就绪
+  // 原始页签的真实响应写入宿主自己的 Cookie，作为登录前基线。
+  const raw = await ctx.newPage();
+  await raw.goto('https://127.0.0.1/raw-base');
+  const acc = (await page.evaluate(() => chrome.runtime.sendMessage({
+    kind: 'par.create', siteHost: '127.0.0.1', tabName: 'A1', username: 'a1', password: 'p', open: false,
+  }))).result.data;
+  await page.evaluate((id) => chrome.runtime.sendMessage({ kind: 'par.open', id }), acc.id);
+  const aTab = await (async () => {
+    for (let i = 0; i < 30; i++) {
+      const t = ctx.pages().find((p) => p.url() === 'https://127.0.0.1/login');
+      if (t) return t;
+      await sleep(300);
+    }
+    throw new Error('找不到 127.0.0.1 登录页签');
+  })();
+  for (let i = 0; i < 30; i++) {
+    if ((await jar()).some((c) => c.name === 'R_raw_session')) break;
+    await sleep(200);
+  }
 
-await page.evaluate(() => chrome.cookies.set({ url: 'https://example.com/', name: 'S_login_session', value: 'v1-accountA' }));
+  // 平台登录响应下发会话 Cookie，绑定的页签随后写入登录 token。
+  await aTab.waitForFunction(() => document.title === 'LOGGED_IN', null, { timeout: 10000 }).catch(() => undefined);
+  await sleep(2000);
+  const afterSweep = await jar();
+  const names = afterSweep.map((c) => c.name).sort();
+  console.log(`清扫后 jar: ${JSON.stringify(names)}`);
+  check('J1 扩展登录 Cookie 已从真实 jar 清除', !names.includes('S_login_session'));
+  check('J2 登录前已存在的原始 Cookie 保留', names.includes('R_raw_session'));
 
-// 触发登录完成
-const aTab = page.context().pages().find((p) => p.url().startsWith('https://example.com'));
-if (!aTab) throw new Error('找不到 example.com 页签');
-await aTab.evaluate(() => localStorage.setItem('__auth_token__', 'eyJhbGciOiJIUzI1NiJ9.eyJ1aWQiOjF9.c2ln'));
-await sleep(2000);
+  // 能持续驱逐的是“已归属扩展登录”的 Cookie，不是任意同名写入。
+  const rawResp = await aTab.evaluate(async () => (await fetch('/api/reenter')).status);
+  await sleep(1200);
+  const afterEvict = (await jar()).map((c) => c.name).sort();
+  check('J3 绑定页签再次收到扩展会话响应后仍被持续驱逐', !afterEvict.includes('S_login_session'), `reenter=${rawResp}`);
 
-/* 5. 断言：扩展会话被清扫，原始基线保留 */
-const afterSweep = await jar();
-const names = afterSweep.map((c) => c.name).sort();
-console.log(`清扫后 jar: ${JSON.stringify(names)}`);
-console.log(`J1 扩展登录 Cookie 已从真实 jar 清除: ${names.includes('S_login_session') ? '✖' : '✔'}`);
-console.log(`J2 登录前已存在的原始 Cookie 保留: ${names.includes('R_raw_session') ? '✔' : '✖'}`);
+  await raw.goto('https://127.0.0.1/raw-new');
+  await sleep(1200);
+  const afterB = (await jar()).map((c) => c.name).sort();
+  check('J4 用户原始登录的新会话不受影响', afterB.includes('B_raw_newlogin'));
 
-await page.evaluate(() => chrome.cookies.set({ url: 'https://example.com/', name: 'S_login_session', value: 'v1-accountA' }));
-await sleep(1200);
-const afterEvict = (await jar()).map((c) => c.name).sort();
-console.log(`J3 重入的扩展会话被持续驱逐: ${afterEvict.includes('S_login_session') ? '✖' : '✔'}`);
-
-await page.evaluate(() => chrome.cookies.set({ url: 'https://example.com/', name: 'B_raw_newlogin', value: 'v2-userB' }));
-await sleep(1200);
-const afterB = (await jar()).map((c) => c.name).sort();
-console.log(`J4 用户原始登录的新会话不受影响: ${afterB.includes('B_raw_newlogin') ? '✔' : '✖'}`);
-
-// 取诊断输出
-const diag = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'ql.diag' }))).result.data.parallel;
-const hasToken = diag.tokenAccounts?.includes(acc.id);
-console.log(`J5 账号 token/快照正常捕获: ${hasToken ? '✔' : '✖'}`);
-
-await ctx.close();
-const pass = ['J1', 'J2', 'J3', 'J4', 'J5'].every(Boolean);
-console.log(pass ? '=== 5/5 全部通过 ===' : '=== 存在失败 ===');
+  const diag = (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'ql.diag' }))).result.data.parallel;
+  const hasToken = diag.tokens?.some((t) => t.id === acc.id && t.hasToken) === true;
+  check('J5 账号 token/快照正常捕获', hasToken);
+} finally {
+  await ctx?.close().catch(() => undefined);
+  await cloud?.close().catch(() => undefined);
+  origin.close();
+}
+console.log(`=== ${results.filter(Boolean).length}/${results.length} 通过 ===`);
+process.exitCode = results.every(Boolean) ? 0 : 1;

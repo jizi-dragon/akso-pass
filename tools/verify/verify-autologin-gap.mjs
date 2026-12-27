@@ -1,41 +1,9 @@
-// 填表值进 DOM 但状态空
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
+// 填表值进 DOM 但状态空：真实登录夹具 + par.open 的待登录凭据，验证延迟挂载密码监听不会丢模型值。
 import http from 'node:http';
-import { fileURLToPath } from 'node:url';
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SRC_DIST = process.env.PROBE_DIST ? path.resolve(ROOT, process.env.PROBE_DIST) : path.join(ROOT, 'dist');
 // 密码监听器晚挂毫秒数
 const PWD_DELAY = Number(process.env.PWD_DELAY || 1200);
-const DIST = path.join(ROOT, 'tmp', 'autologin-gap-dist');
-const USD = path.join(ROOT, 'tmp', 'autologin-gap-profile');
-
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  for (const d of fs.readdirSync(mp).filter((x) => /^chromium/i.test(x)).sort().reverse()) {
-    for (const sub of ['chrome-win64', 'chrome-win']) {
-      const p = path.join(mp, d, sub, 'chrome.exe');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-function extensionIdFromKey(keyB64) {
-  const hash = createHash('sha256').update(Buffer.from(keyB64, 'base64')).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
-
-fs.rmSync(DIST, { recursive: true, force: true });
-fs.cpSync(SRC_DIST, DIST, { recursive: true });
-const mf = JSON.parse(fs.readFileSync(path.join(DIST, 'manifest.json'), 'utf8'));
-mf.host_permissions = ['*://127.0.0.1/*'];
-fs.writeFileSync(path.join(DIST, 'manifest.json'), JSON.stringify(mf, null, 2));
-const extId = extensionIdFromKey(mf.key);
-console.log(`dist=${path.basename(SRC_DIST)} extId=${extId}`);
 
 // 假登录页 HTML
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>登录</title>
@@ -141,50 +109,21 @@ const port = server.address().port;
 origin = `http://127.0.0.1:${port}`;
 console.log(`fake login: ${origin}/login`);
 
-fs.rmSync(USD, { recursive: true, force: true });
-const ctx = await chromium.launchPersistentContext(USD, {
-  executablePath: findPwChromium(),
-  headless: true,
-  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run'],
+const { context: ctx, page: ext, cloud } = await prepareSignedInPass({
+  name: 'autologin-gap',
+  hostPermissions: ['*://127.0.0.1/*', 'https://www.dragonrain.top/*'],
 });
 const errors = [];
 ctx.on('page', (p) => p.on('pageerror', (e) => errors.push(String(e).slice(0, 120))));
 
-await new Promise((r) => setTimeout(r, 1500));
-const ext = await ctx.newPage();
-for (let i = 0; i < 4; i++) {
-  try {
-    await ext.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`, { timeout: 8000 });
-    break;
-  } catch (e) {
-
-    if (i === 3) throw e;
-    await new Promise((r) => setTimeout(r, 800));
-  }
-}
-await ext.waitForTimeout(600);
-
-// 造页签并写绑定
-const opened = await ext.evaluate(() => chrome.tabs.create({ url: 'about:blank', active: true }));
+// 走真实 par.create → par.open 路径：授权、隐私同意、待登录凭据都由扩展自己准备。
 const host = `127.0.0.1:${port}`;
-await ext.evaluate(async ([tabId, host]) => {
-  await chrome.storage.session.set({
-    'ql:parTabBindings': { [String(tabId)]: { accountId: 'probeA', host } },
-    ['sb:pendingAutoLogins:' + tabId]: { username: 'probe-user', password: 'probe-pass', at: Date.now() },
-  });
-}, [opened.id, host]);
-// 关掉 SW target 让它重启
-const cdp = await ctx.browser().newBrowserCDPSession();
-const { targetInfos } = await cdp.send('Target.getTargets');
-const swInfos = targetInfos.filter((t) => t.type === 'service_worker' || /background\.js/.test(t.url));
-
-for (const t of swInfos) {
-  if (!/background\.js/.test(t.url)) continue;
-  await cdp.send('Target.closeTarget', { targetId: t.targetId }).catch(() => undefined);
-}
-await new Promise((r) => setTimeout(r, 1200));
-
-await ext.evaluate(([tabId, origin]) => chrome.tabs.update(tabId, { url: origin + '/login' }), [opened.id, origin]);
+const created = await ext.evaluate((siteHost) => chrome.runtime.sendMessage({
+  kind: 'par.create', siteHost, tabName: '延迟挂监听复现', username: 'probe-user', password: 'probe-pass', open: false,
+}), host);
+if (!created?.result?.ok) throw new Error(`建测试账号失败: ${JSON.stringify(created)}`);
+const opened = await ext.evaluate((id) => chrome.runtime.sendMessage({ kind: 'par.open', id }), created.result.data.id);
+if (!opened?.result?.ok) throw new Error(`打开测试账号失败: ${JSON.stringify(opened)}`);
 
 let target = null;
 for (let i = 0; i < 40; i++) {
@@ -230,5 +169,6 @@ ok(!/请输入密码/.test(probe.errText), 'E 没有出现「请输入密码」'
 console.log(`\n=== ${fail.length === 0 ? '全部通过' : fail.length + ' 项失败: ' + fail.join(' / ')} ===`);
 if (errors.length) console.log('pageerror: ' + JSON.stringify(errors.slice(0, 5)));
 await ctx.close();
+await cloud.close();
 server.close();
 process.exit(fail.length ? 1 : 0);

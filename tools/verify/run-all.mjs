@@ -61,7 +61,8 @@ function assertRoster() {
   const actually = new Set();
   for (const f of all) {
     const src = fs.readFileSync(path.join(HERE, f), 'utf8');
-    if (/playwright-core|from\s+['"]playwright/.test(src)) actually.add(f);
+    // 统一夹具封装了 playwright-core；直接导入夹具与直接导入 playwright 都算浏览器脚本。
+    if (/playwright-core|from\s+['"]playwright|_lib\/browser-fixture/.test(src)) actually.add(f);
   }
   const missing = [...actually].filter((f) => !BROWSER_SCRIPTS.has(f));
   const extra = [...BROWSER_SCRIPTS].filter((f) => !actually.has(f) && all.includes(f));

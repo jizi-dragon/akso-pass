@@ -1,48 +1,11 @@
 // 自动登录自愈式提交
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-const mfPath = path.join(DIST, 'manifest.json');
-const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-mf.host_permissions = ['*://example.com/*'];
-fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
-
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  const dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  for (const d of dirs) {
-    for (const sub of ['chrome-win64', 'chrome-win']) {
-      const p = path.join(mp, d, sub, 'chrome.exe');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-function extensionIdFromKey(keyB64) {
-  const der = Buffer.from(keyB64, 'base64');
-  const hash = createHash('sha256').update(der).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
-const manifest = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-const extId = extensionIdFromKey(manifest.key);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${name}: ${ok ? '✔' : '✖'}${extra ? ' ' + extra : ''}`); };
 
-const profile = path.join(ROOT, 'tmp', 'ui-autologin');
-try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
-const ctx = await chromium.launchPersistentContext(profile, {
-  executablePath: findPwChromium(),
-  headless: true,
-  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run'],
-});
-const page = await ctx.newPage();
+const { context: ctx, page, cloud } = await prepareSignedInPass({ name: 'autologin' });
 const consoleLogs = [];
 const hookLogs = (p) => {
   p.on('console', (m) => { const t = m.text(); if (t.includes('[ql-auto]') || m.type() === 'error') consoleLogs.push(`[${m.type()}] ${t.slice(0, 160)}`); });
@@ -50,7 +13,6 @@ const hookLogs = (p) => {
 };
 hookLogs(page);
 ctx.on('page', hookLogs);
-await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
 await page.waitForTimeout(800);
 
 const waitExamplePage = async () => {
@@ -132,5 +94,6 @@ const afterUser = await tab2.evaluate(() => document.querySelector('input[type=t
 check('B1 用户手动键入后自动流程让位（用户输入保留，不被自动值覆盖）', afterUser.includes('my-own-name'), `值=${afterUser}`);
 
 await ctx.close();
+await cloud.close();
 console.log(`页面错误/警告: ${consoleLogs.length ? JSON.stringify(consoleLogs.slice(0, 60), null, 1) : '无'}`);
 console.log(`=== ${results.filter(Boolean).length}/${results.length} 通过 ===`);

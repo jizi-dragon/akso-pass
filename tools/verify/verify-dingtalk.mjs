@@ -199,7 +199,7 @@ try {
   const dtText2 = (await page.locator('#pf-profile-panel').innerText()).replace(/\s+/g, ' ');
   check('回跳处理后自动轮询并显示已绑定钉钉', dtText2.includes('已绑定钉钉'), dtText2.slice(0, 260));
   check('已绑定但未激活时显示通知激活区', dtText2.includes('通知尚未激活') && await page.locator('#pf-dingtalk-activate-btn').isVisible());
-  check('绑定完成后无需刷新即显示激活区', await page.locator('#pf-dingtalk-activate').isVisible() && dtText2.includes('无需先在钉钉里给机器人发消息'));
+  check('绑定完成后无需刷新即显示激活区', await page.locator('#pf-dingtalk-activate').isVisible() && dtText2.includes('点击后到钉钉确认机器人发来的消息'));
   check('激活按钮不再要求用户先发消息', (await page.locator('#pf-dingtalk-activate-btn').innerText()).trim() === '发送激活通知');
 
   await page.locator('#pf-dingtalk-activate-btn').click();

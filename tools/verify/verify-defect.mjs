@@ -1,37 +1,5 @@
 // v3.10.4 缺陷验证
-import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIST = path.join(ROOT, 'dist');
-
-const mfPath = path.join(DIST, 'manifest.json');
-const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-mf.host_permissions = ['*://example.com/*'];
-fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
-
-function findPwChromium() {
-  const mp = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
-  const dirs = fs.readdirSync(mp).filter((d) => /^chromium/i.test(d)).sort().reverse();
-  for (const d of dirs) {
-    for (const sub of ['chrome-win64', 'chrome-win']) {
-      const p = path.join(mp, d, sub, 'chrome.exe');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-function extensionIdFromKey(keyB64) {
-  const der = Buffer.from(keyB64, 'base64');
-  const hash = createHash('sha256').update(der).digest('hex');
-  return [...hash.slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-}
-const manifest = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-const extId = extensionIdFromKey(manifest.key);
+import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
 
 const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 const JWT_A = `h.${b64url({ uid: 1, username: 'alice' })}.sA`;
@@ -40,15 +8,7 @@ const JWT_C = `h.${b64url({ uid: 3, username: 'carol' })}.sC`; // 异账号
 const USER_A = JSON.stringify({ username: 'alice', uid: 1 });
 const USER_B = JSON.stringify({ username: 'bob', uid: 2 });
 
-const profile = path.join(ROOT, 'tmp', 'ui-defect4');
-try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
-const ctx = await chromium.launchPersistentContext(profile, {
-  executablePath: findPwChromium(),
-  headless: true,
-  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run'],
-});
-const page = await ctx.newPage();
-await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
+const { context: ctx, page, cloud } = await prepareSignedInPass({ name: 'defect' });
 await page.waitForTimeout(800);
 const diag = async () => (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'ql.diag' })))?.result?.data?.parallel;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -77,10 +37,19 @@ await tab2.waitForLoadState('domcontentloaded').catch(() => undefined);
 await sleep(1800);
 check('S1 平台弹窗子页签保持继承（配置弹窗场景不受影响）', (await diag()).bindings.length === 2);
 
-await tab2.goto('https://example.com/login', { waitUntil: 'domcontentloaded' }).catch(() => undefined);
-await sleep(2200); // onNavigation → unbind + reload
+// 继承页签落到登录路径时，先重灌种子并保留绑定；同一页签最多宽限 2 次。
+// 第三次会解绑并 reload；若 opener 仍有绑定，reload 的 hello 会按兜底候选重新收编，
+// 所以对外可见结果仍是绑定（不能只看“最终未绑定”来断言宽限次数）。
+for (let attempt = 1; attempt <= 2; attempt++) {
+  await tab2.goto(`https://example.com/login?grace=${attempt}`, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
+  await sleep(1800);
+  const grace = await diag();
+  check(`S2a 继承页签落登录页第 ${attempt} 次：在宽限内保留绑定并重灌种子`, grace.bindings.length === 2, `bindings=${JSON.stringify(grace.bindings.map((b) => b.t))}`);
+}
+await tab2.goto('https://example.com/login?grace=3', { waitUntil: 'domcontentloaded' }).catch(() => undefined);
+await sleep(2500); // 第三次 onNavigation → unbind + reload；仍有绑定的 opener 可触发 hello 兜底收编
 const d3 = await diag();
-check('S2 继承页签进入登录页即自动解绑（转原始，先于账密输入）', d3.bindings.length === 1, `bindings=${JSON.stringify(d3.bindings.map((b) => b.t))}`);
+check('S2 超出宽限后仍能恢复绑定（解绑后由 hello 兜底收编）', d3.bindings.length === 2 && d3.bindings.some((b) => b.t === d3.bindings[0].t) && d3.bindings.some((b) => b.t !== d3.bindings[0].t), `bindings=${JSON.stringify(d3.bindings.map((b) => b.t))}`);
 
 /* 4. 用户在该（现为原始）页签正常登录 B：原生写入 */
 let rawMode = false;
@@ -100,13 +69,13 @@ check('D2 A 的快照 token 未被 B 污染', tok4?.hasToken === true);
 await tab1.evaluate((t) => localStorage.setItem('__auth_token__', t), JWT_A_ROT);
 await sleep(1200);
 const d5 = await diag();
-check('D3 同账号 token 轮换正常更新（不误判叛逃）', d5.bindings.length === 1 && d5.bindings[0].t === d3.bindings[0].t);
+check('D3 同账号 token 轮换正常更新（不误判叛逃）', d5.bindings.length === 2 && d5.bindings.some((b) => b.t === d3.bindings[0].t));
 
 await tab1.evaluate((t) => localStorage.setItem('__auth_token__', t), JWT_C);
 await sleep(2500);
 const d6 = await diag();
 const tok6 = (d6.tokens ?? []).find((x) => x.id === acc.id);
-check('S3 原始绑定页签内异账号登录 → 叛逃解绑', d6.bindings.length === 0, `bindings=${JSON.stringify(d6.bindings.map((b) => b.t))}`);
+check('S3 绑定页签内异账号登录 → 仅该页签叛逃解绑', d6.bindings.length === 1 && !d6.bindings.some((b) => b.t === d3.bindings[0].t), `bindings=${JSON.stringify(d6.bindings.map((b) => b.t))}`);
 check('D4 快照 token 未被异账号污染（护栏保留）', tok6?.hasToken === true);
 
 /* 7. 关光页签重开 A：打开即愈 */
@@ -117,4 +86,6 @@ const reopenedUser = await tabR.evaluate(() => localStorage.getItem('__auth_user
 check('D5 重开 A 无残留用户身份（打开即愈）', reopenedUser === null || reopenedUser.includes('alice'), `user=${JSON.stringify(reopenedUser)}`);
 
 await ctx.close();
+await cloud.close();
 console.log(`=== ${results.filter(Boolean).length}/${results.length} 通过 ===`);
+process.exitCode = results.every(Boolean) ? 0 : 1;
