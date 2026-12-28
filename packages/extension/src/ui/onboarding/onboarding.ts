@@ -1,6 +1,6 @@
 // 隐私告知与同意页：只有用户主动点击同意后才保存同意并动态启用站点内容脚本。
 import { EXT_VERSION } from '../../shared/constants';
-import { acceptPrivacyConsent, hasCurrentPrivacyConsent, loadPrivacyConsent, PRIVACY_CONSENT_KEY, PRIVACY_POLICY_URL, revokePrivacyConsent, clearMemorySecrets } from '../../shared/privacy-consent';
+import { acceptPrivacyConsent, loadPrivacyConsent, PRIVACY_CONSENT_KEY, PRIVACY_POLICY_URL, revokePrivacyConsent, clearMemorySecrets } from '../../shared/privacy-consent';
 
 function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -31,7 +31,7 @@ function fmt(at: number): string {
 
 async function render(): Promise<void> {
   const consent = await loadPrivacyConsent();
-  const current = consent.accepted && (await hasCurrentPrivacyConsent());
+  const current = consent.accepted;
   acceptedPanel.classList.toggle('hidden', !current);
   firstConsent.classList.toggle('hidden', current);
   if (current) acceptedAt.textContent = fmt(consent.acceptedAt);

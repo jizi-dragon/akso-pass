@@ -23,7 +23,7 @@ function assert(condition, message) {
   if (!condition) throw new Error(message)
 }
 
-if (!args.includes('--no-pack')) execSync('npm run pack -- --keep-key', { cwd: ROOT, stdio: 'inherit' })
+if (!args.includes('--no-pack')) execSync('npm run pack', { cwd: ROOT, stdio: 'inherit' })
 
 const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
 const zipName = `${PRODUCT}-${version}.zip`

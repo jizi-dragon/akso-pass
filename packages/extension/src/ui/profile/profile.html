@@ -345,7 +345,7 @@
             <div class="pf-admin-head">
               <div>
                 <h4>管理员控制台</h4>
-                <p class="pf-field-hint">维护 Akso Cloud 用户、发信、更新公告、问题反馈与审计记录。仅管理员账号可进入。</p>
+                <p class="pf-field-hint">维护 Akso Cloud 用户、发信、更新公告与审计记录。仅管理员账号可进入。</p>
               </div>
               <button id="pf-admin-refresh" class="pf-btn" type="button">刷新当前页</button>
             </div>
@@ -353,7 +353,6 @@
               <button class="pf-admin-navbtn is-active" type="button" role="tab" aria-selected="true" aria-controls="pf-admin-users" data-admin-section="users">用户</button>
               <button class="pf-admin-navbtn" type="button" role="tab" aria-selected="false" aria-controls="pf-admin-mail" data-admin-section="mail">发信</button>
               <button class="pf-admin-navbtn" type="button" role="tab" aria-selected="false" aria-controls="pf-admin-announcements" data-admin-section="announcements">更新公告</button>
-              <button class="pf-admin-navbtn" type="button" role="tab" aria-selected="false" aria-controls="pf-admin-feedback" data-admin-section="feedback">问题反馈</button>
               <button class="pf-admin-navbtn" type="button" role="tab" aria-selected="false" aria-controls="pf-admin-audit" data-admin-section="audit">审计</button>
             </div>
             <p id="pf-admin-notice" class="pf-form-status pf-admin-notice" role="status" aria-live="polite" hidden></p>
@@ -441,11 +440,6 @@
                 </div>
                 <p id="pf-admin-ann-empty" class="pf-admin-empty" hidden>暂无公告。</p>
               </div>
-            </div>
-
-            <div id="pf-admin-feedback" class="pf-admin-section" role="tabpanel" aria-label="问题反馈" hidden>
-              <p class="pf-field-hint">客户端提交的问题反馈。只有标记状态会修改记录。</p>
-              <div id="pf-admin-feedback-list" class="pf-admin-feedback-list"></div>
             </div>
 
             <div id="pf-admin-audit" class="pf-admin-section" role="tabpanel" aria-label="管理审计" hidden>

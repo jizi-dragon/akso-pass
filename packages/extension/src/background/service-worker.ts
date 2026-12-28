@@ -124,7 +124,7 @@ import {
   getCloudAuth,
   invalidateCloudCache,
 } from './core/cloud-store';
-import { cloudAdminAccess, cloudAdminFeedbackImage, cloudAdminRequest } from './core/cloud-admin';
+import { cloudAdminAccess, cloudAdminRequest } from './core/cloud-admin';
 import {
   activateDingTalk,
   ackDingTalkBind,
@@ -798,10 +798,6 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     case 'cloud.admin.request': {
       const r = await tryRun(() => cloudAdminRequest(req.method, req.path, req.body));
       return { kind: 'cloud.admin.request', result: r };
-    }
-    case 'cloud.admin.feedbackImage': {
-      const r = await tryRun(() => cloudAdminFeedbackImage(req.imageId));
-      return { kind: 'cloud.admin.feedbackImage', result: r };
     }
     //
     //   一句"点了没反应"背后**没有任何线索**。

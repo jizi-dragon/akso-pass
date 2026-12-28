@@ -347,7 +347,7 @@ try {
   s = await snap();
   check('清除后重新加载仍为“未配置”，页面不会冒出旧提醒', s.state === '未配置' && !s.hasLostBanner && s.clearDisabled);
 
-  // I. 隐私政策版本升级：旧同意不再有效，但本机 Key 不被误清
+  // I. 隐私政策版本升级：既有同意继续有效，不再弹窗，本机 Key 不被误清
   await reset({
     'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-23', acceptedAt: 1 },
     [LLM]: { api_key: persistedKey, model: 'deepseek-flash' },
@@ -355,8 +355,8 @@ try {
   await reload();
   s = await snap();
   st = await storage();
-  check('隐私政策升至 2026-12-25：旧同意需重新确认，但本机已保存的 Key 不被误清',
-    s.consentVisible && s.state.startsWith('已配置') && st.local[LLM]?.api_key === persistedKey);
+  check('隐私政策版本升级不再次征求同意，且本机已保存的 Key 不被误清',
+    !s.consentVisible && s.state.startsWith('已配置') && st.local[LLM]?.api_key === persistedKey);
 } finally {
   if (ctx) await ctx.close().catch(() => {});
   fs.rmSync(profile, { recursive: true, force: true });

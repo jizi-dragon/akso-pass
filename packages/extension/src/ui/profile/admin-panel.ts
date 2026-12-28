@@ -3,7 +3,7 @@ import { send } from '../send';
 
 export const PROFILE_AUTH_VIEW_EVENT = 'pf-auth-view-change';
 
-type AdminSection = 'users' | 'mail' | 'announcements' | 'feedback' | 'audit';
+type AdminSection = 'users' | 'mail' | 'announcements' | 'audit';
 type AdminMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 type FeedbackKind = 'info' | 'ok' | 'error';
 
@@ -74,21 +74,6 @@ interface AnnouncementListResponse {
 interface AnnouncementReply {
   entry: Announcement;
   notify: { status: string; sent?: number; failed?: number; error?: string };
-}
-
-interface FeedbackEntry {
-  id: string;
-  body: string;
-  status: string;
-  createdAt: number;
-  imageIds?: string[];
-  user?: { id?: string; email?: string; displayName?: string };
-  dingtalk?: { bound?: boolean; userId?: string; unionId?: string; activated?: boolean };
-}
-
-interface FeedbackListResponse {
-  count: number;
-  entries: FeedbackEntry[];
 }
 
 interface AuditEntry {
@@ -202,7 +187,6 @@ const annFeedbackEl = el<HTMLElement>('pf-admin-ann-feedback');
 const annSubmitBtn = el<HTMLButtonElement>('pf-admin-ann-submit');
 const annRowsEl = el<HTMLTableSectionElement>('pf-admin-ann-rows');
 const annEmptyEl = el<HTMLElement>('pf-admin-ann-empty');
-const feedbackListEl = el<HTMLElement>('pf-admin-feedback-list');
 const auditRowsEl = el<HTMLTableSectionElement>('pf-admin-audit-rows');
 const auditEmptyEl = el<HTMLElement>('pf-admin-audit-empty');
 const sectionButtons = [...document.querySelectorAll<HTMLButtonElement>('.pf-admin-navbtn[data-admin-section]')];
@@ -210,7 +194,6 @@ const sectionEls: Record<AdminSection, HTMLElement> = {
   users: el<HTMLElement>('pf-admin-users'),
   mail: el<HTMLElement>('pf-admin-mail'),
   announcements: el<HTMLElement>('pf-admin-announcements'),
-  feedback: el<HTMLElement>('pf-admin-feedback'),
   audit: el<HTMLElement>('pf-admin-audit'),
 };
 
@@ -218,11 +201,9 @@ let adminAccessGeneration = 0;
 let isAdminSession = false;
 let currentSection: AdminSection = 'users';
 let allUsers: AdminUser[] = [];
-let feedbackEntries: FeedbackEntry[] = [];
 let usersGeneration = 0;
 let mailGeneration = 0;
 let announcementsGeneration = 0;
-let feedbackGeneration = 0;
 let auditGeneration = 0;
 let userMutationBusy = false;
 let mailBusy = false;
@@ -240,13 +221,6 @@ async function adminRequest<T>(method: AdminMethod, path: string, body?: unknown
   if (reply.kind !== 'cloud.admin.request') throw new Error('后台没有应答。');
   if (!reply.result.ok) throw new Error(reply.result.error || '管理端请求失败，请稍后重试。');
   return reply.result.data as T;
-}
-
-async function adminFeedbackImage(imageId: string): Promise<string> {
-  const reply = await send({ kind: 'cloud.admin.feedbackImage', imageId });
-  if (reply.kind !== 'cloud.admin.feedbackImage') throw new Error('后台没有应答。');
-  if (!reply.result.ok) throw new Error(reply.result.error || '图片加载失败。');
-  return reply.result.data.dataUrl;
 }
 
 function showNotice(message: string, kind: FeedbackKind = 'info'): void {
@@ -703,111 +677,6 @@ async function loadAnnouncements(): Promise<void> {
   }
 }
 
-function feedbackDingTalkText(entry: FeedbackEntry): string {
-  if (!entry.dingtalk?.bound) return '钉钉：未绑定';
-  const activated = entry.dingtalk.activated ? '已激活' : '未激活';
-  const userId = entry.dingtalk.userId ? ` · ${entry.dingtalk.userId}` : '';
-  return `钉钉：已绑定 · ${activated}${userId}`;
-}
-
-function renderFeedback(): void {
-  if (!feedbackEntries.length) {
-    feedbackListEl.innerHTML = '<p class="pf-admin-empty">还没有反馈。</p>';
-    return;
-  }
-  feedbackListEl.innerHTML = feedbackEntries.map((entry) => {
-    const imageIds = Array.isArray(entry.imageIds) ? entry.imageIds : [];
-    const open = entry.status === 'open';
-    const name = entry.user?.displayName || '未知用户';
-    const email = entry.user?.email || '—';
-    return `<article class="pf-admin-feedback-card">
-      <div class="pf-admin-feedback-head">
-        <div class="pf-admin-feedback-user"><strong>${escapeHtml(name)}</strong><span class="pf-admin-sub">${escapeHtml(email)}</span></div>
-        <span class="pf-admin-badge ${open ? 'is-warn' : 'is-ok'}">${open ? '未解决' : '已解决'}</span>
-      </div>
-      <p class="pf-admin-feedback-body">${escapeHtml(entry.body)}</p>
-      <p class="pf-admin-feedback-meta"><span>提交于 ${escapeHtml(formatTime(entry.createdAt))}</span><span>${escapeHtml(feedbackDingTalkText(entry))}</span></p>
-      ${imageIds.length ? `<div class="pf-admin-feedback-images">${imageIds.map((id) => `<button class="pf-admin-feedback-image" type="button" data-feedback-image-id="${escapeHtml(id)}" aria-label="查看反馈图片"><img alt="反馈图片" hidden /></button>`).join('')}</div>` : ''}
-      <div class="pf-admin-feedback-actions"><button class="pf-admin-link${open ? '' : ' is-danger'}" type="button" data-feedback-action="${escapeHtml(entry.id)}">${open ? '标记为已解决' : '重新打开'}</button></div>
-    </article>`;
-  }).join('');
-}
-
-async function hydrateFeedbackImages(generation: number): Promise<void> {
-  const buttons = [...feedbackListEl.querySelectorAll<HTMLButtonElement>('[data-feedback-image-id]')];
-  for (const button of buttons) {
-    if (generation !== feedbackGeneration || !isAdminSession) return;
-    const imageId = button.dataset.feedbackImageId;
-    const img = button.querySelector('img');
-    if (!imageId || !img) continue;
-    try {
-      const dataUrl = await adminFeedbackImage(imageId);
-      if (generation !== feedbackGeneration || !button.isConnected) continue;
-      img.src = dataUrl;
-      img.hidden = false;
-    } catch {
-      if (generation === feedbackGeneration && button.isConnected) {
-        const error = document.createElement('span');
-        error.className = 'pf-admin-feedback-image-error';
-        error.textContent = '图片不可用';
-        button.replaceWith(error);
-      }
-    }
-  }
-}
-
-async function loadFeedback(): Promise<void> {
-  const generation = ++feedbackGeneration;
-  feedbackListEl.innerHTML = '<p class="pf-admin-empty">正在加载反馈…</p>';
-  try {
-    const data = await adminRequest<FeedbackListResponse>('GET', '/api/admin/feedback');
-    if (generation !== feedbackGeneration || !isAdminSession) return;
-    feedbackEntries = Array.isArray(data.entries) ? data.entries : [];
-    renderFeedback();
-    void hydrateFeedbackImages(generation);
-  } catch (error) {
-    if (generation !== feedbackGeneration || !isAdminSession) return;
-    feedbackEntries = [];
-    feedbackListEl.innerHTML = '<p class="pf-admin-empty">问题反馈加载失败。</p>';
-    showNotice(errorText(error, '加载问题反馈失败，请稍后重试。'), 'error');
-  }
-}
-
-function openFeedbackImage(dataUrl: string): void {
-  const dialog = openAdminModal('反馈图片', '');
-  const preview = document.createElement('div');
-  preview.className = 'pf-admin-image-preview';
-  const image = document.createElement('img');
-  image.alt = '反馈图片';
-  image.src = dataUrl;
-  preview.append(image);
-  dialog.body.append(preview);
-  const actions = document.createElement('div');
-  actions.className = 'pf-admin-dialog-actions';
-  const done = document.createElement('button');
-  done.type = 'button';
-  done.className = 'pf-btn';
-  done.textContent = '关闭';
-  done.addEventListener('click', dialog.close);
-  actions.append(done);
-  dialog.body.append(actions);
-}
-
-async function changeFeedbackStatus(entryId: string, button: HTMLButtonElement): Promise<void> {
-  const entry = feedbackEntries.find((item) => item.id === entryId);
-  if (!entry || button.disabled) return;
-  const next = entry.status === 'open' ? 'resolved' : 'open';
-  button.disabled = true;
-  try {
-    await adminRequest('POST', `/api/admin/feedback/${encodeURIComponent(entryId)}/status`, { status: next });
-    showNotice(next === 'resolved' ? '反馈已标记为已解决。' : '反馈已重新打开。', 'ok');
-    await loadFeedback();
-  } catch (error) {
-    if (button.isConnected) button.disabled = false;
-    showNotice(errorText(error, '更新反馈状态失败，请稍后重试。'), 'error');
-  }
-}
-
 async function loadAudit(): Promise<void> {
   const generation = ++auditGeneration;
   try {
@@ -844,7 +713,6 @@ function loadCurrentSection(): Promise<void> {
     case 'users': return loadUsers();
     case 'mail': return loadMail();
     case 'announcements': return loadAnnouncements();
-    case 'feedback': return loadFeedback();
     case 'audit': return loadAudit();
   }
 }
@@ -895,7 +763,6 @@ function resetAdminView(): void {
   usersGeneration += 1;
   mailGeneration += 1;
   announcementsGeneration += 1;
-  feedbackGeneration += 1;
   auditGeneration += 1;
   activeModal?.close();
   navAdmin.hidden = true;
@@ -908,12 +775,10 @@ function resetAdminView(): void {
   document.title = '个人中心 · Akso Pass';
   adminPanel.hidden = true;
   allUsers = [];
-  feedbackEntries = [];
   statsEl.innerHTML = '';
   userRowsEl.innerHTML = '';
   mailRowsEl.innerHTML = '';
   annRowsEl.innerHTML = '';
-  feedbackListEl.innerHTML = '';
   auditRowsEl.innerHTML = '';
   usersEmptyEl.hidden = true;
   mailEmptyEl.hidden = true;
@@ -958,7 +823,7 @@ function bindEvents(): void {
   for (const button of sectionButtons) {
     button.addEventListener('click', () => {
       const next = button.dataset.adminSection;
-      if (next === 'users' || next === 'mail' || next === 'announcements' || next === 'feedback' || next === 'audit') {
+      if (next === 'users' || next === 'mail' || next === 'announcements' || next === 'audit') {
         selectSection(next);
       }
     });
@@ -1060,17 +925,6 @@ function bindEvents(): void {
         annSubmitBtn.textContent = '发布并通知';
       }
     })();
-  });
-  feedbackListEl.addEventListener('click', (event) => {
-    const target = event.target as HTMLElement;
-    const imageButton = target.closest<HTMLButtonElement>('button[data-feedback-image-id]');
-    if (imageButton) {
-      const src = imageButton.querySelector('img')?.src;
-      if (src) openFeedbackImage(src);
-      return;
-    }
-    const actionButton = target.closest<HTMLButtonElement>('button[data-feedback-action]');
-    if (actionButton) void changeFeedbackStatus(actionButton.dataset.feedbackAction ?? '', actionButton);
   });
   window.addEventListener(PROFILE_AUTH_VIEW_EVENT, (event) => {
     const detail = (event as CustomEvent<string>).detail;

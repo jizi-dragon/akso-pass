@@ -1,4 +1,5 @@
 // 隐私告知与同意：在用户明确同意前，扩展不启用可选内容脚本与联网翻译。
+// 同意一次即长期有效；后续协议更新不再要求重复同意，只在页面展示最新版本供查看。
 
 export const PRIVACY_CONSENT_KEY = 'ql:privacyConsent';
 export const PRIVACY_POLICY_VERSION = '2026-12-25';
@@ -43,7 +44,8 @@ export async function hasCurrentPrivacyConsent(
   area: chrome.storage.StorageArea = chrome.storage.local,
 ): Promise<boolean> {
   const consent = await loadPrivacyConsent(area);
-  return consent.accepted && consent.policyVersion === PRIVACY_POLICY_VERSION;
+  // policyVersion 只记录同意时的协议版本，不再作为是否已同意的门槛。
+  return consent.accepted;
 }
 
 export async function acceptPrivacyConsent(

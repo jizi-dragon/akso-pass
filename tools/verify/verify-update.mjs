@@ -228,6 +228,19 @@ check('安装前强制刷新云端清单、再申请下载地址（避免旧大�
 check('刷新后已是最新时不下载并恢复空闲态',
   installSource.includes("if (!hasNewerRelease(freshRelease))") && installSource.includes("当前已是最新版本，无需更新。"));
 
+console.log('=== 更新后扩展 ID 与默认快捷键 ===');
+const packSource = readFileSync(join(ROOT, 'scripts/pack-release.mjs'), 'utf8');
+const releaseManifest = JSON.parse(readFileSync(join(ROOT, 'packages/extension/manifest.json'), 'utf8'));
+const requiredDefaultCommands = ['quick-wheel', 'quick-status', 'quick-favorites', 'translate-input'];
+check('发布包构建强制校验 manifest.key 与四个默认快捷键',
+  packSource.includes('assertUpdateIdentity(manifest)')
+  && packSource.includes("typeof manifest.key !== 'string'")
+  && packSource.includes('REQUIRED_DEFAULT_COMMANDS')
+  && !packSource.includes('delete manifest.key'));
+check('源 manifest 声明稳定 key 与四个默认快捷键',
+  typeof releaseManifest.key === 'string' && releaseManifest.key.length > 0
+  && requiredDefaultCommands.every((name) => Boolean(releaseManifest.commands?.[name]?.suggested_key?.default)));
+
 const passed = results.filter(Boolean).length;
 console.log(`\n=== 汇总：${passed}/${results.length} 通过 ===`);
 if (passed !== results.length) process.exit(1);

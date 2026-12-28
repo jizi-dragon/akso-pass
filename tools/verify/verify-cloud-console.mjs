@@ -40,8 +40,6 @@ const adminUser = { id: 'u-admin', email: 'admin@example.com', displayName: '管
 const normalUser = { id: 'u-user', email: 'member@example.com', displayName: '普通用户', role: 'user', status: 'active', sites: 0, accounts: 0, sessions: 1, createdAt: 1766800000000 };
 let users = [{ ...adminUser }, { ...normalUser }];
 let announcements = [{ id: 'ann1', weekStart: '2026-12-14', project: 'akso-pass', version: '4.9.26', title: '既有公告', summary: '', items: ['改动'], link: '', notifyStatus: 'skipped', publishedAt: 1766800000000 }];
-let feedback = [{ id: 'fb1', body: '管理台里的反馈正文', status: 'open', createdAt: 1766800000000, imageIds: ['img1'], user: { displayName: '反馈人', email: 'fb@example.com' }, dingtalk: { bound: true, activated: true, userId: 'ding-user-1' } }];
-const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WlN2V0AAAAASUVORK5CYII=';
 const projects = [{ id: 'p1', name: '项目甲', note: '', siteCount: 1, accountCount: 1, sortOrder: 0 }];
 const sites = [{ id: 's1', host: 'a.example.com', name: '站点甲', displayName: '站点甲', baseUrl: 'https://a.example.com', note: '', kind: '', projectId: 'p1', projectName: '项目甲', accountCount: 1 }];
 const boxes = [{ name: '甲一', isDefault: false, disabled: false, autoDisabled: false, count: 1, renameable: true, deletable: true, bindable: true, siteId: '', siteName: '', projectId: 'p1', projectName: '项目甲', sortOrder: 0 }, { name: '默认盒子', isDefault: true, disabled: true, autoDisabled: true, count: 0, renameable: false, deletable: false, bindable: false, siteId: '', siteName: '', projectId: '', projectName: '', sortOrder: 0 }];
@@ -92,10 +90,6 @@ const server = http.createServer((req, res) => {
       announcements = [entry, ...announcements];
       return json(200, { entry, notify: { status: 'skipped' } });
     }
-    if (u.pathname === '/api/admin/feedback' && req.method === 'GET') return json(200, { count: feedback.length, entries: feedback });
-    m = u.pathname.match(/^\/api\/admin\/feedback\/([^/]+)\/status$/);
-    if (m && req.method === 'POST') { feedback[0].status = body.status; return json(200, { ok: true }); }
-    if (u.pathname === '/api/feedback/images/img1') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(Buffer.from(tinyPng, 'base64')); }
     if (u.pathname === '/api/accounts/a1/password' && req.method === 'POST') {
       if (body?.password !== 'cloud-login-pass') return json(403, { detail: 'akso-cloud 登录密码不正确' });
       return json(200, { username: 'alice', password: 'Platform#Secret9' });
@@ -311,16 +305,9 @@ try {
   check('公告请求包含表单内容', annHit?.body.project === 'akso-cloud' && annHit?.body.items?.length === 2 && annHit?.body.link === 'https://github.com/example/notes');
   await page.screenshot({ path: path.join(TMP, 'cloud-console-admin.png') }).catch(() => {});
 
-  await page.click('[data-admin-section=feedback]');
-  await until(async () => (await page.locator('.pf-admin-feedback-card').count()) === 1);
-  check('反馈清单含正文、钉钉信息与已加载图片', (await page.locator('.pf-admin-feedback-card').innerText()).includes('管理台里的反馈正文') && (await page.locator('.pf-admin-feedback-card img').count()) === 1 && await until(async () => (await page.locator('.pf-admin-feedback-card img').getAttribute('src') || '').startsWith('data:image/png')));
-  await page.locator('.pf-admin-feedback-card img').click();
-  await until(async () => (await page.locator('.pf-admin-modal h3').last().innerText()).includes('反馈图片'));
-  check('反馈图片可放大预览', (await page.locator('.pf-admin-modal img').count()) === 1);
-  await page.locator('.pf-admin-modal').last().locator('button').filter({ hasText: '关闭' }).click();
-  await until(async () => (await page.locator('.pf-admin-modal').count()) === 0);
-  await page.locator('.pf-admin-feedback-card button[data-feedback-action]').click();
-  check('反馈状态可切换并刷新', await until(async () => feedback[0].status === 'resolved' && (await page.locator('.pf-admin-feedback-card').innerText()).includes('已解决')) && hits.some((x) => x.path === '/api/admin/feedback/fb1/status' && x.body?.status === 'resolved'));
+  check('管理台不再提供问题反馈入口',
+    (await page.locator('[data-admin-section=feedback]').count()) === 0
+    && (await page.locator('#pf-admin-feedback').count()) === 0);
 
   await page.click('[data-admin-section=audit]');
   check('审计页签读取并展示日志', await until(async () => (await page.locator('#pf-admin-audit-rows').innerText()).includes('user.create')));

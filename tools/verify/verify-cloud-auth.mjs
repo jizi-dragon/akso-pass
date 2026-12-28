@@ -169,9 +169,9 @@ check('清凭据不动 local 站点授权、统计与隐私同意记录（不误
 check('撤回同意同时清掉旧版 DeepSeek 提醒标记（不留失效提示）', !('ql:llmKeyMemory' in local.__data));
 
 const pv = freshConsent();
-check('隐私政策版本已升为 2026-12-25（旧同意需重新确认）', pv.PRIVACY_POLICY_VERSION === '2026-12-25');
+check('隐私政策版本已记录为 2026-12-25', pv.PRIVACY_POLICY_VERSION === '2026-12-25');
 resetAreas({ 'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-23', acceptedAt: 123 } });
-check('2026-12-23 的旧隐私同意不再视为当前有效', (await pv.hasCurrentPrivacyConsent(local)) === false);
+check('旧版本隐私同意仍视为有效（同意一次长期有效）', (await pv.hasCurrentPrivacyConsent(local)) === true);
 await pv.acceptPrivacyConsent(local);
 check('重新同意后记录新版本，当前同意有效', (await pv.hasCurrentPrivacyConsent(local)) === true && local.__data['ql:privacyConsent'].policyVersion === '2026-12-25');
 

@@ -1,6 +1,6 @@
 # 安全模型与残余风险
 
-适用版本：**v4.9.30**（4.9.30 恢复扩展内自更新与 `alarms`、发布清单和对象存储主机权限，更新内容仅登录后显示、下载前强制刷新云端清单；4.9.24 Alt+Q 键位改为 A/D 在当前项目内循环切换盒子、W/S 循环切换项目；4.9.23 修复未授权站点 Alt+Q 等待授权时轮盘提前失焦关闭的问题，并支持一键授权所有站点；4.9.14 起按用户要求将 DeepSeek API Key 恢复保存在本机扩展存储，更新或重启后保留）。本文回答三个问题：**保护什么**、
+适用版本：**v4.9.33**（4.9.33 隐私同意一次长期有效，后续更新不再重复弹窗；翻译总开关默认开启，悬浮图标与点图标填充仍默认关闭；移除问题反馈管理模块；发布包强制保留 `manifest.key` 与默认快捷键声明。4.9.30 恢复扩展内自更新与 `alarms`、发布清单和对象存储主机权限；4.9.14 起按用户要求将 DeepSeek API Key 恢复保存在本机扩展存储，更新或重启后保留）。本文回答三个问题：**保护什么**、
 **防谁**、**哪些风险是有意接受而不是漏修**。改动涉及信任边界时，请同步更新本文与
 `tools/verify/verify-frameisolation.mjs` 的对应断言；权限、隐私同意与内存存储边界另见第四节之后的
 「4.9.1 隐私与权限基线」。
@@ -18,7 +18,7 @@
 | 待自动填写的账号凭据 | 仅 Service Worker 内存（旧 `session` 残留启动时读取一次即删） | 短暂获取平台登录态 |
 | DeepSeek API Key | `chrome.storage.local` 的 `ql:llmSettings`（仅本机、不参与浏览器账号同步；4.9.14 起按用户要求持久化，扩展更新/重载/重启后保留；点「清除 Key」、撤回同意或卸载清除） | 第三方模型调用额度 / API Key 泄露 |
 | 翻译历史 | `chrome.storage.session`（仅内存会话；不落盘、不同步、退出浏览器清除） | 翻译文本泄露 |
-| 页面/剪贴板文本 | 仅在隐私告知同意且用户开启翻译后、由用户主动触发时，发往所选第三方引擎 | 业务数据外泄 |
+| 页面/剪贴板文本 | 仅在同意隐私告知且翻译总开关开启（默认开启，可关闭）后、由用户主动触发时，发往所选第三方引擎 | 业务数据外泄 |
 | 设备指纹、账号只读快照（不含口令） | `chrome.storage.local` / IndexedDB | 关联与画像，风险较低 |
 
 ## 二、信任边界
@@ -65,7 +65,7 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
 | SW 冷启后旧规则叠加，解绑后旧 token 仍被改写 | `restore()` 先整体摘除本扩展会话规则再按持久化重建（v4.2.39） | `verify-ruleidem`（浏览器） |
 | 云端请求走明文 / 权限 API 异常时放行 | https 闸门 + `hasHostAccess` fail-closed | F |
 | 未同意隐私告知或未授权站点仍被注入脚本 / 发起翻译 | 无静态 `content_scripts`；按同意 + 已授权具体 origin 动态注册；未同意时翻译请求与面板开关 fail-closed | `verify-permgates`、`verify-falsify-permgates`、`verify-load`、`verify-edge` |
-| 翻译、悬浮图标或点击填充在用户不知情时开启 | 总开关、悬浮图标、点图标填充全部默认关闭；仅用户显式开启后生效 | `verify-permgates`；`verify-user-docs` |
+| 未同意隐私或用户关闭后仍发生翻译 / 悬浮图标或点击填充在用户不知情时开启 | 未同意不注册翻译脚本且联网请求 fail-closed；同意后翻译总开关默认开启（可在面板关闭），悬浮图标与点图标填充仍默认关闭；仅用户显式开启对应子项后生效 | `verify-permgates`；`verify-user-docs` |
 | 自动截图借全站主机权限读取所有页面 | 改为 `activeTab` 临时授权 + 只录制用户点图标时选中的页签；事件按 `sender.tab`/`tabId`/`sessionId` 绑定，切到其他页签不接入 | `verify-shot` 45/45；`verify-falsify-shot` 12/12 |
 | 兄弟子域跨账号命中页面缓存 | 缓存分区按注册域（`app.example.com` ↔ `api.example.com`） | 人工/load |
 | 日志/取证里的令牌 | 通道级 `redact` + 裸 JWT 形状规则 | `verify-log-redaction` 145/145 |
@@ -108,7 +108,7 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
 7. **页面总能 DoS 自己所在的页签**（死循环、占满 CPU）。`needsReload` 限流只挡"借扩展
    放大刷新"这一种。
 8. **翻译文本出站**：请求由浏览器直发网易有道 / MyMemory，或用户自带 Key 时发 DeepSeek，不经本项目
-   服务器；须先同意隐私告知并在翻译面板手动开启总开关（默认关闭）。含敏感信息的字段不应翻译。
+   服务器；须先同意隐私告知，翻译总开关默认开启但可在翻译面板关闭。含敏感信息的字段不应翻译。
 9. **平台服务端鉴权**：客户端只保证呈现层账号分离；若服务端以某凭证返回他人数据，
    属于平台越权缺陷，应向平台方反馈。
 
@@ -117,12 +117,12 @@ MAIN world 壳（我们的代码，但与页面 JS 同一 realm）
 - **静态 `content_scripts` 已移除，主机访问需要明示授权**：`manifest.json` 保留 `optional_host_permissions: ["*://*/*"]`
   作为可选主机权限入口，但没有预授予；4.9.23 起在用户点击「一键授权所有站点」时由浏览器弹窗确认 http/https 全站可选权限，未完成授权时还可在 Alt+Q 轮盘里按站点授权。授权后仍只对已同意隐私告知且已添加的业务站点动态注册页面脚本（见下一条），不会给任意未配置站点注入。`permissions` 保留 `tabs/activeTab/scripting/cookies/storage/webRequest/
   declarativeNetRequestWithHostAccess/webNavigation`，每一项均在 `docs/INSTALL.md` 权限表写明用途。
-- **同意先于注入**：首次安装（或升级后未同意新政策）打开 `ui/onboarding/onboarding.html`，同意前
+- **同意先于注入**：首次安装打开 `ui/onboarding/onboarding.html`（竖向文档式阅读，正文框可滚动），同意前
   不注册任何页面脚本；`background/content-scripts.ts` 仅按 `grantedSiteOrigins()` 返回的、
-  已在具体 origin 上授予的主机权限动态注册基础 6 脚本；只有同意且翻译总开关开启才追加翻译脚本。
+  已在具体 origin 上授予的主机权限动态注册基础 6 脚本；同意一次长期有效，后续版本更新不再重复弹窗；只有同意且翻译总开关开启（默认开启，可关闭）才追加翻译脚本。
   权限移除、站点授权撤回或隐私同意撤回时同步注销对应注册（保留无权限的 no-op 状态）。
-- **翻译默认关闭**：`TRANSLATE_DEFAULTS` 的 `translate_enabled`、`floating_icon_enabled`、
-  `icon_fill_enabled` 均为 `false`；未同意时翻译/测试连接/页面翻译消息返回明确错误，不向第三方
+- **翻译默认开启**：`TRANSLATE_DEFAULTS` 的 `translate_enabled` 为 `true`，用户显式关闭后保存为 `false`；
+  `floating_icon_enabled`、`icon_fill_enabled` 仍为 `false`；未同意时翻译/测试连接/页面翻译消息返回明确错误，不向第三方
   发请求；`translate.ts` 在页面上保留常驻的隐私政策链接。
 - **数据最小化**：设备信息、站点/盒子等元数据、截图、统计等仍可存
   `chrome.storage.local`。**4.9.4 起云端授权令牌 `cloudAuth` 也保存在本机 `storage.local`**
@@ -170,7 +170,7 @@ node tools/verify/verify-load.mjs               # 真装 Chromium，20 项
 - 任何新的日志/取证字段，先过 `redact` / `redactDetail`，并补一条 `verify-log-redaction`。
 - 不要用「MAIN world 里已经校验过了」当安全论证——见第二节。
 - 「Bearer 仍发父域」是产品决定（见第八节），不是遗漏；要改它先改该节决策与触发条件。
-  「平台令牌 / 翻译历史只放内存会话」「翻译默认关闭」「无静态 content_scripts」
+  「平台令牌 / 翻译历史只放内存会话」「隐私同意一次长期有效」「翻译默认开启但可关闭，悬浮图标与点图标填充默认关闭」「无静态 content_scripts」
   是 4.9.1 起的用户隐私/商店合规决定，不要为了省一次重新填表或翻译把它们改回 `storage.local`、
   加回全站 host 权限或常驻 content script。**明确例外**：云端授权令牌 `cloudAuth` 4.9.4 按用户要求恢复本机
   `storage.local` 持久化；DeepSeek API Key 4.9.14 按用户要求恢复本机 `storage.local` 持久化（见第八节台账）；
@@ -201,6 +201,9 @@ node tools/verify/verify-load.mjs               # 真装 Chromium，20 项
 | SW 冷启后 DNR 规则叠加，解绑后旧 token 仍被改写 | `restore()` 先摘除重建 | 4.2.39 | `verify-ruleidem` 5/5 |
 | Chrome 应用商店合规：全站 host 与静态内容脚本、无明确同意即注入 | 移除必须的 `<all_urls>` 主机权限与静态 content_scripts；4.9.1–4.9.22 的 `optional_host_permissions` 仅逐站点申请，4.9.23 起可经浏览器弹窗明示「一键授权所有站点」；始终按同意 + 已配置 origin 动态注册；首次安装打开告知页 | 4.9.1；4.9.23 更新授权粒度 | `verify-shot`；`verify-falsify-shot`；`verify-altq-window` |
 | 翻译、悬浮图标、点击填充默认开启；翻译数据出站告知不足 | 三项默认关闭；未同意 fail-closed；未同意时面板保留同意提示与政策链接，已同意后隐私与授权入口收至个人中心底部 | 4.9.1 / 4.9.6 | `verify-permgates`；`verify-user-docs` |
+| 每次协议版本更新都重新弹窗、翻译默认关闭不符合当前产品要求 | 4.9.33 同意一次长期有效，`hasCurrentPrivacyConsent` 只看 `accepted`；翻译总开关默认 `true`，显式保存 `false` 仍关闭；未同意仍 fail-closed；悬浮图标与点图标填充保持默认关闭 | 4.9.33 | `verify-cloud-auth`；`verify-llm-key`；`verify-permgates`；`verify-user-docs` |
+| 更新后插件快捷键丢失 | 发布包强制保留 `manifest.key` 与 4 个默认快捷键声明，避免扩展 ID 变化；不在运行时覆盖用户手动改键 | 4.9.33 | `npm run build`；`npm run pack`；`verify-load` |
+| 管理台保留已废弃的问题反馈模块 | 删除问题反馈页签、图片预览、消息与后台取图入口，仅保留用户、发信、更新公告与审计 | 4.9.33 | `verify-cloud-console`；源码禁用检查 |
 | 自动截图需「在所有网站上读取数据」且接入新开/其他页签 | 改为工具栏弹窗手势授予的 `activeTab`，只录当前页签；事件绑定 sender/tab/session | 4.9.1 | `verify-shot` 47/47；`verify-falsify-shot` 12/12 |
 | 4.9.1 撤销旧全站通配时用通配模式调 `permissions.remove()`，把用户已批的站点授权和云端必需权限一并删掉，内容脚本无法注册，Alt+Q 不自动填账密 | 先 `getAll()` 只移除真实存在的全站通配项；站点 pattern 去端口；补回归判据并做 Chromium 端到端自动填充验证 | 4.9.2 | `verify-shot` 47/47；`verify-falsify-shot` 12/12 |
 | Alt+Q 在未授权站点只能先到站点管理手动授权，或误以为轮盘无反应 | 轮盘选择把目标站点交给 SW，在消息处理同步栈内 `permissions.request`；允许后先等待该站点的动态脚本登记完成再打开账号页，拒绝则取消；独立轮盘与页面内浮层两条路径都验证手势传入 | 4.9.3 | `verify-altq-grant` 11/11；Chromium 原生权限弹窗端到端 |

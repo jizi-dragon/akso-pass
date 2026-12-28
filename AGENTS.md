@@ -326,7 +326,8 @@ npm run verify -- --only jarhygiene
 ### 出包只用 `npm run pack`（2026-11-29 与 akso-workbench 统一）
 
 - 命令：`npm run pack`（= `node scripts/pack-release.mjs`，默认先 `npm run build`；`--no-build` 跳过；
-  `--keep-key` 保留 manifest.key（站外自更新发布包用）；`--check <zip>` 只验包）。脚本自己核对三处版本、
+  `--check <zip>` 只验包）。脚本自己核对三处版本，且发布包始终保留 `manifest.key` 与 4 个默认快捷键声明
+  （避免更新后扩展 ID 变化导致快捷键和登录态丢失）、
   把 `dist/**` + `docs/INSTALL.md` 打进根层、逐条查 `manifest.json` 引用的文件、拒收
   `*.ts/*.map/package.json/src/`，并写出自更新清单 `release/latest.json`。
 - 命名与 tag 两仓一致：包名 `akso-pass-<version>.zip`、tag `v<version>`、Release 资产传

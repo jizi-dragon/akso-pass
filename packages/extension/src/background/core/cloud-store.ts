@@ -322,45 +322,6 @@ export async function cloudPublicAccountRequest<T>(
   });
 }
 
-/** 管理台读取反馈图片：带会话在后台取二进制，页面只接收 data URL。 */
-export async function cloudAccountDataUrl(path: string): Promise<{ dataUrl: string }> {
-  const auth = await getCloudAuth();
-  if (!auth) throw new Error('请先登录 Akso Cloud。');
-  if (!(await hasHostAccess(auth.baseUrl))) throw new Error('云端不可用：扩展尚未获得 Akso Cloud 的访问授权。');
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
-  let res: Response;
-  try {
-    res = await fetch(`${auth.baseUrl}${path}`, {
-      headers: { Authorization: `Bearer ${auth.token}`, 'X-Akso-Client': 'akso-pass' },
-      cache: 'no-store',
-      signal: ctrl.signal,
-    });
-  } catch {
-    throw new OfflineError('读取云端');
-  } finally {
-    clearTimeout(timer);
-  }
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    let data: unknown;
-    try { data = text ? JSON.parse(text) : undefined; } catch { data = undefined; }
-    const err = new Error(`云端请求失败（HTTP ${res.status}）`) as Error & { status?: number; detail?: unknown };
-    err.status = res.status;
-    err.detail = asRecord(data).detail ?? errorDetail(data, text);
-    throw err;
-  }
-  const mime = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) throw new Error('反馈图片格式不受支持');
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.length > 5 * 1024 * 1024) throw new Error('反馈图片过大，无法预览');
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return { dataUrl: `data:${mime};base64,${btoa(binary)}` };
-}
-
 // 取已登录账号邮箱（失败空串）
 export async function fetchMeEmail(): Promise<string> {
   try {

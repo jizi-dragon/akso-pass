@@ -170,9 +170,9 @@ async function getSettings(): Promise<CachedSettings> {
   if (settingsCache && now - settingsCache.ts < SETTINGS_TTL_MS) {
     return settingsCache;
   }
-  // 翻译设置默认值：未开启时不在页面显示任何翻译 UI。
+  // 翻译设置默认值：用户未在面板关闭时默认开启；无隐私同意时内容脚本不会注册。
   let out: CachedSettings = {
-    translate_enabled: false,
+    translate_enabled: true,
     floating_icon_enabled: false,
     icon_fill_enabled: false,
     target_language: 'en',
@@ -180,13 +180,13 @@ async function getSettings(): Promise<CachedSettings> {
   };
   try {
     const stored = await chrome.storage.sync.get({
-      translate_enabled: false,
+      translate_enabled: true,
       floating_icon_enabled: false,
       icon_fill_enabled: false,
       target_language: 'en',
     });
     out = {
-      translate_enabled: stored.translate_enabled === true,
+      translate_enabled: stored.translate_enabled !== false,
       floating_icon_enabled: stored.floating_icon_enabled === true,
       icon_fill_enabled: stored.icon_fill_enabled === true,
       target_language: typeof stored.target_language === 'string' ? stored.target_language : 'en',
@@ -409,7 +409,7 @@ function onKeyDown(e: KeyboardEvent): void {
   if (!(e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'KeyX')) {
     return;
   }
-  // 只在用户已开启翻译时接管快捷键；默认关闭时绝不拦截系统/站点原生 Ctrl+X。
+  // 只在用户已开启翻译时接管快捷键；关闭时绝不拦截系统/站点原生 Ctrl+X。
   if (settingsCache?.translate_enabled !== true) {
     return;
   }

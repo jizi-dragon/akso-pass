@@ -101,7 +101,6 @@ export type RuntimeRequest =
   /** 管理台页面通过后台访问管理员 API（不把云端令牌交给页面）。 */
   | { kind: 'cloud.admin.access' }
   | { kind: 'cloud.admin.request'; method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; path: string; body?: unknown }
-  | { kind: 'cloud.admin.feedbackImage'; imageId: string }
   /* ---- 实例状态轮盘（v3.15：Alt+W）---- */
   | { kind: 'status.context' }
   | { kind: 'status.load' }
@@ -189,7 +188,6 @@ export type RuntimeResponse =
   | { kind: 'cloud.account.dingtalkActivate'; result: Result<CloudDingTalkBindState> }
   | { kind: 'cloud.admin.access'; result: Result<{ admin: boolean }> }
   | { kind: 'cloud.admin.request'; result: Result<unknown> }
-  | { kind: 'cloud.admin.feedbackImage'; result: Result<{ dataUrl: string }> }
   /* ---- 实例状态轮盘（v3.15：Alt+W）---- */
   | { kind: 'status.context'; result: Result<StatusContext> }
   | { kind: 'status.load'; result: Result<StatusList> }

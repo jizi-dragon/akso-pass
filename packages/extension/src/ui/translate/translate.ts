@@ -15,6 +15,7 @@ import {
   loadTranslationSettings,
   saveTranslationSettings,
   TARGET_LANGUAGES,
+  TRANSLATION_DEFAULTS,
   type TranslationSettings,
 } from '../../shared/translate-settings';
 import { shortcutsPageText, shortcutsPageUrl } from '../../shared/browser-env';
@@ -161,6 +162,7 @@ let privacyConsented = false;
 
 function renderPrivacyState(): void {
   el.consentBanner.classList.toggle('hidden', privacyConsented);
+  renderEnabledState(el.enabled.checked && privacyConsented);
 }
 
 function renderLlmModels(selected: DeepSeekModel): void {
@@ -304,11 +306,12 @@ function applyHotkeyText(): void {
 }
 
 function renderEnabledState(enabled: boolean): void {
-  el.enabledLabel.textContent = enabled ? '翻译功能已开启' : '翻译功能已关闭';
-  el.enabledSub.textContent = enabled
+  const effective = enabled && privacyConsented;
+  el.enabledLabel.textContent = effective ? '翻译功能已开启' : '翻译功能已关闭';
+  el.enabledSub.textContent = effective
     ? `${hotkeyLabel} 与页面图标可用`
     : `${hotkeyLabel} 与页面图标已暂停`;
-  el.disabledBanner.classList.toggle('hidden', enabled);
+  el.disabledBanner.classList.toggle('hidden', effective);
 }
 
 // 按开关刷新落地方式文案
@@ -555,14 +558,7 @@ async function init(): Promise<void> {
   } catch (e) {
     log.warn('读翻译设置失败 ⇒ 本次渲染用默认值（用户之前改的设置这一次看不到）：%s',
       e instanceof Error ? e.message : String(e));
-    settings = {
-      translate_enabled: false,
-      floating_icon_enabled: false,
-      icon_fill_enabled: false,
-      target_language: 'en',
-      source_language: 'auto',
-      translation_provider: 'auto',
-    };
+    settings = { ...TRANSLATION_DEFAULTS };
   }
 
   el.enabled.checked = settings.translate_enabled;

@@ -1,5 +1,6 @@
 // 打扩展发布包：dist 全量 + 安装说明
-// 开关：--no-build 跳过构建，--keep-key 保留 manifest.key（站外自更新发布包用），--check 校验包
+// 开关：--no-build 跳过构建，--check 校验包
+// 发布包始终保留 manifest.key 与默认快捷键：用户更新后扩展 ID 不变，Chrome 才会沿用/重绑默认键位。
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, cpSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
@@ -13,6 +14,19 @@ const DIST = join(ROOT, 'dist')
 const RELEASE_DIR = join(ROOT, 'release')
 // 更新指引只指向云端（COS）；v4.8.1 起清单里不再写 GitHub 链接
 const PUBLIC = 'https://www.dragonrain.top'
+const REQUIRED_DEFAULT_COMMANDS = ['quick-wheel', 'quick-status', 'quick-favorites', 'translate-input']
+
+function assertUpdateIdentity(manifest) {
+  if (typeof manifest.key !== 'string' || manifest.key.length === 0) {
+    throw new Error('发布包缺少 manifest.key：更新会更换扩展 ID 并丢失快捷键/登录态')
+  }
+  const missing = REQUIRED_DEFAULT_COMMANDS.filter(
+    (name) => !manifest.commands?.[name]?.suggested_key?.default,
+  )
+  if (missing.length > 0) {
+    throw new Error(`发布包缺少默认快捷键：${missing.join(', ')}`)
+  }
+}
 
 function readVersion() {
   const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
@@ -63,7 +77,7 @@ function manifestFiles(manifest) {
   return [...files]
 }
 
-function stage(target, keepKey) {
+function stage(target) {
   const root = join(target)
   rmSync(root, { recursive: true, force: true })
   mkdirSync(root, { recursive: true })
@@ -71,11 +85,7 @@ function stage(target, keepKey) {
   cpSync(join(ROOT, 'docs/INSTALL.md'), join(root, 'INSTALL.md'))
   const manifestPath = join(root, 'manifest.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  // 开发用的公钥只用于本地装包时保持稳定扩展 ID；上架包由商店分配 ID，不带 key。
-  if (!keepKey && Object.hasOwn(manifest, 'key')) {
-    delete manifest.key
-    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
-  }
+  assertUpdateIdentity(manifest)
   const missing = manifestFiles(manifest).filter((file) => !existsSync(join(root, file)))
   if (missing.length > 0) throw new Error(`manifest 引用了包里没有的文件：${missing.join(', ')}`)
   return root
@@ -94,11 +104,11 @@ function assertClean(root) {
   if (!existsSync(join(root, 'INSTALL.md'))) throw new Error('缺 INSTALL.md')
 }
 
-function pack(version, keepKey) {
+function pack(version) {
   if (!existsSync(join(DIST, 'manifest.json'))) throw new Error('缺少 dist/manifest.json，先跑 npm run build')
   const stageDir = join(RELEASE_DIR, '.stage')
   rmSync(stageDir, { recursive: true, force: true })
-  const root = stage(stageDir, keepKey)
+  const root = stage(stageDir)
   assertClean(root)
   const files = walk(root)
   const pkg = `akso-pass-${version}`
@@ -153,5 +163,5 @@ if (checkIndex >= 0) {
   if (!args.includes('--no-build')) build()
   const version = readVersion()
   mkdirSync(RELEASE_DIR, { recursive: true })
-  pack(version, args.includes('--keep-key'))
+  pack(version)
 }
