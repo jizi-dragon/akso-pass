@@ -40,7 +40,6 @@ const BROWSER_SCRIPTS = new Set([
   'verify-favui.mjs',
   'verify-fillrhythm.mjs',
   'verify-httpscheme.mjs',
-  'verify-impgrant.mjs',
   'verify-jarhygiene.mjs',
   'verify-load.mjs',
   'verify-llm-key.mjs',

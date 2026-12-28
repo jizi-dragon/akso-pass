@@ -157,7 +157,8 @@ async function mount(): Promise<void> {
     log.info('Alt+Q：页内浮层选中账号 id=%s host=%s，转交扩展窗口', accountId, siteHost || '(无)');
     try {
       // 页内浮层拿不到权限 API，也不能把原生授权框挂在自己的点击上：
-      // 只负责转交目标账号，由 SW 开扩展窗口；用户在窗口里再点一次账号以保留真实用户手势。
+      // 只负责转交目标账号；SW 会先查目标站点是否已授权，已授权直接打开，
+      // 只有未授权时才开扩展窗口，由用户在窗口里再点一次账号以保留真实用户手势。
       const res = (await chrome.runtime.sendMessage({
         kind: 'par.openWheel',
         host: siteHost,
@@ -169,12 +170,12 @@ async function mount(): Promise<void> {
       } else {
         const reason = res?.result?.error || '后台未确认窗口已打开';
         log.warn('Alt+Q：转交快捷窗口失败 id=%s host=%s：%s', accountId, siteHost || '(无)', reason);
-        notify(`未能打开快捷登录窗口：${reason}`);
+        notify(`未能打开账号：${reason}`);
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       log.warn('Alt+Q：转交快捷窗口异常 id=%s host=%s：%s', accountId, siteHost || '(无)', message);
-      notify(`未能打开快捷登录窗口：${message}`);
+        notify(`未能打开账号：${message}`);
     } finally {
       picking = false;
       wheelRoot.classList.remove('busy');

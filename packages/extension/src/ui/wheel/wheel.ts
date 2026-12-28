@@ -28,7 +28,8 @@ const noticeEl = document.getElementById('wheel-notice') as HTMLDivElement | nul
 const PARALLEL_PAGE = chrome.runtime.getURL('ui/parallel/parallel.html');
 // 小窗带过来的当前页 host
 const bootHost = new URLSearchParams(location.search).get('host') ?? '';
-// 由页内浮层转交过来的目标账号：自动翻到它所在的盒子并高亮，等用户再点一次拿新的用户手势
+// 由页内浮层转交过来的目标账号：自动翻到它所在的盒子；站点已授权就直接继续打开，
+// 只有目标站点尚未授权时才停在目标账号上等用户在扩展窗口里点击（权限申请需要这里的用户手势）
 const requestedAccountId = (new URLSearchParams(location.search).get('account') ?? '').trim();
 
 /* 启动宽限后再武装失焦关闭（创建瞬间可能误触发 blur） */
@@ -100,7 +101,7 @@ async function fetchRing(): Promise<WheelRing> {
   return buildFlatWheelRing(accounts, cfg.defaultBox || DEFAULT_BOX, new Set(cfg.disabledBoxes));
 }
 
-async function pick(accountId: string): Promise<void> {
+async function pick(accountId: string, opts: { permissionGranted?: boolean } = {}): Promise<void> {
   if (picking) {
     return;
   }
@@ -110,16 +111,22 @@ async function pick(accountId: string): Promise<void> {
   const account = ring.pages.flatMap((p) => p.accounts).find((a) => a.id === accountId);
   const siteHost = account?.siteHost?.trim() ?? '';
   const origin = siteHost ? hostPermissionPattern(siteHost) : '';
-  log.info('Alt+Q：快捷登录选中账号 id=%s host=%s，开始申请', accountId, siteHost || '(无)');
+  const permissionGranted = opts.permissionGranted === true;
+  log.info('Alt+Q：快捷登录选中账号 id=%s host=%s%s', accountId, siteHost || '(无)',
+    permissionGranted ? '（站点已授权，直接打开）' : '，开始申请');
   showNotice(
-    siteHost
+    permissionGranted
+      ? '正在打开账号…'
+      : siteHost
       ? '正在申请站点访问授权，请在浏览器弹窗中点击「允许」；授权后会继续打开账号。'
       : '正在打开账号…',
   );
   try {
     // ★ 必须在 popup 页面自己的点击手势里直接申请：content script / SW 转发都会失去手势，
     //   原生授权框也会让页内浮层失焦关闭。之前旧流程里放在 SW 的权限请求已被删除。
-    if (origin) {
+    if (origin && permissionGranted) {
+      log.info('Alt+Q：目标账号站点已授权，跳过站点授权申请 id=%s host=%s', accountId, siteHost);
+    } else if (origin) {
       let granted = false;
       try {
         const pending = chrome.permissions.request({ origins: [origin] });
@@ -194,7 +201,10 @@ function render(): void {
       render();
       requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
     },
-    onPick: (id) => void pick(id),
+    onPick: (id) => {
+      userPicked = true;
+      void pick(id);
+    },
     highlightId: requestedAccountId || undefined,
     ...(page && group
       ? {
@@ -263,6 +273,41 @@ let lastFingerprint = '';
 let preferredApplied = false;
 // 目标账号只在首次定位一次，之后用户仍可用 A/D、W/S 自由翻页
 let targetApplied = false;
+let userPicked = false;
+let pendingAutoAccount: WheelAccount | null = null;
+
+async function autoContinueRequestedAccount(account: WheelAccount): Promise<void> {
+  const name = account.tabName || account.username || '目标账号';
+  const siteHost = account.siteHost?.trim() ?? '';
+  const origin = siteHost ? hostPermissionPattern(siteHost) : '';
+  if (origin) {
+    let granted = false;
+    try {
+      granted = await chrome.permissions.contains({ origins: [origin] });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (!userPicked) {
+        log.warn('Alt+Q：检查目标账号站点授权失败 id=%s host=%s：%s', account.id, siteHost, message);
+        showNotice(`无法确认「${name}」的站点授权：${message}。请点击该账号继续。`, 'error');
+      }
+      return;
+    }
+    if (userPicked) {
+      return;
+    }
+    if (!granted) {
+      log.info('Alt+Q：目标账号站点尚未授权，等待在扩展窗口点击 id=%s host=%s', account.id, siteHost);
+      showNotice(`「${name}」的站点尚未授权。请点击该账号，并在浏览器弹窗中选择「允许」。`);
+      return;
+    }
+  }
+  if (userPicked) {
+    return;
+  }
+  log.info('Alt+Q：目标账号站点已授权，自动继续打开 id=%s host=%s', account.id, siteHost || '(无)');
+  await pick(account.id, { permissionGranted: true });
+}
+
 function fingerprint(pages: WheelRing['pages']): string {
   return JSON.stringify(pages.map((p) => [p.label, p.projectId, p.projectName, p.accounts.map((a) => a.id)]));
 }
@@ -283,9 +328,10 @@ async function refresh(): Promise<void> {
     if (targetIndex >= 0) {
       pageIndex = targetIndex;
       const target = ring.pages[targetIndex].accounts.find((a) => a.id === requestedAccountId);
-      const name = target ? target.tabName || target.username : '目标账号';
       log.info('Alt+Q：已定位目标账号 id=%s 到第 %d 个盒子', requestedAccountId, targetIndex + 1);
-      showNotice(`已定位到「${name}」。请点击该账号继续；如出现站点授权弹窗，请选择「允许」。`);
+      if (target) {
+        pendingAutoAccount = target;
+      }
     } else {
       log.warn('Alt+Q：目标账号 id=%s 不在当前轮盘数据中（可能已删除或未同步）', requestedAccountId);
       showNotice('没有找到要快捷打开的账号，可能已被删除或数据还没同步。请重新按 Alt+Q 选择。', 'error');
@@ -293,6 +339,11 @@ async function refresh(): Promise<void> {
   }
   render();
   requestAnimationFrame(() => requestAnimationFrame(() => wheelEl.classList.add('in')));
+  if (pendingAutoAccount) {
+    const target = pendingAutoAccount;
+    pendingAutoAccount = null;
+    void autoContinueRequestedAccount(target);
+  }
 
   if (!preferredApplied && ring.pages.length) {
     preferredApplied = true;

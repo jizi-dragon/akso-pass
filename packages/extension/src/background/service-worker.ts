@@ -5,7 +5,6 @@ import type { BridgeUpPayload, ShotEventPayload } from '../shared/types';
 import { CONTENT_MESSAGE, DEBUG_HOTKEY_MESSAGE, EXT_VERSION, LOCAL_KEYS, SHOT_MESSAGE, TRANSLATE_COMMAND, TRANSLATE_MESSAGE } from '../shared/constants';
 import { drain, getLogLevel, getLogger, peek, restoreToRing, setSink } from '../shared/log';
 import { hostPermissionPattern } from '../shared/site-origin';
-import { stampLocal } from '../shared/time';
 import type { LogRecord } from '../shared/log';
 import { browserFamily, browserLabel, browserTag, browserVersion } from '../shared/browser-env';
 
@@ -99,7 +98,7 @@ void replayLogPersist();
 
 import { getPendingAutoLogin } from './core/auto-login-cache';
 import { isOfflineError } from './core/offline';
-import { siteAuth, probeScheme } from './core/site-auth';
+import { probeScheme } from './core/site-auth';
 import { translate } from '../shared/engines';
 import { loadTranslationSettings } from '../shared/translate-settings';
 import { loadLlmSettings } from '../shared/llm-settings';
@@ -192,6 +191,12 @@ async function tryRun<T>(fn: () => Promise<T>): Promise<Result<T>> {
   } catch (e) {
     return fail(e);
   }
+}
+
+// Alt+Q 有两条成功路径（独立轮盘最终 par.open / 已授权时 par.openWheel 直接打开），
+// 都只在 SW 确认成功打开后记一次；字面量调用统一收在这里，避免统计判据出现第二个直写点。
+async function recordQuickLoginQueued(): Promise<void> {
+  await recordUsageQueued('quickLogin');
 }
 
 async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSender): Promise<RuntimeResponse> {
@@ -534,100 +539,49 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     case 'par.open': {
       const r = await tryRun(() => parallelSession.open(req.id, req.forceNewTab === true));
       // 只统计 Alt+Q 轮盘里选中账号；管理页的“打开”不算快速登录
-      if (r.ok && req.source === 'wheel') await recordUsageQueued('quickLogin');
+      if (r.ok && req.source === 'wheel') await recordQuickLoginQueued();
       return { kind: 'par.open', result: r };
     }
     case 'par.openWheel': {
       const r = await tryRun(async () => {
-        log.info('Alt+Q：页内浮层转交指定账号 host=%s', req.host?.trim() || '(无)');
-        const opened = await openAccountWheelWindow(req.host ?? '', req.accountId ?? '', sender.tab);
-        if (!opened) throw new Error('未能打开快捷登录窗口，请重试。');
-        return { opened };
+        const accountId = (req.accountId ?? '').trim();
+        const hostHint = req.host?.trim() || '(无)';
+        if (accountId) {
+          const account = await parallelStore.get(accountId).catch((e: unknown) => {
+            log.warn('Alt+Q：读取目标账号失败，仍转交扩展窗口 id=%s：%s',
+              accountId, e instanceof Error ? e.message : String(e));
+            return null;
+          });
+          if (account) {
+            const siteHost = account.siteHost?.trim() ?? '';
+            let granted = false;
+            if (siteHost) {
+              try {
+                granted = await chrome.permissions.contains({
+                  origins: [hostPermissionPattern(siteHost)],
+                });
+              } catch (e) {
+                log.warn('Alt+Q：检查目标账号站点授权失败 id=%s host=%s：%s',
+                  accountId, siteHost, e instanceof Error ? e.message : String(e));
+              }
+            }
+            if (granted) {
+              log.info('Alt+Q：目标账号站点已授权，页内浮层点击直接打开 id=%s host=%s', accountId, siteHost);
+              await parallelSession.open(accountId);
+              await recordQuickLoginQueued();
+              return { opened: true, direct: true };
+            }
+          }
+          log.info('Alt+Q：页内浮层转交指定账号，目标站点尚未授权 ⇒ 打开扩展窗口 id=%s host=%s',
+            accountId, account?.siteHost?.trim() || hostHint);
+        } else {
+          log.info('Alt+Q：页内浮层转交指定账号 host=%s（未带账号 id）', hostHint);
+        }
+        const opened = await openAccountWheelWindow(req.host ?? '', accountId, sender.tab);
+        if (!opened) throw new Error('未能打开账号，请重试。');
+        return { opened, direct: false };
       });
       return { kind: 'par.openWheel', result: r };
-    }
-    case 'data.export': {
-      const r = await tryRun(async () => {
-        const [accounts, grants, stored] = await Promise.all([
-          parallelStore.list(),
-          siteAuth.list(),
-          chrome.storage.local.get([LOCAL_KEYS.boxList, LOCAL_KEYS.defaultBox, LOCAL_KEYS.disabledBoxes]),
-        ]);
-        return {
-          format: 'quicklogin-backup' as const,
-          version: 1 as const,
-          exportedAt: stampLocal(),
-          sites: grants.map((g) => g.host),
-          boxes: {
-            default: (stored[LOCAL_KEYS.defaultBox] as string | undefined)?.trim() || undefined,
-            remembered: (stored[LOCAL_KEYS.boxList] as string[] | undefined) ?? [],
-            disabled: (stored[LOCAL_KEYS.disabledBoxes] as string[] | undefined) ?? [],
-          },
-          // ★ v3.18：**不再导出任何凭据材料**。
-          accounts: accounts.map((a) => ({
-            siteHost: a.siteHost,
-            tabName: a.tabName,
-            box: a.box,
-            username: a.username,
-          })),
-        };
-      });
-      return { kind: 'data.export', result: r };
-    }
-    case 'data.import': {
-      const r = await tryRun(async () => {
-        const data = req.data;
-        if (data?.format !== 'quicklogin-backup' || data.version !== 1) {
-          throw new Error('不是有效的 Akso Pass 备份文件（format/version 不符）');
-        }
-        // ★ v3.18：备份**只含元数据，不含任何凭据**。
-        //
-        //
-        //     用户需要用云端账号库里的那份。
-        if (!Array.isArray(data.accounts)) {
-          throw new Error('备份缺少账号清单');
-        }
-        let created = 0;
-        let skipped = 0;
-        for (const item of data.accounts) {
-          const username = (item?.username ?? '').trim();
-          if (!item?.siteHost || !username) {
-            skipped++; // 没有用户名的行无法还原身份，如实跳过
-            continue;
-          }
-          const all = await parallelStore.list();
-          if (all.some((x) => x.siteHost === item.siteHost && x.username === username)) {
-            skipped++; // 同站同名账号已存在
-            continue;
-          }
-          await parallelStore.create({
-            siteHost: item.siteHost,
-            tabName: item.tabName || username,
-            username,
-            // 空口令 = 这个账号在云端也没存口令（不是错误，如实反映）
-            password: '',
-            box: item.box || undefined,
-          });
-          created++;
-        }
-        if (data.boxes) {
-          const patch: Record<string, unknown> = {};
-          if (Array.isArray(data.boxes.remembered)) {
-            patch[LOCAL_KEYS.boxList] = data.boxes.remembered;
-          }
-          if (data.boxes.default?.trim()) {
-            patch[LOCAL_KEYS.defaultBox] = data.boxes.default.trim();
-          }
-          if (Array.isArray(data.boxes.disabled)) {
-            patch[LOCAL_KEYS.disabledBoxes] = data.boxes.disabled;
-          }
-          if (Object.keys(patch).length) {
-            await chrome.storage.local.set(patch);
-          }
-        }
-        return { created, skipped, hosts: Array.isArray(data.sites) ? data.sites : [] };
-      });
-      return { kind: 'data.import', result: r };
     }
     case 'status.context':
     case 'status.load':
@@ -1509,7 +1463,8 @@ async function createWheelWindow(
   }
 }
 
-// 页内浮层没有权限 API，也不能把原生授权框挂在自己的点击上；由 SW 打开扩展窗口，
+// 页内浮层没有权限 API，也不能把原生授权框挂在自己的点击上。par.openWheel 会先查目标账号站点：
+// 已授权直接走 parallelSession.open；只有尚未授权时才由这里打开扩展窗口，
 // 再由扩展页面里的第二次点击直接申请权限（保留 user gesture）。
 async function openAccountWheelWindow(host: string, pendingAccountId: string, tab?: chrome.tabs.Tab): Promise<boolean> {
   if (wheelWinId !== null) {

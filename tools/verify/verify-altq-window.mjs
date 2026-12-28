@@ -223,6 +223,101 @@ try {
     closed: window.__closed,
   }));
   check('打开失败不关窗，并提示重新点击账号、在弹窗里允许', snap.closed === 0 && snap.text.includes('请再次点击账号') && snap.text.includes('允许'));
+
+  console.log('\n=== ⑤ 页内浮层带目标账号打开小窗：已授权自动继续，未授权才要求点击 ===');
+  const openAutoPage = async (granted) => {
+    const p = await browser.newPage({ viewport: { width: 704, height: 720 } });
+    p.on('pageerror', (e) => errors.push(String(e)));
+    const autoHtml = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"></head><body><main class="stage"><div id="wheel" class="wheel-root"></div><div id="wheel-notice" class="wheel-notice" role="status" aria-live="polite" hidden></div></main></body></html>';
+    await p.route('http://wheel.test/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: autoHtml }));
+    await p.goto('http://wheel.test/ui/wheel/wheel.html?account=acc1&host=example.com');
+    await p.addStyleTag({ content: css });
+    await p.evaluate(({ state, granted }) => {
+      window.__closed = 0;
+      window.__calls = [];
+      window.__permCalls = [];
+      window.__granted = granted;
+      window.close = () => { window.__closed += 1; };
+      window.chrome = window.chrome || {};
+      window.chrome.permissions = {
+        contains: (opts) => Promise.resolve(window.__granted),
+        request: (opts) => {
+          window.__permCalls.push(opts);
+          return Promise.resolve(false);
+        },
+      };
+      window.chrome.runtime = {
+        getURL: (p) => `chrome-extension://verify-quicklogin/${p}`,
+        lastError: undefined,
+        sendMessage: (msg) => {
+          if (msg.kind === 'ql.log') return Promise.resolve(undefined);
+          window.__calls.push(msg);
+          if (msg.kind === 'par.state') {
+            return Promise.resolve({ kind: 'par.state', result: { ok: true, data: state } });
+          }
+          if (msg.kind === 'par.wheelContext') {
+            return Promise.resolve({ kind: 'par.wheelContext', result: { ok: true, data: { preferredBox: '通桥' } } });
+          }
+          if (msg.kind === 'par.grantChanged') {
+            return Promise.resolve({ kind: 'par.grantChanged', result: { ok: true, data: true } });
+          }
+          if (msg.kind === 'par.open') {
+            return Promise.resolve({ kind: 'par.open', result: { ok: true, data: { tabId: 1, reused: false } } });
+          }
+          return Promise.resolve({ result: { ok: false, data: [] } });
+        },
+      };
+      window.chrome.storage = { local: { get: (key) => Promise.resolve({ [key]: undefined }) } };
+      window.chrome.tabs = { create: () => Promise.resolve({}) };
+    }, { state, granted });
+    await p.addScriptTag({ content: js });
+    await p.waitForSelector('.ag-cell');
+    return p;
+  };
+
+  // 已授权：无需再点账号，也无需原生授权弹窗，自动 par.open 后关窗。
+  const authorizedPage = await openAutoPage(true);
+  await authorizedPage.waitForFunction(() => window.__calls.some((c) => c.kind === 'par.open'));
+  let autoSnap = await authorizedPage.evaluate(() => ({
+    calls: window.__calls,
+    permCalls: window.__permCalls.length,
+    closed: window.__closed,
+    notice: document.getElementById('wheel-notice').textContent,
+    noticeHidden: document.getElementById('wheel-notice').hidden,
+  }));
+  const autoOpenCall = autoSnap.calls.find((c) => c.kind === 'par.open');
+  check('★ 目标站点已授权：小窗自动用目标账号发起 par.open，不再要求二次点击',
+    autoOpenCall?.id === 'acc1' && autoOpenCall?.source === 'wheel');
+  check('已授权自动路径不调用 permissions.request、不重复申请授权、不发送 par.grantChanged',
+    autoSnap.permCalls === 0 && !autoSnap.calls.some((c) => c.kind === 'par.grantChanged'));
+  check('已授权自动打开成功后才关闭小窗', autoSnap.closed === 1
+    && (autoSnap.noticeHidden || autoSnap.notice.includes('正在打开账号')));
+  await authorizedPage.close();
+
+  // 未授权：保留扩展窗口内的点击手势，提示点击目标账号后原生授权。
+  const unauthorizedPage = await openAutoPage(false);
+  await unauthorizedPage.waitForFunction(() => !document.getElementById('wheel-notice').hidden
+    && document.getElementById('wheel-notice').textContent.includes('尚未授权'));
+  autoSnap = await unauthorizedPage.evaluate(() => ({
+    permCalls: window.__permCalls.length,
+    openCalls: window.__calls.filter((c) => c.kind === 'par.open').length,
+    closed: window.__closed,
+    notice: document.getElementById('wheel-notice').textContent,
+  }));
+  check('目标站点未授权：不自动打开、不关闭窗口，停在目标账号等待点击',
+    autoSnap.permCalls === 0 && autoSnap.openCalls === 0 && autoSnap.closed === 0);
+  check('未授权时提示明确说明站点尚未授权及下一步操作',
+    autoSnap.notice.includes('站点尚未授权') && autoSnap.notice.includes('请点击该账号') && autoSnap.notice.includes('允许'));
+  await unauthorizedPage.locator('.ag-cell').first().click();
+  await unauthorizedPage.waitForFunction(() => window.__permCalls.length === 1);
+  const retrySnap = await unauthorizedPage.evaluate(() => ({
+    permCalls: window.__permCalls,
+    openCalls: window.__calls.filter((c) => c.kind === 'par.open').length,
+  }));
+  check('用户在小窗里点击后才发起该站点的权限申请（保留受信任手势）',
+    JSON.stringify(retrySnap.permCalls[0]?.origins) === JSON.stringify(['*://example.com/*']));
+  check('未授权路径在点击前不调用 par.open', retrySnap.openCalls === 0);
+  await unauthorizedPage.close();
 } catch (e) {
   fail(`运行期异常：${e instanceof Error ? e.stack || e.message : String(e)}`);
 } finally {

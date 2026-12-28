@@ -77,8 +77,6 @@ export type RuntimeRequest =
   | { kind: 'ql.diag' }
   | { kind: 'ql.log'; records: LogRecord[] }
   | { kind: 'ql.logs' }
-  | { kind: 'data.export' }
-  | { kind: 'data.import'; data: DataBackup }
   /* ---- 数据源（本地 ↔ 云端，v3.14）---- */
   | { kind: 'cloud.state' }
   | { kind: 'cloud.sync' }
@@ -124,22 +122,6 @@ export type RuntimeRequest =
   | { kind: 'update.check'; force?: boolean }
   | { kind: 'update.resolveDownload' };
 
-// 备份文件结构（不含凭据）
-export interface DataBackup {
-  format: 'quicklogin-backup';
-  version: 1;
-  exportedAt: string;
-  /** 授权站点 host 清单 */
-  sites: string[];
-  boxes: { default?: string; remembered?: string[]; disabled?: string[] };
-  accounts: Array<{
-    siteHost: string;
-    tabName: string;
-    box?: string;
-    username?: string;
-  }>;
-}
-
 export type RuntimeResponse =
   | { kind: 'par.list'; result: Result<Array<ParallelAccount & ParallelAccountStatus & { password: boolean }>> }
   | { kind: 'par.state'; result: Result<UiStatePayload> }
@@ -169,7 +151,7 @@ export type RuntimeResponse =
   | { kind: 'par.bindBoxSite'; result: Result<{ siteId: string; changed: boolean }> }
   | { kind: 'par.delete'; result: Result<void> }
   | { kind: 'par.open'; result: Result<{ tabId: number; reused: boolean }> }
-  | { kind: 'par.openWheel'; result: Result<{ opened: boolean }> }
+  | { kind: 'par.openWheel'; result: Result<{ opened: boolean; direct?: boolean }> }
   | { kind: 'par.grantChanged'; result: Result<boolean> }
   /* ---- 自动截图（v4.5.1）---- */
   | { kind: 'shot.start'; result: Result<ShotRunningState> }
@@ -184,8 +166,6 @@ export type RuntimeResponse =
   | { kind: 'ql.diag'; result: Result<Record<string, unknown>> }
   | { kind: 'ql.log'; result: Result<{ accepted: number }> }
   | { kind: 'ql.logs'; result: Result<{ records: LogRecord[]; level: LogLevel }> }
-  | { kind: 'data.export'; result: Result<DataBackup> }
-  | { kind: 'data.import'; result: Result<{ created: number; skipped: number; hosts: string[] }> }
   /* ---- 数据源（本地 ↔ 云端，v3.14）---- */
   | { kind: 'cloud.state'; result: Result<CloudState> }
   | { kind: 'cloud.sync'; result: Result<{ accounts: number; sites: number }> }

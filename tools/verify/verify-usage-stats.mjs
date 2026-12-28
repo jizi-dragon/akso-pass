@@ -238,7 +238,9 @@ console.log('\n=== ⑦ 调用点：四个功能都真的接了，且只接在成
   is('SW 在 status.change 成功点计数', /statusChangeFor\([\s\S]{0,600}recordUsageQueued\('quickStatus'\)/.test(workerSrc), true);
   // Alt+2 / Alt+Q：同样按「SW 判定成功」计数，不依赖内容脚本存活
   is('SW 在 debug.open 成功点计数', /case 'debug\.open'[\s\S]{0,2400}recordUsageQueued\('quickJump'\)/.test(workerSrc), true);
-  is('SW 只统计来自轮盘的 par.open', /req\.source === 'wheel'[\s\S]{0,160}recordUsageQueued\('quickLogin'\)/.test(workerSrc), true);
+  is('SW 只统计来自轮盘的 par.open（经统一 quickLogin 计数入口）', /req\.source === 'wheel'[\s\S]{0,160}recordQuickLoginQueued\(\)/.test(workerSrc), true);
+  is('par.openWheel 的已授权直接打开路径也只在成功后记 quickLogin',
+    /case 'par\.openWheel':[\s\S]{0,1800}await recordQuickLoginQueued\(\)[\s\S]{0,160}return \{ opened: true, direct: true \}/.test(workerSrc), true);
   is('SW 的翻译统计也走串行队列', workerSrc.includes("recordUsageQueued('translate')"), true);
   const protocol = fs.readFileSync(path.join(EXT, 'shared', 'messages.ts'), 'utf8');
   is('协议里不再有 usage.record（内容脚本不参与计数）', protocol.includes("kind: 'usage.record'"), false);

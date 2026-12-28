@@ -9,7 +9,6 @@ import type {
   SiteKind,
 } from '../../shared/types';
 import type {
-  DataBackup,
   RuntimeRequest,
   RuntimeResponse,
   UiStatePayload,
@@ -90,9 +89,6 @@ const excelCancel = document.getElementById('excel-cancel') as HTMLButtonElement
 const excelSummary = document.getElementById('excel-summary') as HTMLDivElement;
 const excelRowsEl = document.getElementById('excel-rows') as HTMLTableSectionElement;
 
-const dataExportBtn = document.getElementById('data-export') as HTMLButtonElement;
-const dataImportBtn = document.getElementById('data-import') as HTMLButtonElement;
-const dataImportFile = document.getElementById('data-import-file') as HTMLInputElement;
 const exportDiagBtn = document.getElementById('export-diag') as HTMLButtonElement;
 const addAccountModal = document.getElementById('add-account-modal') as HTMLDivElement;
 const addAccountBtn = document.getElementById('add-account-btn') as HTMLButtonElement;
@@ -1789,95 +1785,6 @@ async function removeBoxFlow(name: string): Promise<void> {
   lastListKey = '';
   await refreshAll();
 }
-
-dataExportBtn.addEventListener('click', () => {
-  void (async () => {
-    // 导出备份
-    const res = await send({ kind: 'data.export' });
-    if (!(res.kind === 'data.export' && res.result.ok)) {
-      alert(`导出失败：${res.kind === 'data.export' && !res.result.ok ? res.result.error : '无响应'}`);
-      return;
-    }
-    const blob = new Blob([JSON.stringify(res.result.data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `akso-pass-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-  })();
-});
-
-dataImportBtn.addEventListener('click', () => dataImportFile.click());
-
-dataImportFile.addEventListener('change', () => {
-  void (async () => {
-    const file = dataImportFile.files?.[0];
-    dataImportFile.value = ''; // 允许重复选择同一文件
-    if (!file) {
-      return;
-    }
-    let backup: DataBackup;
-    try {
-      backup = JSON.parse(await file.text()) as DataBackup;
-    } catch {
-      alert('文件不是有效的 JSON。');
-      return;
-    }
-    if (backup?.format !== 'quicklogin-backup' || backup.version !== 1) {
-      alert('不是 Akso Pass 备份文件（格式版本不符）。');
-      return;
-    }
-    const total = backup.accounts?.length ?? 0;
-    if (!confirm(`导入备份：${total} 个账号、${backup.sites?.length ?? 0} 个授权站点。\n同站同名的账号将跳过，盒子配置以备份为准。继续？`)) {
-      return;
-    }
-    // 先要 host 授权再导入
-    const hosts = (backup.sites ?? []).map((h) => String(h).trim().toLowerCase()).filter(Boolean);
-    let granted = hosts.length === 0;
-    if (hosts.length) {
-      try {
-        granted = await chrome.permissions.request({ origins: hosts.map((h) => `*://${h}/*`) });
-      } catch {
-        granted = false;
-      }
-      if (granted) {
-        try {
-          const stored = await chrome.storage.local.get(LOCAL_KEYS.siteGrants);
-          const grants = (stored[LOCAL_KEYS.siteGrants] as Array<{ host: string; grantedAt: number }> | undefined) ?? [];
-          const known = new Set(grants.map((g) => g.host.toLowerCase()));
-          const now = Date.now();
-          for (const h of hosts) {
-            if (!known.has(h)) {
-              grants.push({ host: h, grantedAt: now });
-            }
-          }
-          await chrome.storage.local.set({ [LOCAL_KEYS.siteGrants]: grants });
-        } catch {
-          // 清单写入失败不影响已获得的浏览器权限
-        }
-      }
-    }
-    const res = await send({ kind: 'data.import', data: backup });
-    if (!(res.kind === 'data.import' && res.result.ok)) {
-      alert(`导入失败：${res.kind === 'data.import' && !res.result.ok ? res.result.error : '无响应'}`);
-      return;
-    }
-    await send({ kind: 'par.grantChanged' });
-    const { created, skipped } = res.result.data;
-    alert(
-      `导入完成：新建 ${created} 个账号，跳过 ${skipped} 个。` +
-        (hosts.length && !granted
-          ? '\n注意：有站点的浏览器权限还没就位，那些账号会显示「需要重新打开」——'
-            + '打开一次账号即可（届时会自动补齐）。'
-          : ''),
-    );
-    lastChipsKey = '';
-    lastBoxOptions = '';
-    lastListKey = '';
-    await refreshAll();
-  })();
-});
 
 function syncBatchBar(): void {
   selCount.textContent = String(selectedIds.size);

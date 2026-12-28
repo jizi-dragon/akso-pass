@@ -63,7 +63,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 
 | 路径 | 内容 | 何时跑 |
 |---|---|---|
-| `verify-*.mjs` | **71 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测；29 个需要浏览器）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
+| `verify-*.mjs` | **70 个回归用例**（`(Get-ChildItem tools/verify/verify-*.mjs).Count` 实测；28 个需要浏览器）。每个脚本自带断言，输出 `✔/✖` 与 `N/M` 汇总（★ 数量以本表为准，别在别处再抄一份） | 改动 `packages/extension/src/**` 后 |
 | `_lib/strip-comments.mjs` | ★ **不是判据，是被判据依赖的公共件**：**字符串感知**的注释剥离器。任何"先剥注释再断言"的脚本都必须用它，**不要自己写剥离正则** —— 非贪婪块注释正则**会跨字符串字面量**匹配，把活代码整段吃掉（`PITFALLS #35`）。 | 写新判据时 |
 | `_lib/browser-fixture.mjs` | 浏览器脚本的公共夹具：找 Chromium、复制 `dist/`、授权测试域名、从真实登录页建立云端会话；`prepareSignedInPass()` 返回扩展页 / 模拟云 / 浏览器上下文。 | 写需要云账号的浏览器回归时 |
 | `_lib/cloud-fixture.mjs` | 确定性 `MockCloud`：账号/站点/盒子/项目/资料/凭据/管理 API；客户端仍走真实扩展登录与后台消息链。 | 目标浏览器脚本接入夹具时 |
@@ -77,8 +77,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 
 | 脚本 | 覆盖 | 历史结果 | 需要浏览器 |
 |---|---|---|---|
-| `verify-v310.mjs` | 平面 1.5 广播隔离 / 轮盘盒分组 / 默认盒禁用 / 导出导入 | 10/10 | ✔ |
-| `verify-impgrant.mjs` | 导入时的授权失败路径（未授权·已暂停 / 明确告警 / 状态如实） | 3/3 | ✔ |
+| `verify-v310.mjs` | 平面 1.5 广播隔离 / 轮盘盒分组 / 默认盒禁用 / 导入数据、导出数据入口已移除 | —（需云端会话） | ✔ |
 | `verify-jarhygiene.mjs` | 会话卫生三层防线（preJar 基线 / 快照差集清扫 / onChanged 驱逐） | 5/5 | ✔ |
 | `verify-defect.mjs` | 身份叛逃处置（继承 / 重载 / 解绑 / 快照护栏 / 命名空间回滚 / 治愈） | 8/8 | ✔ |
 | `verify-dingtalk.mjs` | ★ **钉钉扫码登录与绑定在真实扩展里的闭环**（v4.9.12，真起 Chromium）：钉钉 iframe 页与云端 `/profile` 回跳页由 Playwright 路由提供本地测试桩，云端 API 由 SW fetch 桩应答（`bind`/`unbind`/`activate` 的 `dingtalk` 与真实后端一样不带 `enabled`）—— 未登录显示「钉钉扫码登录」→ 点击加载钉钉 iframe 且带 redirect_uri / client_id / state → 刷新得到新 state → 派发 SDK 形状的 postMessage 模拟扫码成功 → 进入成员视图显示演示账号 → 资料显示未绑定与「绑定钉钉」→ 发起绑定写入 session pending、打开钉钉授权标签页 → 模拟回跳触发 webNavigation 完成 exchange(bind)+bind → 自动轮询显示已绑定未激活，**无需刷新即显示激活区** → 点击「发送激活通知」显示已通知 → 解除绑定回到未绑定可再次绑定；mock 核对 config/exchange(login)/key/profile/bind/start/exchange(bind)/bind/activate/unbind 调用与页面零未捕获异常 | **23/23** | ✔ |
@@ -107,14 +106,14 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 | **`verify-falsify-loglevel.mjs`** | ★ **第 16 节（级别开关活在产物里）的反证**：级别退回**模块局部变量** / `log()` 不再经 `shouldLog()` 现读 / **删掉 `dist/`** ⇒ 各自变红。<br>★ 它是本仓**唯一"需要重新构建"**的反证（因为第 16 节读的是 `dist/`）⇒ 单独成篇，不拖慢日常那份。★ 它自己踩过一次坑：副本漏拷 `assets/` ⇒ build 失败 ⇒ `dist/` 没生成 ⇒ 所有注入**假通过**；现已**先断言"副本构建成功"**再注入 | **6/6** | ✘ |
 | **`verify-forensics-redaction.mjs`** | **取证 / 诊断通道的打码**（`forensics()` / `diag()` 写入 `chrome.storage.local`，而它们**会进诊断包被一键导出**）—— **真的把模块求值、真的调 `forensics()` 再读回落盘内容** | **25/25** | ✘ |
 | **`verify-falsify-forensics.mjs`** | **上一条的反证**：`forensics` 不打码 / `diag` 不打码 / 敏感键名单只剩裸 `password` ⇒ 必须变红 | **3/3** | ✘ |
-| **`verify-autologin-reject.mjs`** | ★★ **「后台明确回绝 ⇒ 内容脚本立刻停」与「诊断包只许一种时间基准」的判据**（静态、秒级，v4.6.3 新增）：① 拒绝分支回 `{ retry: false, reason }` 而不是 `null`，拒绝日志走 `noteAutoLoginRejected`（同 tab+frame+reason 十秒只记首条、带 `suppressed`）② 「绑定对了但没有待登录凭据」也回 `retry: false`（`no-pending-creds`）③ 内容脚本的 `retry === false` 守卫必须**排在退避调度之前**且 `return` ④ 代码里没有 `toISOString().slice(11, 23)`、两处 `diag` 与两处 `exportedAt` 都走 `stampLocal()`（注释里的引用不算）⑤ **自证**：把上述任一处改回缺陷形态（内存里改、不落盘）⇒ 判据必须变红。<br>★ 起因：`www.kdocs.cn` 一次会话打了 18 条 `autoLoginRejected`（2 次加载 × 9 次退避），把 `ql:forensics` 环（120）刷掉 15%、真实失败被挤没，9 条消息还持续唤醒 MV3 的 SW；而 `diagLog` 是 UTC 无日期、`appLogs` 是 epoch 毫秒、`exportedAt` 是 `Z` ⇒ 同一份证据三种时间基准（我看错过一次）。 | **22/22** | ✘ |
+| **`verify-autologin-reject.mjs`** | ★★ **「后台明确回绝 ⇒ 内容脚本立刻停」与「诊断包只许一种时间基准」的判据**（静态、秒级，v4.6.3 新增）：① 拒绝分支回 `{ retry: false, reason }` 而不是 `null`，拒绝日志走 `noteAutoLoginRejected`（同 tab+frame+reason 十秒只记首条、带 `suppressed`）② 「绑定对了但没有待登录凭据」也回 `retry: false`（`no-pending-creds`）③ 内容脚本的 `retry === false` 守卫必须**排在退避调度之前**且 `return` ④ 代码里没有 `toISOString().slice(11, 23)`、两处 `diag` 与诊断包 `exportedAt` 都走 `stampLocal()`（注释里的引用不算；备份导出已移除）⑤ **自证**：把上述任一处改回缺陷形态（内存里改、不落盘）⇒ 判据必须变红。<br>★ 起因：`www.kdocs.cn` 一次会话打了 18 条 `autoLoginRejected`（2 次加载 × 9 次退避），把 `ql:forensics` 环（120）刷掉 15%、真实失败被挤没，9 条消息还持续唤醒 MV3 的 SW；而 `diagLog` 是 UTC 无日期、`appLogs` 是 epoch 毫秒、`exportedAt` 是 `Z` ⇒ 同一份证据三种时间基准（我看错过一次）。 | **22/22** | ✘ |
 | **`verify-icons.mjs`** | **图标源与派生产物**：源在且**同时含品牌蓝与强调橘**（占位图不具备该性质）/ 4 档方形且含两色 / 大档覆盖率与源相近 / ★ **小档覆盖率必须与大档不同**（有意手调）/ 假源 `src-icon*` 不存在 / manifest 声明的路径在 **`dist/`** 下存在 | **42/42** | ✘ |
 | **`verify-falsify-icons.mjs`** | **上一条的反证**：换占位源 / Icon16 弄成 16×9 / 抹掉小档手调 / 放回假源 ⇒ 各自变红 | **4/4** | ✘ |
-| **`verify-user-docs.mjs`** | **用户可见的功能描述必须与代码一致**：`USER-MANUAL.md` 里"数据在哪 / 备份含什么"不得与代码相反、**真相必须被明说**、`manifest.description` 不声称本地加密、翻译图标的"填充/复制"开关在 UI/内容脚本/手册三处一致、快捷键 `Ctrl+X` 与译文 50 字符限制（含词边界） | **14/14** | ✘ |
+| **`verify-user-docs.mjs`** | **用户可见的功能描述必须与代码一致**：`USER-MANUAL.md` 里"数据在哪 / 备份含什么"不得与代码相反、**真相必须被明说**、已移除的导入数据/导出数据不再被宣传、`manifest.description` 不声称本地加密、翻译图标的"填充/复制"开关在 UI/内容脚本/手册三处一致、快捷键 `Ctrl+X` 与译文 50 字符限制（含词边界） | **16/16** | ✘ |
 | **`verify-status-cache.mjs`** | **状态轮盘缓存的纯逻辑**：TTL 命中/过期、按页签失效、容量淘汰、clear；防止"缓存跨账号/永不失效"回归 | **6/6** | ✘ |
 | **`verify-statusfilter.mjs`** | ★ **状态轮盘只呈现「启用」的生命周期状态**（v4.2.42）：用 `esbuild` 把 `instance-status.ts` 就地转成 CJS，喂假接口响应后**真的调** `pageLoadStatuses` —— ① `isEnabled=false` / `isDeleted=true` 被过滤 ② `0` / `"false"` / `enabled:false` 等形态也认 ③ **响应里没有启停字段时一个都不许少**（不能把"未知"当"停用"清空整表）④ 全停用时 `statuses` 为空但 `hiddenCount` 如实 ⑤ 当前状态落在停用项上时 `currentDisabled=true` ⑥ v4.2.46：列表页（只有 bid/mid、无 id）与管理端 `/admin/` 不算实例页，带 `id` 的数据页才算。 | **12/12** | ✘ |
 | **`verify-favorites.mjs`** | ★ **常用页面保存链路的纯逻辑**（v4.2.44）：用 `esbuild` 打包 `favorites.ts` + `chrome.storage.local` 替身，断言 ① 相对路径补前导 `/`、完整 http(s) 原样、名称去空白 ② `javascript:` / `data:` / 协议相对 `//host` / 反斜杠 / 空名称全部忽略并计入 `skipped` ③ 归一化后同路径去重（`/a` 与 `a` 算一条，保留先出现的）④ **空数组不回落默认**（删光不复活）、只有键不存在才回落 ⑤ 超 60 条截断且 `truncated` 如实 ⑥ `resetFavorites` 删键回默认 ⑦ `resolveFavoriteUrl` 拒绝 `javascript:`、相对路径按 base 拼接 ⑧ 超长名称截到 60 字但条目保留。<br>★ 起因：旧版是 textarea +「每行 `名称,路径`」，保存是**静默**的 —— 协议不对/路径重复/超 10 条都被无声丢掉，用户只看到"我加过怎么没了" | **9/9** | ✘ |
-| **`verify-falsify-userdocs.mjs`** | **上一条的反证**：把修复前那**五处原文**逐条注回去 ⇒ 各自变红（缺陷版用真句，不是我编的近似句） | **5/5** | ✘ |
+| **`verify-falsify-userdocs.mjs`** | **上一条的反证**：把修复前/旧功能时期的**五处原文**逐条注回去 ⇒ 各自变红（缺陷版用真句，不是我编的近似句） | **5/5** | ✘ |
 | **`verify-load.mjs`** | ★ **装载冒烟**（本篇唯一**需要浏览器**的那条）：真起 Chromium + `--load-extension`，验 ① 扩展被装载 ② 产物齐全性（**能取的从页面内 `fetch`、不能取的查磁盘**）③ 三个自有页面能开且无未捕获错误 ④ ★ **SW 真的活着**（能应答 `ql.diag` 且回了 `logs` 数组）⑤ 无致命错误。<br>★ 它**不验**登录 / 列表 / 开页签 / 盒子 / 设备流 / 离线降级 —— 那些要真实云端账号 + 真实内网平台，**必须人工走**（B7 的剩余部分），本脚本**不冒充**那部分覆盖 | **17/17** | ✔ |
 | **`verify-edge.mjs`** | ★★ **Edge 兼容性**（v4.3.1，本篇**唯一真起 Edge** 的那条）：`findEdge()` 先认 `EDGE_PATH`（给了就只认它），否则依次试三个常见安装路径；**没装 Edge 就只跑静态判据并打印 SKIP、`exit 0`**（静态红了仍 `exit 1`）。31 条判据：① 静态判据 —— `src/ui/**` 不得再硬编码 `chrome://extensions`、`parallel.ts` 三处必须走 `extensionsPageText()`、`translate.ts` 必须用 `shortcutsPageUrl/Text()`、`ensureCloudOriginPermission` 只允许 `permissions.contains`（不得并发 `permissions.request`）、`retryDeviceLogin` 必须先 `openDevicePanel()` 再 `showDeviceError()` ② 真起 Edge 装载扩展 ③ `ql.diag` 应答且 `browser.family === 'edge'`（`version` 形如 `159.x`、`tag` 以 `edge/` 开头、`ua` 含 `Edg/`）④ 六个自有页面能开、零 pageerror（`OWN_PAGES` 与 `src/ui/**/*.html` 反向核对）⑤ ★ **端到端**：`translate.html` 的 `#shortcut-link` 文案必须正好是 `edge://extensions/shortcuts` ⑥ `manifest.commands` 的 5 个 key 都被 `getAll()` 报出、4 个带键位 ⑦ MAIN world 注入（`window.__QL_SHIELD_INSTALLED__ === true`）⑧ DNR 会话规则加/撤往返 ⑨ SW 里 `windows.create({type:'popup'})` 真开出轮盘页 ⑩ 全程无未捕获错误。<br>★ 起因（PITFALLS #56/#66）：`chrome://` 在 Edge 会被**自动改写**成 `edge://`；登录按钮同一点击并发两个 `permissions.request` 时 Edge 会拒绝第二个、导致登录静默失败（v4.8.4）。<br>★ 两次实测修正：`commands.getAll()` 会多报 `_execute_action`（共 6 条）⇒ 判据改用 manifest 的 key 集合、不数总条数；headless Edge 把 popup 宽度压到 800（headed 是 1180）⇒ 不判宽度、改判"窗里装的是轮盘页"。<br>★ 三次反证：`shortcutsPageText()` 退回固定 `chrome://` ⇒ ⑤ 红；UI 里塞一行硬编码 ⇒ 静态红并报出 `文件:行`；`EDGE_PATH` 指向不存在的路径 ⇒ 走 SKIP 且 `exit 0` | **31/31** | ✔ |
 | **`verify-css-vars.mjs`** | ★ **CSS 变量卫生**（静态、秒级，**两个方向都查**）：逐页面按**真实 CSS 依赖链**（`<link rel=stylesheet>` + 递归 `@import`）解析，断言 ① 无「`var()` 无 fallback 又解析不到」（那会让**整条声明被丢弃**）② ★ **反方向**：定义的变量都有人用 ③ 无**自引用** `--x: var(--x)`（等于未定义）④ ★ **样式链无环、无重复引用**（`@import` 成环时浏览器行为是实现相关的，而去重会把环**静默吞掉**）。<br>★★ 起因：`wheel.css` 里品牌蓝 `#1e6fff` 散在 **12 处**（8 处 fallback + 4 处裸硬编码），而 `theme.css` 定义了一次 ⇒ **同一个颜色 13 处，改一处必漂**；我整理时又用全局替换把 `:root` 里**那一行自己的值**也换掉，造出 `--acc: var(--acc)`。<br>★ 而"截图逐字节相同"**没能发现它**（轮盘需有账号才渲染）⇒ **这类缺陷只能静态查，不能靠截图**。<br>★★ **② 的"使用者"范围必须按全目录算**：我第一版探针**把 `theme.css` 排除在"使用者"之外** ⇒ 把 `--sb-brand-hover` / `--sb-bg`（**只在 theme.css 自己的第 36/48/56 行被用**）报成死变量 —— **两个假缺陷**。 | **22/22** | ✘ |
@@ -169,8 +168,8 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 | 组 | 个数 | 耗时 | 跑法 |
 |---|---|---|---|
 | 静态（不需要浏览器） | 42 | ≈70 s | `run-all.mjs --static` |
-| 浏览器（真起 Chromium / Edge） | 29 | ≈155 s | `run-all.mjs --browser-only` |
-| 全部 | 71 | ≈225 s | `run-all.mjs --browser` |
+| 浏览器（真起 Chromium / Edge） | 28 | ≈150 s | `run-all.mjs --browser-only` |
+| 全部 | 70 | ≈220 s | `run-all.mjs --browser` |
 
 而 `akso-cloud/tools/acceptance.py` **已经跑了其中 14 个静态脚本**
 （日志打码 4 个 + 图标/文档 4 个 + 字号/间距/圆角 6 个，见那份脚本的 §6/§8/§9）。
@@ -188,7 +187,7 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 ★ 而日常迭代**不需要**上面任何一种：改哪跑哪，`--only <名字>` 最快
 （例如 `node tools/verify/run-all.mjs --only css-vars`，1 秒内）。
 
-★ **本表里的"71 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
+★ **本表里的"70 个"与上面各条的 `N/M` 是活数字** —— 加脚本或加检查项时**同步改这里**。
 （此前本表长期写着 `14 个` / `37/37` / `3/3`，而实际是 `20 个` / `121` / `23`；
 后来又先后写成 `24 个`（实际 25）、`39/39`（实际 42）、`26 个`（实际 27）、
 `27 个`（实际 28），以及 `28 个`（实际 29）——
@@ -198,13 +197,13 @@ node tools/verify/verify-falsify-loglevel.mjs       # 第 16 节的反证（要�
 所以这一行现在**直接给出可跑的判据**，而不是一个裸数字：
 
 ```powershell
-(Get-ChildItem tools/verify/verify-*.mjs).Count   # 71
+(Get-ChildItem tools/verify/verify-*.mjs).Count   # 70
 node tools/verify/run-all.mjs --list              # 与上一条应当一致
 ```
 
 ★★ 另外订正一句**早先不准确的描述**：下面曾写"`npm run verify` 里的脚本每个都真起
 一个带扩展的 Chromium"。**实际只有浏览器回归真起**（`verify-load` 与
-`v310` / `impgrant` / `jarhygiene` / `defect` / `autologin` / `dynsnap` / `fillrhythm` /
+`v310` / `jarhygiene` / `defect` / `autologin` / `dynsnap` / `fillrhythm` /
 `httpscheme` / `adopt` / `boxmgmt` / `defbox` / `track`）；打码、图标、CSS 变量、品牌色、
 文档、规则预算、盒子对账、缺陷回归**都是纯静态、秒级**的。
 `--browser` 是编排器的**统一确认开关**（拦"批量"这个动作），不是"每个脚本都需要浏览器"。）

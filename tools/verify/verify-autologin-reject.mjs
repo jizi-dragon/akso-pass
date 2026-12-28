@@ -105,8 +105,8 @@ check('代码里没有 `toISOString().slice(11, 23)`（UTC 无日期，正是要
   countOf(allCode, isoSlice) === 0, `${countOf(allCode, isoSlice)} 次（注释里的引用不算）`);
 check('两处 diag 环写入都走 `stampLocal()`（parallel-session + tab-rules）',
   countOf(allSrc.join('\n'), diagNeedle) === 2, `${countOf(allSrc.join('\n'), diagNeedle)} 处`);
-check('`exportedAt` 两处都用 `stampLocal()`（备份包 + 诊断包）',
-  countOf(allSrc.join('\n'), 'exportedAt: stampLocal()') === 2,
+check('诊断包 `exportedAt` 用 `stampLocal()`（备份导出已移除，仅保留唯一一处）',
+  countOf(allSrc.join('\n'), 'exportedAt: stampLocal()') === 1,
   `${countOf(allSrc.join('\n'), 'exportedAt: stampLocal()')} 处`);
 check('没有 `exportedAt: new Date().toISOString()` 残留',
   countOf(allSrc.join('\n'), 'exportedAt: new Date().toISOString()') === 0);
@@ -126,7 +126,7 @@ const redOf = (name, mutate) => {
       const s = (m.content ?? '').indexOf(SCHED);
       return g !== -1 && s !== -1 && g < s;
     },
-    'exportedAt 回到 ISO': () => countOf(m.ui ?? '', 'exportedAt: stampLocal()') === 2,
+    'exportedAt 回到 ISO': () => countOf(m.ui ?? '', 'exportedAt: stampLocal()') === 1,
     '诊断包出现 UTC 无日期': () => countOf(m.ps ?? '', isoSlice) === 0,
   }[name];
   return preds ? preds() : false;

@@ -72,7 +72,10 @@ check('没有"现状语气"的假陈述', falseHits === 0, falseHits ? `${falseH
 console.log('\n=== 3. 而"真相"必须被明说（防止有人把假陈述删掉却不补真相）===');
 check('文档明说口令在**云端账号库**', /云端账号库/.test(manual));
 check('文档明说本机**不保存口令**', /不留口令|不保存口令|不含口令/.test(manual));
-check('文档明说备份**不含口令/种子**', /不含任何口令|不含口令、也不含任何解密种子/.test(manual));
+check('文档明说云端同步且跨机自动恢复', /账号、站点、盒子都以云端为准/.test(manual)
+  && /登录同一个云端账号，数据会自动回来/.test(manual)
+  && /登录同一个云端账号即可同步/.test(manual));
+check('文档不再宣传已移除的导入数据/导出数据入口', !/导入数据|导出数据/.test(manual));
 
 console.log('\n=== 4. manifest 的商店描述也必须与现状一致 ===');
 const manifest = JSON.parse(

@@ -123,37 +123,19 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(1200);
 
-/* ===== F4: 导出/导入 ===== */
-const [download] = await Promise.all([
-  page.waitForEvent('download', { timeout: 8000 }),
-  page.evaluate(() => document.getElementById('data-export').click()),
-]);
-const exportPath = path.join(ROOT, 'tmp', 'export-roundtrip.json');
-await download.saveAs(exportPath);
-const backup = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
-console.log(`F4 导出: format=${backup.format} v${backup.version} 账号=${backup.accounts.length} 种子=${backup.cryptoSeed ? '有' : '无'}`);
-console.log(`F4 导出结构: ${backup.format === 'quicklogin-backup' && backup.cryptoSeed && backup.accounts.length >= 4 ? '✔' : '✖'}`);
-// WebCrypto 入口
-const subtle = globalThis.crypto.subtle;
-const te = new TextEncoder();
-const km = await subtle.importKey('raw', te.encode(backup.cryptoSeed), { name: 'PBKDF2' }, false, ['deriveKey']);
-const key = await subtle.deriveKey({ name: 'PBKDF2', salt: te.encode('sessionbox-salt-v1'), iterations: 100000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
-const enc = async (text) => {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(text));
-  const b64 = (buf) => Buffer.from(buf).toString('base64');
-  return { enc: b64(ct), iv: b64(iv) };
-};
-const u = await enc('d0-imported');
-const p = await enc('p');
-backup.accounts.push({ siteHost: 'example.com', tabName: 'D0-imported', credentials: { encryptedUsername: u.enc, encryptedPassword: p.enc, iv: u.iv, ivPassword: p.iv } });
-backup.sites = []; // 避免权限弹窗
-fs.writeFileSync(exportPath, JSON.stringify(backup));
-const before = (await listAccounts()).length;
-answers.push(true); // 导入确认弹窗 = 接受
-await page.setInputFiles('#data-import-file', exportPath);
-await page.waitForTimeout(2500);
-const after = (await listAccounts()).length;
-console.log(`F4 导入: 账号 ${before} → ${after} (期望+1) → ${after === before + 1 ? '✔' : '✖'}`);
+/* ===== F4: 导入数据/导出数据入口已移除 ===== */
+const removed = await page.evaluate(() => {
+  const ids = ['data-import', 'data-export', 'data-import-file'];
+  const buttons = [...document.querySelectorAll('button')]
+    .map((b) => (b.textContent ?? '').trim())
+    .filter((t) => /导入数据|导出数据/.test(t));
+  return {
+    ids: ids.filter((id) => document.getElementById(id)),
+    buttons,
+    diag: !!document.getElementById('export-diag'),
+  };
+});
+console.log(`F4 已移除入口: IDs=${JSON.stringify(removed.ids)} 按钮=${JSON.stringify(removed.buttons)} 导出诊断=${removed.diag}`);
+console.log(`F4 导入数据/导出数据入口已移除（导出诊断保留）: ${removed.ids.length === 0 && removed.buttons.length === 0 && removed.diag ? '✔' : '✖'}`);
 
 await ctx.close();

@@ -53,7 +53,7 @@ check('页内浮层从账号数据取 siteHost（不是从宿主页地址猜）'
 check('页内浮层发送 par.openWheel，带 siteHost 与目标 accountId',
   /kind: 'par\.openWheel'/.test(overlayPick) && overlayPick.includes('host: siteHost') && overlayPick.includes('accountId,'));
 check('页内浮层只在后台确认窗口已打开后关闭，失败留在原地给提示',
-  /if \(res\?\.result\?\.ok\)/.test(overlayPick) && /notify\(`未能打开快捷登录窗口：/.test(overlayPick));
+  /if \(res\?\.result\?\.ok\)/.test(overlayPick) && /notify\(`未能打开账号：/.test(overlayPick));
 
 // ── 独立轮盘：权限申请必须在自己的点击处理里直接发起 ──
 const wheelPickStart = wheel.indexOf('async function pick(');
@@ -81,13 +81,37 @@ check('最终 par.open 不再带 permissionOrigin（只走已授权后的正常�
 check('Service Worker 不再调用 permissions.request（旧手势丢失路径已删）', !sw.includes('chrome.permissions.request'));
 const grantCase = sw.indexOf("case 'par.grantChanged':");
 const openWheelCase = sw.indexOf("case 'par.openWheel':");
+const statusCase = sw.indexOf("case 'status.context':", openWheelCase);
+const openWheelBlock = openWheelCase >= 0 && statusCase > openWheelCase ? sw.slice(openWheelCase, statusCase) : '';
 const grantBlock = grantCase >= 0 ? sw.slice(grantCase, grantCase + 520) : '';
 check('par.grantChanged 清授权健康缓存并等动态内容脚本注册完成',
   grantCase >= 0 && grantBlock.includes('invalidateEnforcementCache()') && grantBlock.includes('await syncRegisteredContentScripts()'));
-check('par.openWheel 打开扩展小窗并把目标账号转交给窗口',
-  openWheelCase >= 0 && sw.includes('openAccountWheelWindow(req.host ?? \'\', req.accountId ?? \'\', sender.tab)')
+check('par.openWheel 先查目标账号站点是否已授权；已授权时直接打开，不再开窗要求二次点击',
+  openWheelBlock.includes('const account = await parallelStore.get(accountId)')
+  && /chrome\.permissions\.contains\(\{\s*origins:\s*\[hostPermissionPattern\(siteHost\)\]\s*,?\s*\}\)/.test(openWheelBlock)
+  && openWheelBlock.includes('await parallelSession.open(accountId)')
+  && openWheelBlock.includes('return { opened: true, direct: true }')
+  && openWheelBlock.indexOf('await parallelSession.open(accountId)') < openWheelBlock.indexOf('await openAccountWheelWindow('));
+check('par.openWheel 仅在目标站点未授权时打开扩展小窗并把目标账号转交给窗口',
+  openWheelBlock.includes('openAccountWheelWindow(req.host ?? \'\', accountId, sender.tab)')
+  && openWheelBlock.includes('return { opened, direct: false }')
   && sw.includes('return createWheelWindow(host, pendingAccountId, tab)')
   && sw.includes("url.searchParams.set('account', pendingAccountId)"));
+check('par.openWheel 直接打开也记入 Alt+Q 快速登录使用统计，且协议带 direct 标记',
+  openWheelBlock.includes('await recordQuickLoginQueued()')
+  && sw.includes('async function recordQuickLoginQueued(): Promise<void> {')
+  && sw.includes("await recordUsageQueued('quickLogin');")
+  && /par\.openWheel'; result: Result<\{ opened: boolean; direct\?: boolean \}>/.test(messages));
+check('扩展小窗带 account 进入时先查站点授权：已授权自动继续，未授权才提示点击',
+  wheel.includes('async function autoContinueRequestedAccount(')
+  && /permissions\.contains\(\{\s*origins:\s*\[origin\]\s*,?\s*\}\)/.test(wheel)
+  && wheel.includes('await pick(account.id, { permissionGranted: true })')
+  && /!granted[\s\S]{0,220}请点击该账号，并在浏览器弹窗中选择「允许」/.test(wheel)
+  && wheel.includes('void autoContinueRequestedAccount(target)'));
+check('扩展小窗已授权路径跳过 permissions.request 与 par.grantChanged，直接 par.open',
+  wheel.includes('if (origin && permissionGranted)')
+  && /permissionGranted\s*\?\s*'正在打开账号…'/.test(wheel)
+  && /if \(origin && permissionGranted\) \{[\s\S]{0,260}\} else if \(origin\)/.test(wheel));
 check('Alt+Q 先查当前页持久授权：已授权才走页内浮层，未授权不再注入（直接开扩展窗口）',
   sw.includes("chrome.permissions.contains({ origins: [hostPermissionPattern(wheelHost)] })")
   && /if \(currentPageGranted\)[\s\S]{0,420}executeScript\(/.test(sw)
