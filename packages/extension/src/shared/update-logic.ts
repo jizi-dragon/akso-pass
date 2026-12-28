@@ -3,7 +3,6 @@
 
 export const CLOUD_ORIGIN = 'https://www.dragonrain.top';
 export const UPDATE_FEED_URL = `${CLOUD_ORIGIN}/downloads/akso-pass/latest.json`;
-export const UPDATE_DOWNLOAD_PAGE_URL = `${CLOUD_ORIGIN}/download`;
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 export const UPDATE_ALARM = 'akso-pass-update-check';
 
@@ -100,6 +99,15 @@ function httpsUrl(raw: unknown): string | null {
   }
 }
 
+/** 4.10.3 起云端不再提供下载页；旧清单里仍指向 /download 的链接回退到更新包直链。 */
+function usableReleaseUrl(raw: unknown, fallback: string): string {
+  const url = httpsUrl(raw);
+  if (!url) return fallback;
+  const parsed = new URL(url);
+  if (parsed.origin === CLOUD_ORIGIN && parsed.pathname.replace(/\/+$/, '') === '/download') return fallback;
+  return url;
+}
+
 /** 云端清单既要能显示版本，也必须带齐可验证的更新包信息，否则不视为可安装更新。 */
 export function parseReleasePayload(raw: unknown): UpdateRelease | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -110,7 +118,7 @@ export function parseReleasePayload(raw: unknown): UpdateRelease | null {
   const zipUrl = httpsUrl(value.zipUrl);
   if (!zipUrl || typeof value.zipSha256 !== 'string' || !SHA256_RE.test(value.zipSha256)) return null;
   if (typeof value.zipBytes !== 'number' || !Number.isSafeInteger(value.zipBytes) || value.zipBytes <= 0) return null;
-  const releaseUrl = httpsUrl(value.releaseUrl) ?? httpsUrl(value.html_url) ?? UPDATE_DOWNLOAD_PAGE_URL;
+  const releaseUrl = usableReleaseUrl(value.releaseUrl, usableReleaseUrl(value.html_url, zipUrl));
   return {
     version,
     tag: typeof value.tag === 'string' && value.tag ? value.tag : `v${version}`,

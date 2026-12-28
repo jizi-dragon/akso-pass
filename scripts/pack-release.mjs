@@ -113,6 +113,7 @@ function pack(version) {
   const files = walk(root)
   const pkg = `akso-pass-${version}`
   const zip = join(RELEASE_DIR, `${pkg}.zip`)
+  const zipUrl = `${PUBLIC}/downloads/akso-pass/${pkg}.zip`
   writeZip(zip, files.map((file) => ({ name: relative(root, file).split(sep).join('/'), path: file })))
   const bytes = statSync(zip).size
   const digest = sha256(zip)
@@ -122,8 +123,8 @@ function pack(version) {
     version,
     tag: `v${version}`,
     name: `Akso Pass ${version}（Chrome 扩展）`,
-    releaseUrl: `${PUBLIC}/download`,
-    zipUrl: `${PUBLIC}/downloads/akso-pass/${pkg}.zip`,
+    releaseUrl: zipUrl,
+    zipUrl,
     zipSha256: digest,
     zipBytes: bytes,
     publishedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),

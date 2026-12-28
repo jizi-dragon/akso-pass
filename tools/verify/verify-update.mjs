@@ -47,7 +47,7 @@ const validRelease = {
   version: '4.9.19',
   tag: 'v4.9.19',
   name: 'Akso Pass 4.9.19',
-  releaseUrl: 'https://www.dragonrain.top/download',
+  releaseUrl: 'https://www.dragonrain.top/downloads/akso-pass/akso-pass-4.9.19.zip',
   zipUrl: 'https://www.dragonrain.top/downloads/akso-pass/akso-pass-4.9.19.zip',
   zipSha256: 'a'.repeat(64),
   zipBytes: 12345,
@@ -56,6 +56,11 @@ const validRelease = {
 };
 const parsedRelease = logic.parseReleasePayload(validRelease);
 check('合法清单能解析并规范版本号', parsedRelease?.version === '4.9.19' && parsedRelease.zipSha256 === 'a'.repeat(64));
+check('清单 releaseUrl 不再指向已下线的云端下载页', parsedRelease?.releaseUrl === validRelease.zipUrl);
+check('旧清单的 /download 链接回退为更新包直链',
+  logic.parseReleasePayload({ ...validRelease, releaseUrl: 'https://www.dragonrain.top/download' })?.releaseUrl === validRelease.zipUrl);
+check('清单缺少 releaseUrl 时回退为更新包直链',
+  logic.parseReleasePayload({ ...validRelease, releaseUrl: undefined, html_url: undefined })?.releaseUrl === validRelease.zipUrl);
 check('拒绝非 HTTPS 的更新包地址', logic.parseReleasePayload({ ...validRelease, zipUrl: 'http://x/a.zip' }) === null);
 check('拒绝缺失/非法的 SHA-256', logic.parseReleasePayload({ ...validRelease, zipSha256: 'abc' }) === null);
 check('拒绝非正整数的包大小', logic.parseReleasePayload({ ...validRelease, zipBytes: 0 }) === null);
@@ -245,6 +250,18 @@ check('更新卡片说明已记住目录与权限确认复用',
   profileHtml.includes('首次选择安装目录后会被记住')
   && profileHtml.includes('浏览器弹出读写权限确认')
   && profileHtml.includes('无需重新选择目录'));
+const directorySource = readFileSync(join(ROOT, 'packages/extension/src/ui/profile/update-directory.ts'), 'utf8');
+const updateDocs = [
+  profileHtml,
+  directorySource,
+  readFileSync(join(ROOT, 'README.md'), 'utf8'),
+  readFileSync(join(ROOT, 'docs/USER-MANUAL.md'), 'utf8'),
+  readFileSync(join(ROOT, 'docs/INSTALL.md'), 'utf8'),
+];
+check('更新界面、提示与文档不再提到已下线的下载页',
+  updateDocs.every((text) => !text.includes('下载页')
+    && !text.includes('dragonrain.top/download"')
+    && !text.includes('dragonrain.top/download\'')));
 const updatePanelSource = readFileSync(join(ROOT, 'packages/extension/src/ui/profile/update-panel.ts'), 'utf8');
 const installSource = updatePanelSource.slice(updatePanelSource.indexOf('async function install'));
 const refreshFeedAt = installSource.indexOf("kind: 'update.check', force: true");

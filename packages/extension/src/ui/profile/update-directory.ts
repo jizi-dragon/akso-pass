@@ -101,7 +101,7 @@ export async function ensureDirectoryPermission(
 export async function pickInstallDirectory(): Promise<FileSystemDirectoryHandle | null> {
   const picker = (window as PickerWindow).showDirectoryPicker;
   if (typeof picker !== 'function') {
-    throw new Error('当前浏览器不支持目录选择（需要 Chrome 110+）；请前往下载页手动更新。');
+    throw new Error('当前浏览器不支持目录选择（需要 Chrome 110+），请升级浏览器后重试。');
   }
   try {
     return await picker.call(window, { id: 'akso-pass-install-dir', mode: 'readwrite' });
