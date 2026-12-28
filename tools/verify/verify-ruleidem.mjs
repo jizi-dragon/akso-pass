@@ -43,7 +43,9 @@ fs.writeFileSync(path.join(TESTDIST, 'manifest.json'), JSON.stringify(mf, null, 
 const extId = extensionIdFromKey(mf.key);
 
 const PAGE = '<!doctype html><meta charset="utf-8"><title>rule-idem</title><p>account site</p>';
+let pageHits = 0;
 const server = http.createServer((req, res) => {
+  pageHits += 1;
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   res.end(PAGE);
 });
@@ -52,6 +54,7 @@ const PORT = server.address().port;
 const HOST = `127.0.0.1:${PORT}`;
 
 const TOKEN = 'RULE-IDEM-TOKEN';
+const TOKEN2 = 'RULE-IDEM-TOKEN-2';
 const COOKIE = 'sid=RULEIDEM';
 const EXPECTED = 4; // strip + nav + sub + auth
 
@@ -74,7 +77,7 @@ const ctx = await chromium.launchPersistentContext(profile, {
   args: [
     `--disable-extensions-except=${TESTDIST}`,
     `--load-extension=${TESTDIST}`,
-    '--no-first-run',
+    '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps',
     '--no-proxy-server',
   ],
 });
@@ -83,15 +86,29 @@ async function sleep(ms) {
   await new Promise((r) => setTimeout(r, ms));
 }
 
+async function waitUntil(fn, timeoutMs = 6000, intervalMs = 50) {
+  const t0 = Date.now();
+  for (;;) {
+    let v;
+    try { v = await fn(); } catch { v = null; }
+    if (v) return v;
+    if (Date.now() - t0 >= timeoutMs) return null;
+    await sleep(intervalMs);
+  }
+}
+
 async function killSW() {
   const cdp = await ctx.browser().newBrowserCDPSession();
-  const { targetInfos } = await cdp.send('Target.getTargets');
-  for (const t of targetInfos) {
-    if (t.type !== 'service_worker' || !/background\.js/.test(t.url)) continue;
-    await cdp.send('Target.closeTarget', { targetId: t.targetId }).catch(() => undefined);
+  const targets = (await cdp.send('Target.getTargets')).targetInfos
+    .filter((t) => t.type === 'service_worker' && /background\.js/.test(t.url));
+  for (const t of targets) await cdp.send('Target.closeTarget', { targetId: t.targetId }).catch(() => undefined);
+  // 等 SW 目标真的消失（不要靠固定 sleep 赌）
+  for (let i = 0; i < 60; i++) {
+    const { targetInfos } = await cdp.send('Target.getTargets');
+    if (!targetInfos.some((t) => t.type === 'service_worker' && /background\.js/.test(t.url))) break;
+    await sleep(50);
   }
   await cdp.detach().catch(() => undefined);
-  await sleep(700);
 }
 
 async function readRules(ext, tabId) {
@@ -122,11 +139,9 @@ try {
       await sleep(800);
     }
   }
-  await sleep(600);
-
   const tab = await ext.evaluate(() => chrome.tabs.create({ url: 'about:blank', active: true }));
   await ext.evaluate(([id, url]) => chrome.tabs.update(id, { url }), [tab.id, `http://${HOST}/page`]);
-  await sleep(1200);
+  await waitUntil(() => pageHits > 0, 4000, 40);
 
   await ext.evaluate(
     async ([id, host, token, cookie]) => {
@@ -143,11 +158,33 @@ try {
     [tab.id, HOST, TOKEN, COOKIE],
   );
 
+  const rulesReady = (wantAuth) => async () => {
+    try {
+      const r = await readRules(ext, tab.id);
+      return r.count === EXPECTED && r.auth === wantAuth && r.cookieSet.length === 2 && r.cookieSet.every((v) => v === COOKIE) ? r : null;
+    } catch {
+      return null;
+    }
+  };
+  const wakeUntilReady = async (wantAuth, timeoutMs = 25000) => {
+    const end = Date.now() + timeoutMs;
+    let lastPing = 0;
+    for (;;) {
+      const ready = await rulesReady(wantAuth)();
+      if (ready) return ready;
+      if (Date.now() - lastPing > 1200) {
+        lastPing = Date.now();
+        await ext.evaluate(() => chrome.runtime.sendMessage({ type: 'ql.diag' }).catch(() => null)).catch(() => null);
+      }
+      if (Date.now() >= end) return null;
+      await sleep(100);
+    }
+  };
+
   // ── 第一轮：SW 冷启 → restore()
   await killSW();
   await ext.evaluate(() => chrome.runtime.sendMessage({ type: 'ql.diag' }).catch(() => null));
-  await sleep(1800);
-  const first = await readRules(ext, tab.id);
+  const first = (await wakeUntilReady(`Bearer ${TOKEN}`, 12000)) ?? { count: 0, ids: [], auth: null, cookieSet: [] };
   check('A 首轮冷启装出 4 条规则（strip/nav/sub/auth）', first.count === EXPECTED, `count=${first.count} ids=${first.ids.join(',')}`);
   check('B AUTH 规则的值是当前 token', first.auth === `Bearer ${TOKEN}`, `auth=${first.auth}`);
   check(
@@ -156,17 +193,27 @@ try {
     `set=${JSON.stringify(first.cookieSet)}`,
   );
 
-  // ── 第二轮：再冷启一次
+  // ── 第二轮：再冷启一次（换新 token，确认确实是新 SW 重建而不是旧规则残留）
   await killSW();
+  await ext.evaluate(async ([id, host, token, cookie]) => {
+    await chrome.storage.session.set({
+      'ql:parTokens': {
+        'acc-ruleidem': {
+          token,
+          cookies: [{ name: 'sid', value: cookie.split('=')[1] }],
+        },
+      },
+    });
+  }, [tab.id, HOST, TOKEN2, COOKIE]);
   await ext.evaluate(() => chrome.runtime.sendMessage({ type: 'ql.diag' }).catch(() => null));
-  await sleep(1800);
-  const second = await readRules(ext, tab.id);
+  // 并发跑时 SW 冷启可能被其他浏览器挤到数秒之后；这里持续 ping + 给足等待上限（正常几百毫秒就会返回）。
+  const second = (await wakeUntilReady(`Bearer ${TOKEN2}`, 25000)) ?? { count: 0, ids: [], auth: null, cookieSet: [] };
   check(
     'D 第二次冷启后规则数不增长（旧规则被摘掉再重建）',
     second.count === EXPECTED,
     `count=${second.count} ids=${second.ids.join(',')}`,
   );
-  check('E 第二轮 AUTH 仍是当前 token', second.auth === `Bearer ${TOKEN}`, `auth=${second.auth}`);
+  check('E 第二轮 AUTH 仍是当前 token', second.auth === `Bearer ${TOKEN2}`, `auth=${second.auth}`);
 
   console.log(`\n${results.every(Boolean) ? 'RESULT: OK' : 'RESULT: FAIL'}（${results.filter(Boolean).length}/${results.length}）`);
 } finally {

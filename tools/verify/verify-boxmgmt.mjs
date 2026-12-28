@@ -40,11 +40,11 @@ try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
 const ctx = await chromium.launchPersistentContext(profile, {
   executablePath: findPwChromium(),
   headless: true,
-  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run'],
+  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps'],
 });
 const page = await ctx.newPage();
 await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
-await page.waitForTimeout(900);
+await page.waitForFunction(() => document.querySelectorAll('#box-chips .chip').length > 0, null, { timeout: 5000 }).catch(() => {});
 
 console.log('=== 结构段 ① 芯片上不再有任何行内操作 ===');
 const chips = await page.evaluate(() => ({
@@ -76,7 +76,7 @@ for (const k of ['tab', 'pane', 'form', 'name', 'site', 'list']) {
   else fail(`缺：${k}`);
 }
 await page.evaluate(() => document.querySelector('.tabs .tab[data-tab="boxes"]')?.click());
-await page.waitForTimeout(300);
+await page.waitForFunction(() => document.querySelector('.tabs .tab.is-active')?.dataset.tab === 'boxes' && document.getElementById('pane-boxes')?.hidden !== true, null, { timeout: 3000 }).catch(() => {});
 const shown = await page.evaluate(() => {
   const p = document.getElementById('pane-boxes');
   return { hidden: p?.hidden === true, activeTab: document.querySelector('.tabs .tab.is-active')?.dataset.tab };

@@ -58,7 +58,7 @@ const ctx = await chromium.launchPersistentContext(PROFILE, {
   args: [
     `--disable-extensions-except=${DIST}`,
     `--load-extension=${DIST}`,
-    '--no-first-run',
+    '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps',
     '--no-default-browser-check',
   ],
 });

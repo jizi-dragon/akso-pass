@@ -58,7 +58,7 @@ const ctx = await chromium.launchPersistentContext(PROFILE, {
   args: [
     `--disable-extensions-except=${DIST}`,
     `--load-extension=${DIST}`,
-    '--no-first-run',
+    '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps',
     '--no-default-browser-check',
   ],
 });
@@ -70,6 +70,12 @@ ctx.on('page', (p) => {
 
 const url = `chrome-extension://${extId}/ui/parallel/parallel.html`;
 const page = await ctx.newPage();
+// 本回归不登录云端；页面的 3s 周期 refreshAll 会反复按未授权态加锁。
+// 关掉这个周期刷新，避免并发慢机下测试刚解锁又被后台刷新锁上（其余交互保持真实）。
+await page.addInitScript(() => {
+  const orig = window.setInterval.bind(window);
+  window.setInterval = (fn, ms, ...args) => (ms === 3000 ? 0 : orig(fn, ms, ...args));
+});
 
 /** 这个回归不模拟云端登录；认证态回归会重新加上遮罩，点击前再解开一次。 */
 async function unlockWithoutCloud() {
@@ -82,6 +88,9 @@ async function unlockWithoutCloud() {
 /** 打开管理页 → 切到「常用页面」→ 等清单装载完 */
 async function openFavorites() {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
+  // 等页面的异步初始化真正把认证遮罩/锁定加上后再解开；否则并发慢机下
+  // 初始化可能在我们解锁之后才完成，重新锁住页签导致点击被拦截。
+  await page.waitForSelector('#login-mask:not(.hidden)', { timeout: 5000 }).catch(() => {});
   await unlockWithoutCloud();
   await page.click('.tabs .tab[data-tab="favorites"]');
   await page.waitForSelector('#fav-rows .fav-row', { timeout: 5000 }).catch(() => null);

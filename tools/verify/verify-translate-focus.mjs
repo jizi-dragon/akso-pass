@@ -11,6 +11,16 @@ function check(name, ok, detail) {
     fails.push(name);
   }
 }
+const waitFor = async (fn, timeoutMs = 5000, intervalMs = 60) => {
+  const t0 = Date.now();
+  for (;;) {
+    let v;
+    try { v = await fn(); } catch { v = null; }
+    if (v) return v;
+    if (Date.now() - t0 >= timeoutMs) return null;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+};
 
 const PAGE_AUTO = `<!doctype html><meta charset="utf-8"><title>auto</title>
 <body style="padding:40px;font:16px sans-serif">
@@ -50,7 +60,7 @@ await fixture.page.evaluate(() => chrome.storage.sync.set({
   floating_icon_enabled: true,
   icon_fill_enabled: false,
 }));
-await fixture.page.waitForTimeout(800);
+await fixture.page.waitForTimeout(250);
 await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
 
 const iconState = (page) => page.evaluate(() => {
@@ -64,19 +74,35 @@ const readClip = (page) => page.evaluate(async () => {
 const primeClip = (page, text) => page.evaluate(async (t) => {
   await navigator.clipboard.writeText(t);
 }, text);
+const waitClip = async (page, expected, timeoutMs = 8000) => {
+  let last = '';
+  await waitFor(async () => {
+    last = await readClip(page);
+    return last === expected;
+  }, timeoutMs, 60);
+  return last;
+};
+const waitIcon = (page, timeoutMs = 5000) => waitFor(async () => {
+  const st = await iconState(page);
+  return st.exists && st.display !== 'none' ? st : null;
+}, timeoutMs, 60);
+const waitInput = (page, selector) => page.waitForFunction((sel) => {
+  const root = sel.includes('>>>')
+    ? document.querySelector(sel.split('>>>')[0])?.shadowRoot
+    : document;
+  return !!root?.querySelector(sel.includes('>>>') ? sel.split('>>>')[1] : sel);
+}, selector, { timeout: 5000 });
 
 try {
   {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/auto`);
-    await page.waitForTimeout(1200);
-    const st = await iconState(page);
+    const st = await waitIcon(page);
     check('自动聚焦页出现图标', st.exists && st.display !== 'none', JSON.stringify(st));
 
     await primeClip(page, '__sentinel__');
     await page.keyboard.press('Control+x');
-    await page.waitForTimeout(2500);
-    const clip = await readClip(page);
+    const clip = await waitClip(page, 'hello_world');
     const value = await page.evaluate(() => document.getElementById('auto').value);
     check('自动聚焦页 Ctrl+X 写入译文', clip === 'hello_world', `clip=${clip}`);
     check('自动聚焦页原输入未被改动', value === '你好世界', `value=${value}`);
@@ -87,16 +113,14 @@ try {
   {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/shadow`);
-    await page.waitForTimeout(900);
+    await waitInput(page, '#host>>>input');
     await page.evaluate(() => document.querySelector('#host').shadowRoot.querySelector('input').focus());
-    await page.waitForTimeout(500);
-    const st = await iconState(page);
+    const st = await waitIcon(page);
     check('shadow 输入框出现图标', st.exists && st.display !== 'none', JSON.stringify(st));
 
     await primeClip(page, '__sentinel__');
     await page.keyboard.press('Control+x');
-    await page.waitForTimeout(2500);
-    const clip = await readClip(page);
+    const clip = await waitClip(page, 'hello_world');
     const value = await page.evaluate(() => document.querySelector('#host').shadowRoot.querySelector('input').value);
     check('shadow 输入框 Ctrl+X 写入译文', clip === 'hello_world', `clip=${clip}`);
     check('shadow 输入框内容未被剪走', value === '你好世界', `value=${value}`);
@@ -107,11 +131,10 @@ try {
   {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/plain`);
-    await page.waitForTimeout(900);
+    await waitInput(page, '#plain');
     await page.click('#plain');
-    await page.waitForTimeout(300);
     await page.click('#btn');
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(150);
     await primeClip(page, '__sentinel__');
     await page.keyboard.press('Control+x');
     await page.waitForTimeout(1800);
@@ -124,10 +147,9 @@ try {
   {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/plain`);
-    await page.waitForTimeout(900);
+    await waitInput(page, '#plain');
     await page.click('#plain');
-    await page.waitForTimeout(400);
-    const st = await iconState(page);
+    const st = await waitIcon(page);
     check('普通输入框图标仍在（回归）', st.exists && st.display !== 'none', JSON.stringify(st));
     await page.close();
   }

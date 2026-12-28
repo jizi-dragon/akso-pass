@@ -81,7 +81,8 @@ if (cs) {
     && cs.includes('const origin = siteOriginFromPattern(hostPermissionPattern(row.siteHost));')
     && cs.includes('await db.accounts.list()'));
   check('未同意隐私政策时不注册任何内容脚本', /const consent = await hasCurrentPrivacyConsent\(\);\s*const origins = consent \? await grantedSiteOrigins\(\) : \[\];/.test(cs));
-  check('注册前会清理旧注册（防止撤销授权后残留）', cs.includes('unregisterContentScripts') && cs.includes('registerContentScripts(scripts)'));
+  check('注册走原子更新/补注册并清理多余旧 id（防止撤销授权后残留，也不留注销空窗）',
+    cs.includes('chrome.scripting.updateContentScripts(toUpdate)') && cs.includes('chrome.scripting.registerContentScripts(toRegister)') && cs.includes('chrome.scripting.unregisterContentScripts({ ids: toRemove })'));
   check('翻译内容脚本仅在翻译开关开启时注册', cs.includes('if (settings.translate_enabled)') && cs.includes('content/translate.js'));
   check('权限/同意/翻译开关变化都会重新同步注册', ['permissions.onAdded.addListener', 'permissions.onRemoved.addListener', 'changes[PRIVACY_CONSENT_KEY]', 'changes.translate_enabled'].every((s) => cs.includes(s)));
   check('不再主动撤销统一全站授权（它代表用户允许按已添加站点展开）', !cs.includes('revokeLegacyBroadGrant'));

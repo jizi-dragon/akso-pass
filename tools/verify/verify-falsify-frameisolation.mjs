@@ -1,12 +1,17 @@
 // 帧隔离判据的反证
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 const COPY = path.join(ROOT, 'tmp', 'falsify-frameisolation');
+const TMP = path.join(ROOT, 'tmp');
+const dirStore = new AsyncLocalStorage();
+const runFile = promisify(execFile);
 
 let bad = 0;
 const ok = (m) => console.log(`  ✓ ${m}`);
@@ -16,16 +21,17 @@ const fail = (m) => {
 };
 
 // 复制只读判据副本
-function buildCopy() {
-  fs.rmSync(COPY, { recursive: true, force: true });
+function buildCopy(dest = COPY) {
+  fs.rmSync(dest, { recursive: true, force: true });
   for (const rel of ['packages/extension/src', 'tools/verify']) {
-    fs.cpSync(path.join(ROOT, rel), path.join(COPY, rel), { recursive: true });
+    fs.mkdirSync(path.join(dest, path.dirname(rel)), { recursive: true });
+    fs.cpSync(path.join(ROOT, rel), path.join(dest, rel), { recursive: true });
   }
 }
 
 // 注入修复前写法
 function poke(rel, from, to) {
-  const p = path.join(COPY, rel);
+  const p = path.join(dirStore.getStore() || COPY, rel);
   // 读文件（CRLF 安全）
   const src = fs.readFileSync(p, 'utf8');
   const crlf = src.includes('\r\n');
@@ -51,13 +57,15 @@ function sectionOf(out, heading) {
   return nextAt < 0 ? rest : rest.slice(0, nextAt);
 }
 
-function runVerifier() {
-  const r = spawnSync(
-    process.execPath,
-    [path.join(COPY, 'tools', 'verify', 'verify-frameisolation.mjs')],
-    { encoding: 'utf8', cwd: COPY },
-  );
-  return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+async function runVerifier(dir = COPY) {
+  try {
+    const { stdout, stderr } = await runFile(process.execPath,
+      [path.join(dir, 'tools', 'verify', 'verify-frameisolation.mjs')],
+      { encoding: 'utf8', cwd: dir, maxBuffer: 16 * 1024 * 1024 });
+    return { code: 0, out: `${stdout}${stderr}` };
+  } catch (e) {
+    return { code: typeof e.code === 'number' ? e.code : 1, out: `${e.stdout ?? ''}${e.stderr ?? ''}` };
+  }
 }
 
 /* ── 九个反证 ── */
@@ -211,7 +219,7 @@ ok(`副本已建：${path.relative(ROOT, COPY)}`);
 
 console.log('\n=== 基线：未注入时判据必须绿 ===');
 {
-  const { code, out } = runVerifier();
+  const { code, out } = await runVerifier();
   if (code === 0) {
     ok('基线绿（RESULT: OK）');
   } else {
@@ -220,13 +228,21 @@ console.log('\n=== 基线：未注入时判据必须绿 ===');
 }
 
 console.log('\n=== 逐个注入"修复前"的写法：判据必须变红，且红在对的一节 ===');
-for (const c of CASES) {
-  buildCopy();
-  if (!c.apply()) {
+const caseDirs = CASES.map((_, i) => path.join(TMP, `falsify-frameisolation-case-${i}`));
+const outcomes = await Promise.all(CASES.map((c, i) => dirStore.run(caseDirs[i], async () => {
+  buildCopy(caseDirs[i]);
+  const applied = c.apply();
+  const result = applied ? await runVerifier(caseDirs[i]) : null;
+  return { applied, result };
+})));
+for (let i = 0; i < CASES.length; i += 1) {
+  const c = CASES[i];
+  const { applied, result } = outcomes[i];
+  if (!applied) {
     fail(`${c.name} —— **锚点没命中**（判据脚本里的 poke 目标与源码不符，先修判据）`);
     continue;
   }
-  const { code, out } = runVerifier();
+  const { code, out } = result;
   if (code === 0) {
     fail(`${c.name} —— 判据**没有变红**：这条断言是恒真的，它没在验任何东西`);
     continue;
@@ -243,7 +259,7 @@ for (const c of CASES) {
 }
 
 console.log('\n=== 清理副本 ===');
-fs.rmSync(COPY, { recursive: true, force: true });
+for (const dir of [COPY, ...caseDirs]) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 ok('副本已删除（真实工作区**从未被改动**）');
 
 console.log(`\n${bad === 0 ? 'RESULT: OK（反证有效且已还原）' : `RESULT: ${bad} 处不符`}`);

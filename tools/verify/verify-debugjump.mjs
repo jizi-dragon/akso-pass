@@ -280,6 +280,17 @@ const check = (name, ok, extra = '') => {
   results.push(ok);
   console.log(`${name}: ${ok ? '✔' : '✖'}${extra ? ' ' + extra : ''}`);
 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const waitFor = async (fn, timeoutMs = 4000, intervalMs = 60) => {
+  const t0 = Date.now();
+  for (;;) {
+    let v;
+    try { v = await fn(); } catch { v = null; }
+    if (v) return v;
+    if (Date.now() - t0 >= timeoutMs) return null;
+    await sleep(intervalMs);
+  }
+};
 
 const fixture = await prepareSignedInPass({
   name: 'debugjump', profileName: 'verify-debugjump-profile',
@@ -309,7 +320,7 @@ try {
   /* A. 只有 mid：走菜单反查 */
   const p1 = await ctx.newPage();
   await p1.goto(`${BASE}/web/view?mid=m-1`);
-  await p1.waitForTimeout(600);
+  await p1.waitForTimeout(100);
   const a = await resolveFor(p1);
   check('A 只有 mid 时能解析出对象', a.ok && a.data?.object?.id === OBJ, JSON.stringify(a).slice(0, 200));
   check('A 菜单接口被调用', calls.menu >= 1, `menu=${calls.menu}`);
@@ -370,7 +381,10 @@ try {
 
   await p1.bringToFront();
   await p1.keyboard.press('Alt+2');
-  await p1.waitForTimeout(1200);
+  await waitFor(() => p1.evaluate(() => {
+    const sr = document.getElementById('ql-debug-overlay-host')?.shadowRoot;
+    return (sr?.querySelectorAll('.ag-cell')?.length ?? 0) > 0;
+  }), 4000, 60);
   const overlay = await p1.evaluate(() => {
     const host = document.getElementById('ql-debug-overlay-host');
     const sr = host?.shadowRoot;
@@ -400,7 +414,10 @@ try {
       return !!cell;
     }, key);
   check('F 找到工作流格', await clickCell('workflow'));
-  await p1.waitForTimeout(900);
+  await waitFor(() => p1.evaluate(() => {
+    const sr = document.getElementById('ql-debug-overlay-host')?.shadowRoot;
+    return [...(sr?.querySelectorAll('.ag-cell') ?? [])].some((c) => c.dataset.itemKey === 'wf-1');
+  }), 4000, 60);
   check('F 点面板内不会把浮层关掉（shadow 点击不误关）', await p1.evaluate(() => !!document.getElementById('ql-debug-overlay-host')));
   const wfView = await p1.evaluate(() => {
     const sr = document.getElementById('ql-debug-overlay-host')?.shadowRoot;
@@ -423,7 +440,7 @@ try {
   check('G 点击工作流打开新页签', !!popup, popup?.url() ?? '');
   check('G 编辑器地址用 config id', /\/admin\/config\/workflow\/edit\?__edit=2&id=cfg-1/.test(popup?.url() ?? ''), popup?.url() ?? '');
   await popup?.bringToFront().catch(() => undefined);
-  await p1.waitForTimeout(300);
+  await waitFor(() => p1.evaluate(() => !document.getElementById('ql-debug-overlay-host')), 3000, 60);
   check(
     'G 原页切到 hidden 后调试浮层自动关闭（不留在原页）',
     await p1.evaluate(() => !document.getElementById('ql-debug-overlay-host')),
@@ -432,14 +449,14 @@ try {
 
   await p1.bringToFront();
   await p1.keyboard.press('Escape');
-  await p1.waitForTimeout(300);
+  await waitFor(() => p1.evaluate(() => !document.getElementById('ql-debug-overlay-host')), 3000, 60);
   const closed = await p1.evaluate(() => !document.getElementById('ql-debug-overlay-host'));
   check('E Esc 关闭浮层', closed);
 
   const menuBefore = calls.menu;
   const p2 = await ctx.newPage();
   await p2.goto(`${BASE}/web/view?bid=${OBJ}`);
-  await p2.waitForTimeout(600);
+  await p2.waitForTimeout(100);
   const b = await resolveFor(p2);
   check('B 带 bid 时直接解析', b.ok && b.data?.object?.id === OBJ);
   check('B 每页只取一次菜单权限表', calls.menu - menuBefore === 1, `menu ${menuBefore}→${calls.menu}`);
@@ -452,7 +469,7 @@ try {
   /* V. 菜单的 UserView 有多张：取带默认标记的那张（不取第一张） */
   const pv = await ctx.newPage();
   await pv.goto(`${BASE}/web/view?mid=m-1&nodflt=1`);
-  await pv.waitForTimeout(600);
+  await pv.waitForTimeout(100);
   const v = await resolveFor(pv);
   check(
     'V 菜单多张视图时取带默认标记的那张',
@@ -491,20 +508,20 @@ try {
   /* C. 有 token、没有对象上下文 */
   const p3 = await ctx.newPage();
   await p3.goto(`${BASE}/web/plain`);
-  await p3.waitForTimeout(500);
+  await p3.waitForTimeout(100);
   const c = await resolveFor(p3);
   check('C 没有 bid/mid 时明确报错', !c.ok && /业务对象上下文/.test(c.error ?? ''), c.error ?? '');
 
   /* D. 没有 token */
   const p4 = await ctx.newPage();
   await p4.goto(`${BASE}/web/notoken`);
-  await p4.waitForTimeout(500);
+  await p4.waitForTimeout(100);
   const d = await resolveFor(p4);
   check('D 未登录时明确报错', !d.ok && /未登录/.test(d.error ?? ''), d.error ?? '');
 
   const p5 = await ctx.newPage();
   await p5.goto(`${BASE}/admin/config/basic-objects/edit/base?id=${OBJ}`);
-  await p5.waitForTimeout(500);
+  await p5.waitForTimeout(100);
   const h = await resolveFor(p5);
   check('H 对象配置页能反查', h.ok && h.data?.object?.id === OBJ, JSON.stringify(h).slice(0, 200));
   check(
@@ -518,12 +535,12 @@ try {
   check('H 反查到对象后也不出业务菜单', h.ok && h.data?.menus === undefined, JSON.stringify(h.data?.menus ?? null));
 
   await p5.goto(`${BASE}/admin/config/basic-objects/edit/relation?id=${OBJ}`);
-  await p5.waitForTimeout(500);
+  await p5.waitForTimeout(100);
   const h2 = await resolveFor(p5);
   check('H2 对象关系页能反查', h2.ok && h2.data?.object?.id === OBJ, JSON.stringify(h2).slice(0, 160));
 
   await p5.goto(`${BASE}/admin/config/basic-objects/edit/base?id=${OBJ}&noform=1`);
-  await p5.waitForTimeout(500);
+  await p5.waitForTimeout(100);
   const k = await resolveFor(p5);
   const kTargets = k.ok ? k.data?.targets ?? [] : [];
   check('K 表单实例失败仍能解析出对象 id', k.ok && k.data?.object?.id === OBJ, JSON.stringify(k).slice(0, 160));
@@ -535,7 +552,7 @@ try {
   );
 
   await p5.goto(`${BASE}/admin/config/basic-objects/edit/base?id=${OBJ}&noform=1&noobjects=1`);
-  await p5.waitForTimeout(500);
+  await p5.waitForTimeout(100);
   const k2 = await resolveFor(p5);
   const k2Targets = k2.ok ? k2.data?.targets ?? [] : [];
   check(
@@ -547,14 +564,14 @@ try {
   const allBefore = calls.allObjects;
   const p6 = await ctx.newPage();
   await p6.goto(`${BASE}/admin/config/lifecycle/${LIFE}?__edit=2`);
-  await p6.waitForTimeout(500);
+  await p6.waitForTimeout(100);
   const i = await resolveFor(p6);
   check('I 生命周期页能反查对象', i.ok && i.data?.object?.id === OBJ, JSON.stringify(i).slice(0, 200));
   check('I 生命周期页确实扫了对象表', calls.allObjects > allBefore, `allObjects ${allBefore}→${calls.allObjects}`);
 
   const p7 = await ctx.newPage();
   await p7.goto(`${BASE}/admin/config/workflow/edit?__edit=2&id=cfg-1`);
-  await p7.waitForTimeout(500);
+  await p7.waitForTimeout(100);
   const j = await resolveFor(p7);
   check('J 工作流编辑页能反查对象', j.ok && j.data?.object?.id === OBJ, JSON.stringify(j).slice(0, 200));
   check('J 用 GetWorkflowBasic 换 config id', calls.wfBasic >= 1, `wfBasic=${calls.wfBasic}`);
@@ -571,7 +588,11 @@ try {
 
   const pm = await ctx.newPage();
   await pm.goto(msUrl);
-  await pm.waitForTimeout(2600);
+  await waitFor(() => pm.evaluate(() => {
+    const sel = document.querySelector('.ant-tree-treenode.ant-tree-treenode-selected');
+    return (sel?.getAttribute('data-code') ?? '') === 'dc_menu__c';
+  }), 5000, 60);
+  await sleep(80);
   const picked = await pm.evaluate(() => {
     const sel = document.querySelector('.ant-tree-treenode.ant-tree-treenode-selected');
     return {

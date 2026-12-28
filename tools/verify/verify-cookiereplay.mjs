@@ -119,7 +119,7 @@ const ctx = await chromium.launchPersistentContext(profile, {
   args: [
     `--disable-extensions-except=${TESTDIST}`,
     `--load-extension=${TESTDIST}`,
-    '--no-first-run',
+    '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps',
     '--no-proxy-server',
   ],
 });
@@ -153,13 +153,25 @@ const ruleFor = (id, kind, tabId) => ({
 });
 
 try {
+  const waitUntil = async (fn, timeoutMs = 4000, intervalMs = 40) => {
+    const t0 = Date.now();
+    for (;;) {
+      let v;
+      try { v = await fn(); } catch { v = null; }
+      if (v) return v;
+      if (Date.now() - t0 >= timeoutMs) return null;
+      await new Promise((r) => setTimeout(r, intervalMs));
+    }
+  };
   const ext = await ctx.newPage();
   await ext.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
-  await ext.waitForTimeout(400);
 
   const site = await ctx.newPage();
   await site.goto(TOP_URL + 'baseline', { waitUntil: 'load' });
-  await site.waitForTimeout(1600);
+  await waitUntil(() => {
+    const seen = new Set(hits.filter((h) => h.phase === 'baseline').map((h) => h.probe));
+    return ['top', 'frame', 'evilping'].every((p) => seen.has(p));
+  });
 
   const tabId = await ext.evaluate(async (url) => {
     const tabs = await chrome.tabs.query({});
@@ -182,7 +194,10 @@ try {
   // B/C/D. 装三层规则
   await setRules(ext, [ruleFor(9301, 'strip', tabId), ruleFor(9302, 'nav', tabId), ruleFor(9303, 'sub', tabId)]);
   await site.goto(TOP_URL + 'rules', { waitUntil: 'load' });
-  await site.waitForTimeout(1600);
+  await waitUntil(() => {
+    const seen = new Set(hits.filter((h) => h.phase === 'rules' && h.path === '/api').map((h) => h.probe));
+    return ['top', 'frame', 'evilping'].every((p) => seen.has(p));
+  });
 
   const rulesTop = cookiesOf('top', 'rules');
   const rulesFrame = cookiesOf('frame', 'rules');
@@ -197,14 +212,14 @@ try {
     rulesPing.length > 0 && rulesPing.every((c) => c === ''), JSON.stringify(rulesPing));
 
   await site.goto(`http://localhost:${PORT}/nav?probe=nav&phase=rules`, { waitUntil: 'load' });
-  await site.waitForTimeout(500);
+  await waitUntil(() => hits.some((h) => h.probe === 'nav' && h.phase === 'rules'));
   const nav = cookiesOf('nav', 'rules');
   check('D main_frame 导航仍拿到回放值（initiatorDomains 没误伤无发起方的导航）',
     nav.some((c) => /(?:^|;\s*)SID=ACC(?:;|$)/.test(c)), JSON.stringify(nav));
 
   await setRules(ext, [ruleFor(9301, 'strip', tabId), ruleFor(9302, 'nav', tabId), ruleFor(9304, 'sub-noreinit', tabId)]);
   await site.goto(TOP_URL + 'control', { waitUntil: 'load' });
-  await site.waitForTimeout(1600);
+  await waitUntil(() => hits.some((h) => h.probe === 'frame' && h.phase === 'control'));
   const ctrlFrame = cookiesOf('frame', 'control');
   check('E 反证：子资源规则去掉 initiatorDomains 后，跨域 iframe 立刻拿到 SID=ACC（说明 C 不是没匹配上）',
     ctrlFrame.some((c) => /(?:^|;\s*)SID=ACC(?:;|$)/.test(c)), JSON.stringify(ctrlFrame));

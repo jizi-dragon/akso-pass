@@ -24,7 +24,15 @@ async function acceptPrivacyAndSync(page) {
   }, PRIVACY_POLICY_VERSION);
   // 先触发一次账号列表，写入只读快照；动态内容脚本按快照里的站点注册。
   await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.list' }));
-  await new Promise((resolve) => setTimeout(resolve, 800));
+  // 等后台真正完成动态内容脚本注册（而不是睡一个固定时长）。
+  const deadline = Date.now() + 4000;
+  for (;;) {
+    const registered = await page.evaluate(() => chrome.scripting.getRegisteredContentScripts());
+    const ids = new Set(registered.map((s) => s.id));
+    if (ids.has('akso-shield-bridge') && ids.has('akso-shield-main') && ids.has('akso-auto-login')) return;
+    if (Date.now() >= deadline) throw new Error('动态内容脚本注册超时（privacyConsent 已写入但后台未完成注册）');
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
 }
 
 export function findPwChromium() {
@@ -73,6 +81,11 @@ export async function launchExtensionContext(profileDir, extensionDir, { args = 
       `--load-extension=${extensionDir}`,
       '--no-first-run',
       '--disable-popup-blocking',
+      // 后台页签的定时器/渲染不能被节流，否则自动登录重试窗口会被拖长。
+      '--disable-background-timer-throttling',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+      '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps',
       ...args,
     ],
   });
@@ -103,3 +116,5 @@ export async function prepareSignedInPass({ name, profileName = name, cloudOptio
   await acceptPrivacyAndSync(page);
   return { ext, cloud, profile, context, page };
 }
+
+

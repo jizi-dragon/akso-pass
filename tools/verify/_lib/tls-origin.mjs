@@ -5,8 +5,11 @@ import * as x509 from '@peculiar/x509';
 
 x509.cryptoProvider.set(globalThis.crypto);
 
-/** 启动仅监听 127.0.0.1:443 的自签证书站点（与真实平台同源，但不访问公网）。 */
-export async function startTlsOrigin(handler) {
+/**
+ * 启动仅监听指定回环地址 443 的自签证书站点（与真实平台同源，但不访问公网）。
+ * 多个脚本需要并行时各用一个 -127.0.0.0/8 地址，避免抢同一个 443 端口。
+ */
+export async function startTlsOrigin(handler, { host = '127.0.0.1' } = {}) {
   const alg = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
   const keys = await crypto.subtle.generateKey(alg, true, ['sign', 'verify']);
   const cert = await x509.X509CertificateGenerator.createSelfSigned({
@@ -18,7 +21,7 @@ export async function startTlsOrigin(handler) {
     alg,
     extensions: [new x509.SubjectAlternativeNameExtension([
       { type: 'dns', value: 'qllocal.test' },
-      { type: 'ip', value: '127.0.0.1' },
+      { type: 'ip', value: host },
     ])],
   });
   const keyB64 = Buffer.from(await crypto.subtle.exportKey('pkcs8', keys.privateKey))
@@ -30,7 +33,7 @@ export async function startTlsOrigin(handler) {
   }, handler);
   await new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(443, '127.0.0.1', resolve);
+    server.listen(443, host, resolve);
   });
-  return { server, origin: 'https://127.0.0.1', port: 443, close: () => server.close() };
+  return { server, origin: `https://${host}`, port: 443, close: () => server.close() };
 }

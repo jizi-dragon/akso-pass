@@ -88,10 +88,10 @@ async function applyRegistration(): Promise<void> {
   const origins = consent ? await grantedSiteOrigins() : [];
   try {
     const existing = await chrome.scripting.getRegisteredContentScripts({ ids: IDS });
-    if (existing.length > 0) {
-      await chrome.scripting.unregisterContentScripts({ ids: existing.map((item) => item.id) });
+    if (origins.length === 0) {
+      if (existing.length > 0) await chrome.scripting.unregisterContentScripts({ ids: existing.map((item) => item.id) });
+      return;
     }
-    if (origins.length === 0) return;
 
     const settings = await loadTranslationSettings();
     const scripts: chrome.scripting.RegisteredContentScript[] = [
@@ -105,7 +105,16 @@ async function applyRegistration(): Promise<void> {
     if (settings.translate_enabled) {
       scripts.push({ id: IDS[6], matches: origins, js: ['content/translate.js'], css: ['content/translate.css'], runAt: 'document_idle', allFrames: true });
     }
-    await chrome.scripting.registerContentScripts(scripts);
+    // 先就地更新/补注册，再移除不再需要的脚本：避免“先全部注销再注册”的空窗里
+    // 新页面错过 document_start 注入（隔离平面整页缺位）。
+    const existingIds = new Set(existing.map((item) => item.id));
+    const toUpdate = scripts.filter((item) => existingIds.has(item.id));
+    const toRegister = scripts.filter((item) => !existingIds.has(item.id));
+    const wanted = new Set(scripts.map((item) => item.id));
+    const toRemove = existing.filter((item) => !wanted.has(item.id)).map((item) => item.id);
+    if (toUpdate.length > 0) await chrome.scripting.updateContentScripts(toUpdate);
+    if (toRegister.length > 0) await chrome.scripting.registerContentScripts(toRegister);
+    if (toRemove.length > 0) await chrome.scripting.unregisterContentScripts({ ids: toRemove });
   } catch (e) {
     log.warn('同步动态内容脚本失败：%s', e instanceof Error ? e.message : String(e));
   }

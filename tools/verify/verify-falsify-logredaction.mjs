@@ -1,9 +1,11 @@
 // 日志打码判据的反证
 
-import { readFileSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..'); // tools/verify/ → 仓库根（两层）
@@ -206,9 +208,31 @@ const CASES = [
   },
 ];
 
-function runCheck() {
+const runFile = promisify(execFile);
+const TMP = join(ROOT, 'tmp');
+const LIMIT = Math.max(2, Math.min(6, os.availableParallelism?.() ?? os.cpus().length ?? 4));
+const relOf = (f) => f.slice(ROOT.length + 1);
+
+// 每个用例在自己的临时副本里注入缺陷并运行验收；真实仓库源码从不被改动。
+function prepareCaseCopy(i) {
+  const dir = join(TMP, `falsify-logredaction-case-${i}`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  for (const rel of ['packages/extension/src', 'tools/verify']) {
+    cpSync(join(ROOT, rel), join(dir, rel), { recursive: true, force: true });
+  }
+  const distBg = join(ROOT, 'dist', 'background.js');
+  if (existsSync(distBg)) {
+    mkdirSync(join(dir, 'dist'), { recursive: true });
+    cpSync(distBg, join(dir, 'dist', 'background.js'));
+  }
+  return dir;
+}
+
+async function runCheck(dir) {
+  const check = join(dir, 'tools', 'verify', 'verify-log-redaction.mjs');
   try {
-    execFileSync(process.execPath, [CHECK], { stdio: 'pipe', encoding: 'utf8' });
+    await runFile(process.execPath, [check], { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
     return false; // 退出码 0 = 没红
   } catch {
     return true; // 非 0 = 红了
@@ -216,67 +240,67 @@ function runCheck() {
 }
 
 const failures = [];
-
-// 待写回文件（退出即还原）
-let PENDING = null; // { file, content } | null
-
-function restorePending() {
-  if (!PENDING) return;
-  try {
-    writeFileSync(PENDING.file, PENDING.content, 'utf8');
-    console.error(`\n[中断] 已把 ${PENDING.file} 还原（避免把注入的缺陷留在仓库里）`);
-  } catch (e) {
-    console.error(`\n[中断] 还原 ${PENDING.file} 失败：${e.message} —— 请手动 git checkout 该文件`);
-  }
-  PENDING = null;
+const initial = new Map();
+for (const c of CASES) {
+  if (!initial.has(c.file)) initial.set(c.file, readFileSync(c.file, 'utf8'));
 }
 
-process.on('exit', restorePending);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-  process.on(sig, () => { restorePending(); process.exit(130); });
-}
-
-// 基线：未改动时必须通过
 console.log('=== 基线（未改动）：验收必须通过 ===');
-const baselineGreen = !runCheck();
+const baselineGreen = !(await runCheck(ROOT));
 console.log(`  ${baselineGreen ? 'OK  ' : 'FAIL'} 基线${baselineGreen ? '通过' : '不通过 —— 先修验收本身'}`);
 if (!baselineGreen) failures.push('基线就不通过');
 
-for (const c of CASES) {
-  const original = readFileSync(c.file, 'utf8');
-  PENDING = { file: c.file, content: original };   // ★ 改动前登记，供中断时还原
-  const short = c.file.slice(ROOT.length + 1);
-  // 是否 CRLF 文件
-  const crlf = original.includes('\r\n');
-  const norm = (s) => s.replace(/\r\n/g, '\n');
-  const originalN = norm(original);
-  const anchorN = norm(c.anchor);
-  if (!originalN.includes(anchorN)) {
-    console.log(`\n=== ${c.label} ===\n  SKIP 锚点没找到（源码变了？）${short}`);
-    failures.push(`${c.label}：锚点没找到`);
-    continue;
-  }
-  try {
-    const brokenN = originalN.replace(anchorN, norm(c.broken));
-    writeFileSync(c.file, crlf ? brokenN.replace(/\n/g, '\r\n') : brokenN, 'utf8');
-    console.log(`\n=== ${c.label} ===`);
-    const red = runCheck();
-    if (red) {
-      console.log('  OK   如期变红 —— 反证有效');
-    } else {
-      console.log('  FAIL 缺陷版下仍然绿 ⇒ 这条验收是空断言！');
-      failures.push(`${c.label}：缺陷版下仍绿`);
+const caseResults = new Array(CASES.length);
+let next = 0;
+async function worker() {
+  for (;;) {
+    const i = next++;
+    if (i >= CASES.length) return;
+    const c = CASES[i];
+    const dir = prepareCaseCopy(i);
+    try {
+      const rel = relOf(c.file);
+      const target = join(dir, rel);
+      const original = readFileSync(target, 'utf8');
+      const crlf = original.includes('\r\n');
+      const norm = (s) => s.replace(/\r\n/g, '\n');
+      const originalN = norm(original);
+      const anchorN = norm(c.anchor);
+      if (!originalN.includes(anchorN)) {
+        caseResults[i] = { kind: 'skip', label: c.label, rel };
+        continue;
+      }
+      const brokenN = originalN.replace(anchorN, norm(c.broken));
+      // 在副本中一次性替换锚点
+      writeFileSync(target, crlf ? brokenN.replace(/\n/g, '\r\n') : brokenN, 'utf8');
+      const red = await runCheck(dir);
+      caseResults[i] = { kind: red ? 'red' : 'green', label: c.label, rel };
+    } catch (e) {
+      caseResults[i] = { kind: 'error', label: c.label, rel: relOf(c.file), message: String(e) };
     }
-  } finally {
-    writeFileSync(c.file, original, 'utf8');
-  PENDING = null;                                   // ★ 已还原，撤销登记
-    if (readFileSync(c.file, 'utf8') !== original) failures.push(`${c.label}：还原失败`);
   }
 }
+await Promise.all(Array.from({ length: LIMIT }, () => worker()));
+
+for (const r of caseResults) {
+  console.log(`\n=== ${r.label} ===`);
+  if (r.kind === 'skip') {
+    console.log(`  SKIP 锚点没找到（源码变了？）${r.rel}`);
+    failures.push(`${r.label}：锚点没找到`);
+  } else if (r.kind === 'red') {
+    console.log('  OK   如期变红 —— 反证有效');
+  } else if (r.kind === 'green') {
+    console.log('  FAIL 缺陷版下仍然绿 ⇒ 这条验收是空断言！');
+    failures.push(`${r.label}：缺陷版下仍绿`);
+  } else {
+    console.log(`  FAIL 用例执行异常：${r.message}`);
+    failures.push(`${r.label}：${r.message}`);
+  }
+}
+for (let i = 0; i < CASES.length; i++) rmSync(join(TMP, `falsify-logredaction-case-${i}`), { recursive: true, force: true });
 
 console.log('\n=== 还原核对 ===');
-// ★ 每个"被用例改过的文件"都必须出现在这里。
-//   —— 下一轮的全量验收会红，但原因指向别处。
+// 真实文件从未被改写：逐字节等于运行前快照，并且修复标记仍在。
 const touched = [...new Set(CASES.map((c) => c.file))];
 const COVERED = [LOG_TS, SW_TS, PANEL_TS, PS_TS, PSTORE_TS, MSGS_TS, TABRULES_TS, PH_TS,
   ACACHE_TS, SAUTH_TS, FAV_TS,
@@ -301,7 +325,7 @@ for (const f of COVERED) {
     : f === TRANSLATE_TS ? 'log.warn(\'读翻译设置失败'
     : 'log.warn(\'读盒子配置失败';
   const restored = readFileSync(f, 'utf8');
-  const ok = restored.includes(marker)
+  const ok = restored === initial.get(f) && restored.includes(marker)
     && !restored.includes('definitely.not.implemented')
     && !restored.includes('// 缺陷版：不记 error')
     && !restored.includes('// 缺陷版：留痕被拆掉')

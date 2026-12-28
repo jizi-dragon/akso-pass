@@ -1,13 +1,18 @@
 // 字号判据的反证
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
-const COPY = path.join(ROOT, 'tmp', 'falsify-typescale');
+const TMP = path.join(ROOT, 'tmp');
+const COPY = path.join(TMP, 'falsify-typescale');
 const GATE = 'tools/verify/verify-type-scale.mjs';
+const runFile = promisify(execFile);
+const LIMIT = Math.max(2, Math.min(8, os.availableParallelism?.() ?? os.cpus().length ?? 4));
 
 const results = [];
 const check = (n, ok, extra = '') => {
@@ -15,23 +20,24 @@ const check = (n, ok, extra = '') => {
   console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${n}${extra ? '  ' + extra : ''}`);
 };
 
-function buildCopy() {
-  fs.mkdirSync(COPY, { recursive: true });
+function buildCopy(dest) {
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
   for (const rel of ['packages/extension/src', 'tools/verify']) {
-    fs.cpSync(path.join(ROOT, rel), path.join(COPY, rel), { recursive: true, force: true });
+    fs.cpSync(path.join(ROOT, rel), path.join(dest, rel), { recursive: true, force: true });
   }
-  // 跨仓字号令牌路径
+  // 跨仓字号令牌路径（各副本的 ROOT/.. 都是 tmp）
   const cloudCss = path.resolve(ROOT, '..', 'akso-cloud', 'app', 'web', 'static', 'site.css');
   if (fs.existsSync(cloudCss)) {
-    const dest = path.join(COPY, '..', 'akso-cloud', 'app', 'web', 'static');
-    fs.mkdirSync(dest, { recursive: true });
-    fs.copyFileSync(cloudCss, path.join(dest, 'site.css'));
+    const destDir = path.join(TMP, 'akso-cloud', 'app', 'web', 'static');
+    fs.mkdirSync(destDir, { recursive: true });
+    fs.copyFileSync(cloudCss, path.join(destDir, 'site.css'));
   }
 }
 
 // 执行替换并校验锚点
-function poke(rel, from, to) {
-  const p = path.join(COPY, rel);
+function poke(dir, rel, from, to) {
+  const p = path.join(dir, rel);
   const src = fs.readFileSync(p, 'utf8');
   // 行尾归一化判定
   const crlf = src.includes('\r\n');
@@ -46,13 +52,13 @@ function poke(rel, from, to) {
   return true;
 }
 
-// 跑副本判据取退出码
-function runGate() {
+// 在各自副本里跑判据取退出码
+async function runGate(dir) {
   try {
-    const out = execFileSync('node', [GATE], { cwd: COPY, encoding: 'utf8' });
-    return { code: 0, out };
+    const { stdout, stderr } = await runFile(process.execPath, [path.join(dir, GATE)], { cwd: dir, encoding: 'utf8' });
+    return { code: 0, out: `${stdout}${stderr}` };
   } catch (e) {
-    return { code: typeof e.status === 'number' ? e.status : 1, out: `${e.stdout ?? ''}${e.stderr ?? ''}` };
+    return { code: typeof e.code === 'number' ? e.code : 1, out: `${e.stdout ?? ''}${e.stderr ?? ''}` };
   }
 }
 
@@ -64,81 +70,79 @@ const CASES = [
   {
     name: '① 把 `--fs-13` 改成 14px（与 akso-cloud 的刻度不再相同）',
     section: '①',
-    apply: () => poke(TOKENS, '  --fs-13: 13px;', '  --fs-13: 14px;'),
+    apply: (dir) => poke(dir, TOKENS, '  --fs-13: 13px;', '  --fs-13: 14px;'),
   },
   {
     name: '① 加一档 `--fs-14: 14px`（约定之外，且与 13 只差 1px）',
     section: '①',
-    apply: () => poke(TOKENS, '  --fs-13: 13px;', '  --fs-13: 13px;\n  --fs-14: 14px;'),
+    apply: (dir) => poke(dir, TOKENS, '  --fs-13: 13px;', '  --fs-13: 13px;\n  --fs-14: 14px;'),
   },
   {
-    //      实测命中 **18 次**，于是反证器直接报"锚点没命中"。
-    //      "第一处不是你想改的那处**不会报错**"）。
-    //   ⇒ 带上它**所在那行的类名**做前缀。
     name: '② 把一处字号改回裸 px（退回改前的形态）',
     section: '② 不许有裸 px 字号 / ③ 只许引用那 7 档',
-    apply: () => poke(PARALLEL_CSS,
+    apply: (dir) => poke(dir, PARALLEL_CSS,
       '.account-card .alias {\n  font-weight: 650;\n  font-size: var(--fs-13);',
       '.account-card .alias {\n  font-weight: 650;\n  font-size: 13.5px;'),
   },
   {
-    // ③ 引用一个没定义的档 ⇒ "都引用那 7 档之一"必须红
     name: '③ 引用 `var(--fs-14)`（没定义的档）',
     section: '② 不许有裸 px 字号 / ③ 只许引用那 7 档',
-    apply: () => poke(PARALLEL_CSS,
+    apply: (dir) => poke(dir, PARALLEL_CSS,
       '.account-card .alias {\n  font-weight: 650;\n  font-size: var(--fs-13);',
       '.account-card .alias {\n  font-weight: 650;\n  font-size: var(--fs-14);'),
   },
   {
     name: '⑤ 拿掉 Shadow DOM 那份的兜底（`var(--fs-13, 13px)` → `var(--fs-13)`）',
     section: '⑤',
-    apply: () => poke(GRID,
+    apply: (dir) => poke(dir, GRID,
       'font-size: var(--fs-13, 13px); font-weight: 650;',
       'font-size: var(--fs-13); font-weight: 650;'),
   },
   {
-    // ⑤ 兜底值与令牌值不一致 ⇒ 两种情形渲染不同
     name: '⑤ 兜底值与令牌值不一致（`var(--fs-13, 13px)` → `var(--fs-13, 15px)`）',
     section: '⑤',
-    apply: () => poke(GRID,
+    apply: (dir) => poke(dir, GRID,
       'font-size: var(--fs-13, 13px); font-weight: 650;',
       'font-size: var(--fs-13, 15px); font-weight: 650;'),
   },
 ];
 
-console.log('=== 建立副本 ===');
-buildCopy();
+console.log('=== 建立基线副本 + 并发反证副本 ===');
+fs.rmSync(COPY, { recursive: true, force: true });
+const caseDirs = CASES.map((_, i) => path.join(TMP, `falsify-typescale-case-${i}`));
+buildCopy(COPY);
 check('副本已建', fs.existsSync(path.join(COPY, GATE)));
 
+// 基线与每个反证各自一份独立副本（避免串行重置整棵源码树），最多 LIMIT 个 gate 并发。
+async function runCase(i) {
+  const dir = caseDirs[i];
+  buildCopy(dir);
+  const applied = CASES[i].apply(dir);
+  if (!applied) return { applied: false, result: null };
+  return { applied: true, result: await runGate(dir) };
+}
+const baseP = runGate(COPY);
+const casePs = CASES.map((_, i) => runCase(i));
+const [base, caseOutcomes] = await Promise.all([baseP, Promise.all(casePs)]);
+
 console.log('\n=== 基线：未注入任何缺陷时必须是绿的 ===');
-{
-  const { code, out } = runGate();
-  if (code === 0) {
-    check('基线绿（RESULT: OK）', true);
-  } else {
-    check('基线绿（RESULT: OK）', false, '基线就红了 —— 后续反证无意义');
-    console.log(`      ── 判据退出码 ${code}，完整输出 ──`);
-    for (const line of out.trimEnd().split('\n')) {
-      console.log(`      ${line}`);
-    }
-  }
+if (base.code === 0) {
+  check('基线绿（RESULT: OK）', true);
+} else {
+  check('基线绿（RESULT: OK）', false, '基线就红了 —— 后续反证无意义');
+  console.log(`      ── 判据退出码 ${base.code}，完整输出 ──`);
+  for (const line of base.out.trimEnd().split('\n')) console.log(`      ${line}`);
 }
 
 console.log('\n=== 逐个注入"修复前"的写法：判据必须变红，且红在对的那一节 ===');
-// 从源码重拷被测文件
-function resetFiles() {
-  for (const rel of ['packages/extension/src', 'tools/verify']) {
-    fs.cpSync(path.join(ROOT, rel), path.join(COPY, rel), { recursive: true, force: true });
-  }
-}
-
-for (const c of CASES) {
-  resetFiles();
-  if (!c.apply()) {
+for (let i = 0; i < CASES.length; i += 1) {
+  const c = CASES[i];
+  const { applied, result } = caseOutcomes[i];
+  if (!applied) {
     check(`${c.name} —— **锚点没命中**（判据脚本里的 poke 目标与源码不符，先修判据）`, false);
     continue;
   }
-  const { code, out } = runGate();
+  const { code, out } = result;
   if (code === 0) {
     check(`${c.name} —— 判据**没有变红**：这条断言是恒真的，它没在验任何东西`, false);
     continue;
@@ -155,17 +159,15 @@ for (const c of CASES) {
 
 console.log('\n=== 清理副本 ===');
 {
-  let cleaned = false;
-  for (let i = 0; i < 3 && !cleaned; i++) {
-    try {
-      fs.rmSync(COPY, { recursive: true, force: true, maxRetries: 3 });
-      cleaned = !fs.existsSync(COPY);
-    } catch {
-      // 再试一次（Windows 上文件句柄释放有延迟）
+  let cleaned = true;
+  for (const dir of [COPY, ...caseDirs]) {
+    for (let i = 0; i < 3 && fs.existsSync(dir); i++) {
+      try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* 再试一次 */ }
     }
+    if (fs.existsSync(dir)) cleaned = false;
   }
   check('副本已删除（真实工作区**从未被改动**）', cleaned,
-    cleaned ? '' : `副本还在 ${path.relative(ROOT, COPY)}（gitignored，可手删）`);
+    cleaned ? '' : `副本还在 ${path.relative(ROOT, COPY)} 等（gitignored，可手删）`);
 }
 
 const bad = results.filter((r) => !r).length;

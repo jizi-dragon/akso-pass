@@ -35,7 +35,7 @@ const ctx = await chromium.launchPersistentContext(PROFILE, {
   args: [
     `--disable-extensions-except=${DIST}`,
     `--load-extension=${DIST}`,
-    '--no-first-run',
+    '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps',
     '--no-default-browser-check',
   ],
 });
@@ -164,7 +164,6 @@ try {
   }, state2);
   check('已在页面派发模拟的钉钉成功消息', dispatched);
   await page.waitForFunction(() => document.querySelector('#pf-member')?.hidden === false, null, { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(500);
   const guestHidden = await page.locator('#pf-guest').isHidden().catch(() => true);
   const memberVisible = await page.locator('#pf-member').isVisible().catch(() => false);
   const bodyText = (await page.locator('body').innerText()).slice(0, 1200);
@@ -195,7 +194,6 @@ try {
     }, pendingRaw.tabId);
   }
   await page.waitForFunction(() => (document.querySelector('#pf-profile-panel')?.innerText || '').includes('已绑定钉钉'), null, { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(500);
   const dtText2 = (await page.locator('#pf-profile-panel').innerText()).replace(/\s+/g, ' ');
   check('回跳处理后自动轮询并显示已绑定钉钉', dtText2.includes('已绑定钉钉'), dtText2.slice(0, 260));
   check('已绑定但未激活时显示通知激活区', dtText2.includes('通知尚未激活') && await page.locator('#pf-dingtalk-activate-btn').isVisible());

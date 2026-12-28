@@ -182,7 +182,7 @@ let page = null;
 const launch = () => chromium.launchPersistentContext(profile, {
   executablePath: chromePath,
   headless: true,
-  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--no-default-browser-check'],
+  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps', '--no-default-browser-check'],
 });
 const CONSENT = { accepted: true, policyVersion: '2026-12-25', acceptedAt: 1 };
 const translateUrl = `chrome-extension://${extId}/ui/translate/translate.html`;

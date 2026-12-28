@@ -6,14 +6,42 @@ import { prepareSignedInPass } from './_lib/browser-fixture.mjs';
 const { context: ctx, page, cloud } = await prepareSignedInPass({ name: 'adopt' });
 await page.waitForTimeout(800);
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const waitFor = async (fn, timeoutMs = 6000, intervalMs = 80) => {
+  const t0 = Date.now();
+  for (;;) {
+    let v;
+    try { v = await fn(); } catch { v = null; }
+    if (v) return v;
+    if (Date.now() - t0 >= timeoutMs) return null;
+    await sleep(intervalMs);
+  }
+};
+const evaluateRetry = async (p, fn, arg, tries = 5) => {
+  let lastErr;
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      return await p.evaluate(fn, arg);
+    } catch (e) {
+      lastErr = e;
+      if (!/Execution context was destroyed|Cannot find context|navigation/i.test(String(e)) || i === tries - 1) throw e;
+      await p.waitForLoadState('domcontentloaded', { timeout: 3000 }).catch(() => {});
+      await sleep(100);
+    }
+  }
+  throw lastErr;
+};
 const diag = () => page.evaluate(() => chrome.runtime.sendMessage({ kind: 'ql.diag' }));
 const bindingsOf = async () => (await diag())?.result?.data?.parallel?.bindings ?? [];
 
 const r = await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.create', siteHost: 'example.com', tabName: '账号A', username: 'ua', password: 'p', open: true }));
 if (!r?.result?.ok) { console.log('建号失败:', JSON.stringify(r)); process.exit(1); }
 const accountId = r.result.data.id;
-await page.waitForTimeout(1500);
-const bs0 = await bindingsOf();
+let bs0 = [];
+await waitFor(async () => {
+  bs0 = await bindingsOf();
+  return bs0.some((b) => b.accountId === accountId && b.t);
+}, 6000, 80);
 const tabA = bs0.find((b) => b.accountId === accountId)?.t;
 console.log(`账号=${accountId} 绑定页签 tabA=${tabA}`);
 
@@ -22,7 +50,7 @@ const tabAPage = ctx.pages().find((p) => p.url().includes('example.com'));
 if (!tabAPage) { console.log('未找到 A 页签 Page'); process.exit(1); }
 /** 用真实点击赋予用户手势，避免后台页连续 window.open 被浏览器节流/拦截。 */
 const openFromTab = async (fromPage, url) => {
-  await fromPage.evaluate((target) => {
+  await evaluateRetry(fromPage, (target) => {
     document.getElementById('__verify_adopt_open')?.remove();
     const btn = document.createElement('button');
     btn.id = '__verify_adopt_open';
@@ -40,7 +68,9 @@ const openFromTab = async (fromPage, url) => {
   return opened;
 };
 const popup1 = await openFromTab(tabAPage, 'https://example.com/?popup=1');
-await page.waitForTimeout(1800);
+await waitFor(async () => {
+  return (await bindingsOf()).filter((b) => b.accountId === accountId).length >= 2;
+}, 5000, 80);
 const popup1TabId = await page.evaluate(async () => (await chrome.tabs.query({ url: '*://example.com/*' })).map((t) => t.id));
 const bs1 = await bindingsOf();
 const inherited = bs1.filter((b) => popup1TabId.includes(b.t));
@@ -49,7 +79,7 @@ console.log(`O1 同站弹窗继承A: ${inherited.some((b) => b.accountId === acc
 
 /* O2: 异域未授权弹窗 → 护栏解绑 */
 const popup2 = await openFromTab(tabAPage, 'https://example.org/foreign');
-await page.waitForTimeout(2500);
+await sleep(1000);
 const popup2TabId = await page.evaluate(async () => (await chrome.tabs.query({ url: '*://example.org/*' })).map((t) => t.id));
 const bs2 = await bindingsOf();
 const leaked = bs2.filter((b) => popup2TabId.includes(b.t));
@@ -58,7 +88,7 @@ console.log(`O2 异域未授权弹窗被护栏解绑: ${popup2TabId.length && !l
 
 /* O3: 手动新建页签（无 opener）→ 不继承 */
 const manualTabId = await page.evaluate(() => new Promise((res) => chrome.tabs.create({ url: 'https://example.com/manual', active: false }, (t) => res(t.id))));
-await page.waitForTimeout(1800);
+await sleep(1200);
 const bs3 = await bindingsOf();
 console.log(`O3 手动页签 tab=${manualTabId} 绑定=${JSON.stringify(bs3.filter((b) => b.t === manualTabId))}`);
 console.log(`O3 手动页签不继承: ${!bs3.some((b) => b.t === manualTabId) ? '✔' : '✖'}`);
@@ -76,7 +106,7 @@ const seedRes = await page.evaluate(async ({ tabId, accountId }) => {
   }
 }, { tabId: popup1TabId[1], accountId });
 console.log(`O5 bridgeDown: ${JSON.stringify(seedRes)}`);
-await popup1.waitForTimeout(600);
+await waitFor(async () => (await popup1.evaluate(() => localStorage.getItem('__auth_token__'))) === 'TESTTOKEN-ABC123', 2000, 80);
 // 读裸键（应重定向）
 const bareRead = await popup1.evaluate(() => localStorage.getItem('__auth_token__'));
 console.log(`O5 裸键读(SPA 视角)=${JSON.stringify(bareRead)}`);

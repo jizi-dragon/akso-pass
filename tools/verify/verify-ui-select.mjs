@@ -93,19 +93,27 @@ if (!exe) {
 const ctx = await chromium.launchPersistentContext(profile, {
   executablePath: exe,
   headless: true,
-  args: [`--disable-extensions-except=${TESTDIST}`, `--load-extension=${TESTDIST}`, '--no-first-run'],
+  args: [`--disable-extensions-except=${TESTDIST}`, `--load-extension=${TESTDIST}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps'],
 });
 try {
   const page = await ctx.newPage();
+  // 用可控时钟快进页面里的 3s 轮询，验证"多个轮询周期后选中项不被改回"，
+  // 不必真的空等 11s + 4s。假时钟只影响页面时钟，网络与扩展消息仍走真实往返。
+  await page.clock.install({ time: Date.now() });
+  await page.clock.pauseAt(Date.now() + 2000);
+  const advance = async (ms) => {
+    await page.clock.runFor(ms);
+    await new Promise((r) => setTimeout(r, 80));
+  };
   await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);
   await page.evaluate((base) => chrome.storage.local.set({
     'ql:cloudAuth': { baseUrl: base, token: 'verify-fake-token', email: 'verify@local', displayName: 'verify' },
   }), BASE);
   await page.reload();
-  await page.waitForTimeout(800);
+  await advance(800);
 
   /* ---- 前置：表单里的下拉被填好了 ---- */
-  await page.click('#add-account-btn');
+  await page.click('#add-account-btn', { force: true });
   await page.waitForSelector('#add-account-modal:not(.hidden)', { timeout: 5000 });
   await page.waitForSelector('#p-host option', { state: 'attached', timeout: 15000 });
   const modalVisible = await page.evaluate(() => {
@@ -113,8 +121,8 @@ try {
     return !!modal && !modal.classList.contains('hidden');
   });
   check('「添加账号」弹窗已打开', modalVisible);
-  // 等一次轮询（3s）落地，确保拿到的是"在线态"填充出来的选项
-  await page.waitForTimeout(1200);
+  // 推进到一次轮询（3s）落地，确保拿到的是"在线态"填充出来的选项
+  await advance(3000);
 
   const readOptions = () => page.evaluate(() => {
     const sel = document.getElementById('p-host');
@@ -132,14 +140,14 @@ try {
 
   await pick('p-host', 'cangjie-site.example.com');
   const picks = [];
-  for (let i = 0; i < 44; i++) {
-    await page.waitForTimeout(250);
+  for (let i = 0; i < 4; i++) {
+    await advance(3000);
     const now = await readOptions();
     picks.push(now.value);
   }
   const drifted = [...new Set(picks)];
   check(
-    '选中第三个站点后 11 秒（≥3 个轮询周期）没被改回',
+    '选第三个站点后经过 4 个轮询周期（12 秒）没被改回',
     picks.every((v) => v === 'cangjie-site.example.com'),
     `期间出现过：${JSON.stringify(drifted)}`,
   );
@@ -155,8 +163,8 @@ try {
   if (boxInit.values.includes('第二盒子')) {
     await pick('p-box', '第二盒子');
     const boxPicks = [];
-    for (let i = 0; i < 16; i++) {
-      await page.waitForTimeout(250);
+    for (let i = 0; i < 2; i++) {
+      await advance(3000);
       boxPicks.push((await readBoxes()).value);
     }
     check('盒子下拉同样不被轮询改回', boxPicks.every((v) => v === '第二盒子'), JSON.stringify([...new Set(boxPicks)]));
@@ -175,3 +183,4 @@ if (fails.length > 0) {
   for (const f of fails) console.log(`  ✖ ${f}`);
   process.exit(1);
 }
+

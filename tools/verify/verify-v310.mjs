@@ -32,7 +32,7 @@ try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
 const ctx = await chromium.launchPersistentContext(profile, {
   executablePath: findPwChromium(),
   headless: true,
-  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run'],
+  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps'],
 });
 const page = await ctx.newPage();
 await page.goto(`chrome-extension://${extId}/ui/parallel/parallel.html`);

@@ -76,11 +76,21 @@ try {
   const accB = await create('账号B', 'ub');
 
   const diag = async () => (await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'ql.diag' })))?.result?.data;
-  const tabInfo = (id) => page.evaluate((t) => chrome.tabs.get(t).then((x) => ({ id: x.id, index: x.index, url: x.url, opener: x.openerTabId ?? null })), id);
+  const tabInfo = (id) => page.evaluate((t) => chrome.tabs.get(t).then((x) => ({ id: x.id, index: x.index, url: x.url, status: x.status, opener: x.openerTabId ?? null })), id);
   const open = (id) => page.evaluate((a) => chrome.runtime.sendMessage({ kind: 'par.open', id: a }), id);
   const nav = (id, url) => page.evaluate(([t, u]) => chrome.tabs.update(t, { url: u }).then((x) => x.id), [id, url]);
   const activate = (id) => page.evaluate((t) => chrome.tabs.update(t, { active: true }).then((x) => x.id), id);
   const bindingOf = async (tabId) => ((await diag())?.parallel?.bindings ?? []).find((b) => b.t === tabId) ?? null;
+  const waitFor = async (fn, timeoutMs = 6000, intervalMs = 80) => {
+    const t0 = Date.now();
+    for (;;) {
+      let v;
+      try { v = await fn(); } catch { v = null; }
+      if (v) return v;
+      if (Date.now() - t0 >= timeoutMs) return null;
+      await page.waitForTimeout(intervalMs);
+    }
+  };
 
   // 等 token 进快照
   async function waitToken(id, ms = 12000) {
@@ -100,7 +110,7 @@ try {
     await nav(tabId, `http://${HOST}/login?who=${who}`);
     const ok = await waitToken(accId);
     await nav(tabId, `http://${HOST}${appPath}`);
-    await page.waitForTimeout(1200);
+    await waitFor(async () => ((await tabInfo(tabId))?.url ?? '').includes('tok=OK('), 4000, 60);
     return { tabId, ok };
   }
 
@@ -112,20 +122,24 @@ try {
 
     console.log('\n▶ 场景 0：站点开窗（前台 = 源页签 A）');
     await activate(a.tabId);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(100);
     const before0 = new Set((await page.evaluate(() => chrome.tabs.query({}))).map((t) => t.id));
     const srcPage = ctx.pages().find((p) => p.url().startsWith(`http://${HOST}/app-a?who=a`));
     if (srcPage) await srcPage.evaluate((h) => window.open(`http://${h}/app-a?who=pop`), HOST);
-    await page.waitForTimeout(2500);
-    const pop = (await page.evaluate(() => chrome.tabs.query({}))).find((t) => !before0.has(t.id) && (t.url ?? '').includes('who=pop'));
+    const pop = await waitFor(async () => {
+      const hit = (await page.evaluate(() => chrome.tabs.query({}))).find((t) => !before0.has(t.id) && (t.url ?? '').includes('who=pop'));
+      return hit && (await bindingOf(hit.id))?.accountId === accA ? hit : null;
+    }, 5000, 80);
     check('站点开窗的新页签继承源账号 accA', !!pop && (await bindingOf(pop.id))?.accountId === accA, JSON.stringify(pop ?? null));
 
     console.log('\n▶ 场景 1：前台 = B(accB)，复制 A(accA)');
     await activate(b.tabId);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(100);
     const dup1 = await page.evaluate((t) => chrome.tabs.duplicate(t).then((x) => ({ id: x.id, opener: x.openerTabId ?? null })), a.tabId);
-    await page.waitForTimeout(3000);
-    const b1 = await bindingOf(dup1.id);
+    const b1 = await waitFor(async () => {
+      const hit = await bindingOf(dup1.id);
+      return hit?.accountId === accA ? hit : null;
+    }, 6000, 80);
     check(
       '复制页签绑到**源**账号 accA（不是前台账号 accB）',
       b1?.accountId === accA,
@@ -134,10 +148,18 @@ try {
 
     console.log('\n▶ 场景 2：前台 = 未绑定页签，复制 A(accA)');
     const plain = await page.evaluate((h) => chrome.tabs.create({ url: `http://${h}/plain`, active: true }).then((t) => t.id), HOST);
-    await page.waitForTimeout(1500);
+    // 等未绑定前台页签真正 load 完再复制：URL 先变、文档后到，若此时立刻复制，
+    // 高并发负载下前台页签尚未完成首个文档，锚点时序会失真。
+    await waitFor(async () => {
+      const t = await tabInfo(plain);
+      return t?.status === 'complete' && (t?.url ?? '').includes('/plain');
+    }, 8000, 60);
     const dup2 = await page.evaluate((t) => chrome.tabs.duplicate(t).then((x) => ({ id: x.id, opener: x.openerTabId ?? null })), a.tabId);
-    await page.waitForTimeout(3000);
-    const b2 = await bindingOf(dup2.id);
+    const b2 = await waitFor(async () => {
+      const hit = await bindingOf(dup2.id);
+      const url = (await tabInfo(dup2.id))?.url ?? '';
+      return hit?.accountId === accA && url.includes('tok=OK(a)') ? hit : null;
+    }, 6000, 80);
     check('前台未绑定时，复制页签仍绑到源账号 accA', b2?.accountId === accA, `绑定=${b2?.accountId ?? '无'}（opener=${dup2.opener}）`);
     check('未绑定的前台页签没有被误绑', (await bindingOf(plain)) === null);
     check(
@@ -166,25 +188,33 @@ try {
       }, tabId);
 
     const before = (await forensics()).length;
+    const reqCount = reqs.length;
     await nav(a.tabId, `http://${HOST}/slow?who=a`); // 导航开始，600ms 后才提交
+    await waitFor(() => reqs.slice(reqCount).some((u) => u.includes('/slow?who=a')), 3000, 40);
     await page.waitForTimeout(150);
     const inj = await injectNeedsReload(a.tabId);
-    await page.waitForTimeout(1800);
+    const injAt = Date.now();
+    await waitFor(async () => (await forensics()).slice(before).some((f) => f.ev === 'recover-skipped' && f.tabId === a.tabId && f.why === 'navigating'), 3000, 60);
     const fsNew = (await forensics()).slice(before);
     const skipped = fsNew.find((f) => f.ev === 'recover-skipped' && f.tabId === a.tabId && f.why === 'navigating');
     // 恢复路径的刷新事件
     const reloaded = fsNew.find((f) => f.ev === 'recover-reload' && f.tabId === a.tabId && f.reason === 'verify');
-    const slowUrl = ((await tabInfo(a.tabId))?.url ?? '');
+    const slowUrl = await waitFor(async () => {
+      const u = ((await tabInfo(a.tabId))?.url ?? '');
+      return u.includes('/slow') ? u : null;
+    }, 2500, 60) ?? ((await tabInfo(a.tabId))?.url ?? '');
     check('注入成功（真页签 + ISOLATED 世界）', inj === 'ok', inj);
     check('导航在途 ⇒ 后台跳过刷新（记 recover-skipped/navigating）', !!skipped);
     check('导航没被打断：页签停在刚点的 /slow（不是退回旧 URL）', slowUrl.includes('/slow'), slowUrl);
     check('这次请求没有触发刷新', !reloaded);
 
     // needsReload 自带 4s 令牌桶最小间隔；等过限流窗口再验证导航结束后的真实刷新。
-    await page.waitForTimeout(2600);
+    const waitLeft = 4100 - (Date.now() - injAt);
+    if (waitLeft > 0) await page.waitForTimeout(waitLeft);
     const before2 = (await forensics()).length;
     await injectNeedsReload(a.tabId);
-    await page.waitForTimeout(1200);
+    await waitFor(async () => (await forensics()).slice(before2).some((f) => f.ev === 'recover-reload' && f.tabId === a.tabId), 4000, 60);
+    await page.waitForTimeout(120);
     const fs2 = (await forensics()).slice(before2);
     check('导航已结束 ⇒ 后台真的刷新（记 recover-reload）', !!fs2.find((f) => f.ev === 'recover-reload' && f.tabId === a.tabId));
     check('刷新后仍在同一 URL（刷新没有改变地址）', (((await tabInfo(a.tabId))?.url ?? '').includes('/slow')));
