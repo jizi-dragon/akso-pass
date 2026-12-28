@@ -1,5 +1,5 @@
 // 打扩展发布包：dist 全量 + 安装说明
-// 开关：--no-build 跳过构建，--check 校验包
+// 开关：--no-build 跳过构建，--keep-key 保留 manifest.key（站外自更新发布包用），--check 校验包
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, cpSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
@@ -11,6 +11,9 @@ import { writeZip } from './lib/zip.mjs'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'dist')
 const RELEASE_DIR = join(ROOT, 'release')
+// 更新指引只指向云端（COS）；v4.8.1 起清单里不再写 GitHub 链接
+const PUBLIC = 'https://www.dragonrain.top'
+
 function readVersion() {
   const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
   const manifest = JSON.parse(readFileSync(join(DIST, 'manifest.json'), 'utf8')).version
@@ -60,7 +63,7 @@ function manifestFiles(manifest) {
   return [...files]
 }
 
-function stage(target) {
+function stage(target, keepKey) {
   const root = join(target)
   rmSync(root, { recursive: true, force: true })
   mkdirSync(root, { recursive: true })
@@ -69,7 +72,7 @@ function stage(target) {
   const manifestPath = join(root, 'manifest.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   // 开发用的公钥只用于本地装包时保持稳定扩展 ID；上架包由商店分配 ID，不带 key。
-  if (Object.hasOwn(manifest, 'key')) {
+  if (!keepKey && Object.hasOwn(manifest, 'key')) {
     delete manifest.key
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   }
@@ -91,11 +94,11 @@ function assertClean(root) {
   if (!existsSync(join(root, 'INSTALL.md'))) throw new Error('缺 INSTALL.md')
 }
 
-function pack(version) {
+function pack(version, keepKey) {
   if (!existsSync(join(DIST, 'manifest.json'))) throw new Error('缺少 dist/manifest.json，先跑 npm run build')
   const stageDir = join(RELEASE_DIR, '.stage')
   rmSync(stageDir, { recursive: true, force: true })
-  const root = stage(stageDir)
+  const root = stage(stageDir, keepKey)
   assertClean(root)
   const files = walk(root)
   const pkg = `akso-pass-${version}`
@@ -104,10 +107,24 @@ function pack(version) {
   const bytes = statSync(zip).size
   const digest = sha256(zip)
   writeFileSync(`${zip}.sha256`, `${digest}  ${basename(zip)}\n`, 'utf8')
+  const manifest = {
+    format: 'akso-pass-latest',
+    version,
+    tag: `v${version}`,
+    name: `Akso Pass ${version}（Chrome 扩展）`,
+    releaseUrl: `${PUBLIC}/download`,
+    zipUrl: `${PUBLIC}/downloads/akso-pass/${pkg}.zip`,
+    zipSha256: digest,
+    zipBytes: bytes,
+    publishedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    notes: '解压后在 chrome://extensions 加载已解压的扩展程序；详见包内 INSTALL.md。',
+  }
+  writeFileSync(join(RELEASE_DIR, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   rmSync(stageDir, { recursive: true, force: true })
   console.log(`\n包：release/${pkg}.zip`)
   console.log(`大小：${bytes} B   文件：${files.length} 个`)
   console.log(`sha256：${digest}`)
+  console.log(`清单：release/latest.json（version ${version} / tag v${version}）`)
 }
 
 function checkZip(file) {
@@ -136,5 +153,5 @@ if (checkIndex >= 0) {
   if (!args.includes('--no-build')) build()
   const version = readVersion()
   mkdirSync(RELEASE_DIR, { recursive: true })
-  pack(version)
+  pack(version, args.includes('--keep-key'))
 }

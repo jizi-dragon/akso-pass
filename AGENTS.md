@@ -15,12 +15,11 @@
 > |---|---|
 > | ★ **先看待办用的短入口卡（命令 / 定位 / 已确认事实）** | [docs/AGENT-STATE.md](docs/AGENT-STATE.md) |
 > | ★ **规则的正文（判据 + 出处叙事）** | [docs/RULES.md](docs/RULES.md) |
-> | **隔离平面总表（权威口径）** | [docs/CODEBASE_OVERVIEW.md](docs/CODEBASE_OVERVIEW.md) §Architecture |
-> | **踩过的坑（66 条，只增不改，含判据）** | [docs/PITFALLS.md](docs/PITFALLS.md) |
+> | **源码分层与隔离平面实现（权威口径）** | [packages/extension/src/](packages/extension/src/)（background / content / ui / shared / storage） |
+> | **踩过的坑（67 条，只增不改，含判据）** | [docs/PITFALLS.md](docs/PITFALLS.md) |
 > | 功能清单与使用说明（给人看的） | [docs/USER-MANUAL.md](docs/USER-MANUAL.md) |
-> | 现状快照与安全边界 | [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md) |
+> | 安全边界与隐私基线 | [docs/SECURITY.md](docs/SECURITY.md) |
 > | 现场排障与诊断埋点怎么读 | [docs/DIAG-GUIDE.md](docs/DIAG-GUIDE.md) |
-> | 纯扩展方案的论证与先例（历史调研） | [docs/BROWSER-ONLY-MULTILOGIN-RESEARCH.md](docs/BROWSER-ONLY-MULTILOGIN-RESEARCH.md) |
 > | 验证脚本怎么跑、每个脚本覆盖什么 | [tools/verify/README.md](tools/verify/README.md) |
 > | 版本里程碑与每次缺陷的根因 | [CHANGELOG.md](CHANGELOG.md) |
 
@@ -64,7 +63,7 @@
 | 3 | 平台口令加密存放，且永不入日志、永不出现在诊断埋点里 |
 | 4 | 真实 cookie jar 不得驻留扩展账号的会话（会话卫生三层防线 |
 | 5 | DNR 规则按 `tabIds` 限定，不要写全局规则 |
-| 6 | `main_frame` 导航刻意不改写（保护静态资源与 SSO 跳转语义） |
+| 6 | DNR 的 AUTH 资源类型必须保留 `main_frame`（顶层导航/下载），COOKIE 导航条与子资源条分开覆盖；作用域仍由 `tabIds` + `requestDomains`/`initiatorDomains` 限定 |
 | 7 | 版本号三处必须同步 |
 | 8 | 构建目标锁死 `chrome110` + `format: 'iife'`（`scripts/build.mjs`） |
 | 9 | `manifest.json` 的 CSP 是 `script-src 'self'` ⇒ 扩展页面不能引外链脚本，也不能用 … |
@@ -130,9 +129,9 @@ npm run typecheck         # tsc --noEmit，strict
 npm run build             # esbuild → dist/
 npm run check-deps        # 幽灵依赖门禁（三方裸模块必须已声明）
 
-# 打码通道 + 闭环：**四个**脚本，秒级，都**不需要浏览器**
-node tools/verify/verify-log-redaction.mjs           # 日志通道（**144 条**，含第 16 节）
-node tools/verify/verify-falsify-logredaction.mjs    # ↑ 的反证（**28/28**）
+# 打码通道 + 闭环：**五个**脚本，秒级，都**不需要浏览器**
+node tools/verify/verify-log-redaction.mjs           # 日志通道（**162 条**，含第 16 节）
+node tools/verify/verify-falsify-logredaction.mjs    # ↑ 的反证（**26/26**）
 node tools/verify/verify-falsify-loglevel.mjs        # ↑ 第 16 节的反证（**6/6**，要重新构建）
 node tools/verify/verify-forensics-redaction.mjs     # 取证/诊断通道（25 条）
 node tools/verify/verify-falsify-forensics.mjs       # ↑ 的反证（3/3）
@@ -281,7 +280,7 @@ npm run verify -- --only jarhygiene
   与服务器端统一。
 - **每修一个"看起来正常但其实是坏的"缺陷，就把它的判据写进脚本注释或
   [`docs/PITFALLS.md`](docs/PITFALLS.md)。**
-★ 本仓 **2026-10-09 起有 `docs/PITFALLS.md` 了**（当前 **66 条**）——在此之前这类教训
+★ 本仓 **2026-10-09 起有 `docs/PITFALLS.md` 了**（当前 **67 条**）——在此之前这类教训
   只散在 `CHANGELOG.md` 里，而两者的分工不同：
   `CHANGELOG.md` 记"每次发布改了什么"（历史），
   `PITFALLS.md` 记"**哪些错会静默发生、怎么一眼认出来**"（可复用的判据）。
@@ -327,11 +326,16 @@ npm run verify -- --only jarhygiene
 ### 出包只用 `npm run pack`（2026-11-29 与 akso-workbench 统一）
 
 - 命令：`npm run pack`（= `node scripts/pack-release.mjs`，默认先 `npm run build`；`--no-build` 跳过；
-  `--check <zip>` 只验包）。脚本自己核对三处版本、把 `dist/**` + `docs/INSTALL.md` 打进根层、
-  逐条查 `manifest.json` 引用的文件、拒收 `*.ts/*.map/package.json/src/`。
-- 主分支的 `npm run pack` 只生成 Chrome Web Store 用的 `release/akso-pass-<version>.zip` 与同名 `.sha256`；
-  不生成自更新清单、不执行 COS 上传。不要手工改 zip 或换命名。
-- 发布仍需用户明确指令（见上一节）；没发布就别上传商店或改云端下载清单。
+  `--keep-key` 保留 manifest.key（站外自更新发布包用）；`--check <zip>` 只验包）。脚本自己核对三处版本、
+  把 `dist/**` + `docs/INSTALL.md` 打进根层、逐条查 `manifest.json` 引用的文件、拒收
+  `*.ts/*.map/package.json/src/`，并写出自更新清单 `release/latest.json`。
+- 命名与 tag 两仓一致：包名 `akso-pass-<version>.zip`、tag `v<version>`、Release 资产传
+  `zip` + `.sha256` + `latest.json`；云端清单就是 `release/latest.json` 拷成
+  `akso-cloud/web/downloads/akso-pass/latest.json`。
+- **不要手工改 zip 或换命名**：`akso-cloud` 的 `DOWNLOAD_FILES` 白名单与客户端更新判据都按这套名字读。
+- 发布仍需用户明确指令（见上一节）；没发布就别动云端清单或上传 COS。`npm run release`
+  （= `node scripts/release.mjs`）执行打包 → 传 COS → 更新 akso-cloud 下载清单 → 部署 → 线上校验，
+  需要环境变量 `AKSO_COS_SECRET_ID` / `AKSO_COS_SECRET_KEY`。
 
 ---
 
@@ -364,7 +368,7 @@ npm run verify -- --only jarhygiene
 | 把验证脚本写进 `tmp/` | 那是 gitignored ⇒ 等于没写（规则 13，已退化过两次） |
 | 为省事把 `permissions.request` 放到 `await` 之后 | 用户手势会失效，`fetch` 必然失败，而报错不指向根因 |
 | 假设 `npm install` 之后 `node_modules` 里有什么就能用什么 | 那可能是残留（规则 14）。**能跑 ≠ 可复现** |
-| 同时改 README / PROJECT-STATUS / CODEBASE_OVERVIEW 三处的架构描述 | 权威源只有一个（规则 12）。改三处 = 制造三个会各自漂移的副本 |
+| 在多个文档里重复维护架构描述 | 权威源只有一个（规则 12）。改多处 = 制造多个会各自漂移的副本 |
 
 ---
 

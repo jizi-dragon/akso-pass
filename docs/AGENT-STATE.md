@@ -8,8 +8,9 @@
 
 1. 读 `AGENTS.md` 的规则索引与“改哪跑哪”；源码分五层：`background / content / ui / shared / storage`，
    都在 `packages/extension/src/`。
-2. 看 `git status --short --branch` 与本卡，只读本次需求涉及的文件。入口定位用
-   [`CODEBASE_OVERVIEW.md`](CODEBASE_OVERVIEW.md)，踩坑查 [`PITFALLS.md`](PITFALLS.md)。
+2. 看 `git status --short --branch` 与本卡，只读本次需求涉及的文件。入口定位直接看
+   `packages/extension/src/` 五层（background / content / ui / shared / storage），
+   踩坑查 [`PITFALLS.md`](PITFALLS.md)。
 3. 先 `npm run check:fast`，再跑与改动匹配的脚本；不要一上来跑全量浏览器。
 
 ## 验证分层（由快到全）
@@ -41,6 +42,9 @@
   （先向云端复核登录密码）和管理员控制台。管理台入口在左侧导航「管理台」。
 - 不再提供浏览器授权/设备流登录 UI；设备流后端接口仅保留兼容旧集成。
 - 账号切换键位：A/D 当前项目内循环盒子，W/S 跨项目循环；`tools/verify/verify-acct-grid.mjs` 等覆盖。
+- 更新路径：登录后个人中心「软件更新」走扩展内自更新（云端 `latest.json`、下载校验写入后确认重新加载），
+  相关入口在 `src/background/core/update-manager.ts`、`src/ui/profile/update-panel.ts` 与 `scripts/release.mjs`，
+  核心回归是 `tools/verify/verify-update.mjs`；不通过应用商店更新。
 - 版本同步用 `node tools/bump.mjs <old> <new>`；无用户明确发布指令时只 patch +1、只构建本地 dist。
 
 ## 减少重复审计

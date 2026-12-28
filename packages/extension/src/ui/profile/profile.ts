@@ -13,6 +13,7 @@ import { clearUsage, readUsage, USAGE_FEATURES, type UsageStats } from '../../sh
 import { send } from '../send';
 import { initAccountPanel } from './account-panel';
 import { initAdminPanel } from './admin-panel';
+import { initUpdatePanel } from './update-panel';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -194,11 +195,12 @@ function exportLogs(): void {
 
 initAdminPanel();
 const accountPanel = initAccountPanel();
+const updatePanel = initUpdatePanel({ isSignedIn: () => accountPanel.isSignedIn() });
 
 refreshEl.addEventListener('click', () => {
   refreshEl.disabled = true;
   void (async () => {
-    await Promise.all([accountPanel.refresh(), refreshStats(), refreshLogs()]);
+    await Promise.all([accountPanel.refresh(), updatePanel.refresh(), refreshStats(), refreshLogs()]);
     refreshEl.disabled = false;
   })();
 });

@@ -151,6 +151,7 @@ import {
 } from './core/cloud-account';
 import { listFavorites, resetFavorites, resolveFavoriteUrl, saveFavorites } from './core/favorites';
 import { loadObjectWorkflows, resolveDebugLinks } from './core/debug-links';
+import { checkForUpdate, initUpdateManager, paintUpdateBadge, readUpdateState, resolveUpdateDownload } from './core/update-manager';
 import {
   changeInstanceStatus,
   isInstanceContext,
@@ -720,6 +721,19 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
       });
       if (r.ok) await recordUsageQueued('quickJump');
       return { kind: 'debug.open', result: r };
+    }
+
+    case 'update.state': {
+      const r = await tryRun(() => readUpdateState());
+      return { kind: 'update.state', result: r };
+    }
+    case 'update.check': {
+      const r = await tryRun(() => checkForUpdate({ force: req.force === true }));
+      return { kind: 'update.check', result: r };
+    }
+    case 'update.resolveDownload': {
+      const r = await tryRun(() => resolveUpdateDownload());
+      return { kind: 'update.resolveDownload', result: r };
     }
 
     case 'cloud.state': {
@@ -1744,7 +1758,8 @@ async function flashBadge(text: string): Promise<void> {
     await chrome.action.setBadgeBackgroundColor({ color: '#1E6FFF' });
     await chrome.action.setBadgeText({ text });
     setTimeout(() => {
-      void chrome.action.setBadgeText({ text: '' }).catch(() => {});
+      // 临时角标结束后不能盖掉常驻的新版本提醒。
+      void readUpdateState().then(paintUpdateBadge).catch(() => chrome.action.setBadgeText({ text: '' }));
     }, 1200);
   } catch {
     // 角标不可用忽略
@@ -1762,6 +1777,7 @@ async function logCommandBindings(): Promise<void> {
   }
 }
 
+void initUpdateManager();
 registerParallelHandlers();
 registerDingTalkHandlers();
 initContentScriptSync();

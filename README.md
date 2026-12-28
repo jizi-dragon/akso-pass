@@ -1,6 +1,6 @@
 # akso-pass · 多账号并行
 
-[![version](https://img.shields.io/badge/version-4.9.28-informational)](#安装)
+[![version](https://img.shields.io/badge/version-4.9.30-informational)](#安装)
 
 纯浏览器扩展（Chrome / Edge，MV3）：在同一个浏览器窗口里同时在线多个内部低代码平台账号。每个账号一个独立标签页，账号之间存储、Cookie、请求头、缓存、Service Worker 与 IndexedDB 全链路隔离；账号轮盘（Alt+Q / Ctrl+Shift+Q）一键切换。账号与口令由服务端加密保管。
 
@@ -16,7 +16,7 @@
 | 账号库 | 账号、站点、盒子由云端统一维护，本机只缓存元数据快照；口令不下发到普通页面 |
 | 云端账号管理 | 在个人中心登录后，可用公司邮箱（`@aksoinfo.com`）接收验证码，校验成功后再重置 Akso Cloud 密码；管理员账号可从左侧导航的「管理台」管理用户、发信、更新公告、问题反馈与审计 |
 | 查看账号密码 | 在并行账号点击「查看密码」，再次输入当前 Akso Cloud 登录密码后查看并复制平台账号口令 |
-| 更新 | 扩展仅由 Chrome Web Store 分发更新；手动安装版用新压缩包覆盖原目录后在 `chrome://extensions` 点「重新加载」。不内置更新检查、下载或自动安装入口 |
+| 更新 | 登录后可在个人中心「软件更新」检查、下载并校验新版本包（未登录不显示更新内容），实时显示进度并写入当前加载目录；完成后由弹窗提示重新加载扩展、刷新业务页面；首次需选择安装目录，保留下载页兜底 |
 
 ## 安装与首次使用
 
@@ -27,19 +27,19 @@
 5. 打开账号中心并登录 Akso Cloud。首次登录后，个人中心的「开启快捷登录与自动填表」会提供**一键授权所有站点**；在浏览器弹窗点「允许」即可。未授权时，在账号轮盘选账号也会请求该站点的访问权限（可随时在浏览器扩展设置里撤回）。
 6. 固定扩展到工具栏。需要翻译时到「翻译面板」单独开启；需要录制时点扩展图标，选择「录制当前页签」。
 
-Chrome Web Store 安装版由商店负责更新。手动解压安装版请解压新包覆盖原目录（保持目录路径不变），再到 `chrome://extensions` 点「重新加载」；升级前建议备份扩展设置。逐步说明与常见问题见 [`docs/INSTALL.md`](docs/INSTALL.md)。
+登录 Akso Cloud 后，在扩展「个人中心 → 软件更新」更新：进度条显示下载、校验、写入和重新加载四步；写入完成后先看提示弹窗，确认「重新加载扩展」后再刷新已打开的业务页面。点击下载后会先刷新云端清单，避免用旧大小/SHA 校验新包。首次需选择当前加载目录。也可以手动解压新包覆盖原目录（保持目录路径不变），再到 `chrome://extensions` 点「重新加载」；升级前建议备份扩展设置。逐步说明与常见问题见 [`docs/INSTALL.md`](docs/INSTALL.md)。
 
 ## 权限与隐私
 
 - 默认**不注册任何页面内容脚本**，翻译、悬浮图标与点图标回填默认关闭。
 - 站点访问权限只在你点击「一键授权所有站点」或首次打开账号时由浏览器弹窗确认；它是可选的 `*://*/*` 权限，不会静默授予。授权后仅对已同意隐私告知且**已添加的站点**动态注册页面脚本；新增站点或账号无需再次授权。
 - 没有全站授权时，在 **Alt+Q** 账号轮盘里选中账号会在扩展窗口内先申请该站点的访问权限：等待期间轮盘保持打开并显示提示，拒绝后可留在原窗重试；允许后确认脚本已同步，再继续打开并自动填充。
-- 仅 Akso Cloud API 域名是必选主机权限；录制只用点击图标时的 activeTab。
+- 必选主机权限仅用于 Akso Cloud API、自更新清单检查与经登录换取短时地址的更新包下载；录制只用点击图标时的 activeTab。
 - 云端登录授权令牌与可选的 DeepSeek API Key 保存在本机扩展存储（`chrome.storage.local`，不参与浏览器账号同步）：云端令牌关闭再打开浏览器仍保持登录，DeepSeek Key 在扩展更新、重新加载或重启浏览器后仍保留；退出账号、授权失效、点「清除 Key」、撤回同意或卸载扩展时清除。平台账号令牌、翻译历史、待填写的临时登录凭据仍只存扩展内存会话（`chrome.storage.session` 或 Service Worker 内存），关闭浏览器即失；不落盘，升级时会迁移并清理旧副本。
 - 翻译内容会直接发送给所选第三方翻译引擎；自动截图内容仅保存在本机并可由您删除。
 - 完整隐私政策：<https://www.dragonrain.top/privacy/akso-pass>
 
 ## 更多
 
-用户手册见 [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md)，安全边界见 [`docs/SECURITY.md`](docs/SECURITY.md)，Chrome Web Store / Microsoft Edge 上架材料见 [`docs/store/上架说明.md`](docs/store/上架说明.md)，开发规则见 [`AGENTS.md`](AGENTS.md)。
+用户手册见 [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md)，安全边界见 [`docs/SECURITY.md`](docs/SECURITY.md)，开发规则见 [`AGENTS.md`](AGENTS.md)。
 新会话的短入口卡（命令分层 / 已确认定位）见 [`docs/AGENT-STATE.md`](docs/AGENT-STATE.md)。

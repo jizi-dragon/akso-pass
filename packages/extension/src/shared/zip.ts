@@ -23,6 +23,127 @@ function crc32(data: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+export const ZIP_MAX_ENTRIES = 2000;
+export const ZIP_MAX_ENTRY_BYTES = 32 * 1024 * 1024;
+export const ZIP_MAX_TOTAL_BYTES = 64 * 1024 * 1024;
+
+/** 校验并规范化包内路径；拒绝绝对路径、盘符、反斜杠与任何 `..`/空段。 */
+export function safeZipPath(name: string): string {
+  if (!name || name.includes('\0') || name.includes('\\') || name.startsWith('/') || /^[A-Za-z]:/.test(name)) {
+    throw new Error(`压缩包包含不安全的路径：${name}`);
+  }
+  const segments = name.endsWith('/') ? name.slice(0, -1).split('/') : name.split('/');
+  if (segments.some((part) => !part || part === '.' || part === '..')) {
+    throw new Error(`压缩包包含不安全的路径：${name}`);
+  }
+  return segments.join('/');
+}
+
+async function inflateRaw(data: Uint8Array, expectedBytes: number): Promise<Uint8Array> {
+  const stream = new Blob([data as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const buffer = await new Response(stream).arrayBuffer();
+  if (buffer.byteLength !== expectedBytes) {
+    throw new Error('压缩包解压后的大小与目录记录不一致');
+  }
+  return new Uint8Array(buffer);
+}
+
+/**
+ * 读取云端更新 ZIP（仅支持单卷、store/deflate、非 ZIP64）。
+ * 这是会直接落到用户安装目录的入口：先验路径、大小、CRC，再由上层验哈希和包身份。
+ */
+export async function readZip(input: Uint8Array): Promise<Map<string, Uint8Array>> {
+  if (input.byteLength < 22) throw new Error('更新包不是有效的 ZIP 文件');
+  const view = new DataView(input.buffer, input.byteOffset, input.byteLength);
+  let end = -1;
+  const earliest = Math.max(0, input.byteLength - 22 - 0xffff);
+  for (let p = input.byteLength - 22; p >= earliest; p -= 1) {
+    if (view.getUint32(p, true) === 0x06054b50) {
+      end = p;
+      break;
+    }
+  }
+  if (end < 0) throw new Error('更新包缺少 ZIP 目录记录');
+  const disk = view.getUint16(end + 4, true);
+  const centralDisk = view.getUint16(end + 6, true);
+  const diskEntries = view.getUint16(end + 8, true);
+  const totalEntries = view.getUint16(end + 10, true);
+  const centralSize = view.getUint32(end + 12, true);
+  const centralOffset = view.getUint32(end + 16, true);
+  if (disk !== 0 || centralDisk !== 0 || diskEntries !== totalEntries) {
+    throw new Error('更新包为多卷 ZIP，暂不支持');
+  }
+  if (totalEntries === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) {
+    throw new Error('更新包使用了不支持的 ZIP64 格式');
+  }
+  if (totalEntries === 0 || totalEntries > ZIP_MAX_ENTRIES) {
+    throw new Error('更新包内文件数量异常');
+  }
+  if (centralOffset + centralSize > end) throw new Error('更新包目录越界');
+
+  const files = new Map<string, Uint8Array>();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let totalBytes = 0;
+  let cursor = centralOffset;
+  for (let i = 0; i < totalEntries; i += 1) {
+    if (cursor + 46 > end || view.getUint32(cursor, true) !== 0x02014b50) {
+      throw new Error('更新包目录条目损坏');
+    }
+    const flags = view.getUint16(cursor + 8, true);
+    const method = view.getUint16(cursor + 10, true);
+    const crc = view.getUint32(cursor + 16, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const uncompressedSize = view.getUint32(cursor + 24, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const commentLength = view.getUint16(cursor + 32, true);
+    const localOffset = view.getUint32(cursor + 42, true);
+    if (flags & 0x1) throw new Error('更新包包含加密条目');
+    if (method !== 0 && method !== 8) throw new Error(`更新包使用了不支持的压缩方式 (${method})`);
+    if (cursor + 46 + nameLength + extraLength + commentLength > end) throw new Error('更新包目录条目越界');
+    const rawName = decoder.decode(input.subarray(cursor + 46, cursor + 46 + nameLength));
+    const name = safeZipPath(rawName);
+    cursor += 46 + nameLength + extraLength + commentLength;
+
+    const isDirectory = rawName.endsWith('/');
+    if (uncompressedSize > ZIP_MAX_ENTRY_BYTES || compressedSize > ZIP_MAX_ENTRY_BYTES) {
+      throw new Error(`更新包条目过大：${name}`);
+    }
+    if (isDirectory) {
+      if (uncompressedSize !== 0) throw new Error('更新包目录条目异常');
+      continue;
+    }
+    totalBytes += uncompressedSize;
+    if (totalBytes > ZIP_MAX_TOTAL_BYTES) throw new Error('更新包解压后总大小过大');
+    if (files.has(name)) throw new Error(`更新包存在重名文件：${name}`);
+    if (localOffset + 30 > centralOffset || view.getUint32(localOffset, true) !== 0x04034b50) {
+      throw new Error(`更新包本地文件头损坏：${name}`);
+    }
+    const localNameLength = view.getUint16(localOffset + 26, true);
+    const localExtraLength = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    if (dataStart + compressedSize > centralOffset) throw new Error(`更新包条目数据越界：${name}`);
+    const compressed = input.subarray(dataStart, dataStart + compressedSize);
+    let bytes: Uint8Array;
+    if (method === 0) {
+      if (compressedSize !== uncompressedSize) throw new Error(`更新包条目大小不一致：${name}`);
+      bytes = compressed.slice();
+    } else {
+      try {
+        bytes = await inflateRaw(compressed, uncompressedSize);
+      } catch (e) {
+        throw new Error(`更新包解压失败（${name}）：${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    if (bytes.byteLength !== uncompressedSize || crc32(bytes) !== crc) {
+      throw new Error(`更新包 CRC 校验失败：${name}`);
+    }
+    files.set(name, bytes);
+  }
+  if (cursor !== centralOffset + centralSize) throw new Error('更新包目录长度不一致');
+  return files;
+}
+
 function dosStamp(d: Date): { time: number; date: number } {
   const year = Math.max(1980, d.getFullYear());
   const date = ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();

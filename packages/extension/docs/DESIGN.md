@@ -3,8 +3,8 @@
 > ⚠️ **历史文档（v2.1.0 时代，2026-08-26）**：本文 §3「纯扩展无法实现同站多账号并行在线」
 > 的结论已被 v3.x 推翻——DNR `tabIds` session 规则 + MAIN 壳注入 + **七个隔离平面**
 > （v4.0.0；本文成文时是"六平面"，后来新增了**平面 1.5 BroadcastChannel**）
-> 已实现并行在线。现状请读根目录 `docs/PROJECT-STATUS.md` 与 `docs/CODEBASE_OVERVIEW.md`；
-> 方案论证史见 `docs/BROWSER-ONLY-MULTILOGIN-RESEARCH.md`。
+> 已实现并行在线。现状以根目录 `AGENTS.md`、[`docs/AGENT-STATE.md`](../../../docs/AGENT-STATE.md)
+> 与源码 `packages/extension/src/` 为准；旧快照与调研稿已在 2026-12-28 文档清理中删除。
 >
 > ★★ **而 §2 的决策表里还有三条也已被推翻**（账号能力 / 持久化 / 凭证安全）——
 > 那张表加了逐行的"当时 → 现在"对照，**读之前先看那段**。
@@ -43,8 +43,9 @@
 >
 > ⇒ **为什么只加标记而不改写**：本文是**当时的设计记录**，
 > 改写它等于**伪造一份 v2.1.0 的文档**——那份文档真实说明过"为什么当时选了串行"，
-> 而那个论证过程在 `docs/BROWSER-ONLY-MULTILOGIN-RESEARCH.md` 里还要被引用（§1.1「实测四条」）。
-> ★ 现状以 [`docs/CODEBASE_OVERVIEW.md`](../../../docs/CODEBASE_OVERVIEW.md) 为准（规则 12：权威源只有一个）。
+> 而当时的论证过程属于已归档的历史记录（旧调研稿已在 2026-12-28 文档清理中删除）。
+> ★ 现状以 [`AGENTS.md`](../../../AGENTS.md)、[`docs/AGENT-STATE.md`](../../../docs/AGENT-STATE.md)
+> 与源码 `packages/extension/src/` 为准（规则 12：权威源只有一个）。
 
 | 决策点 | 结论 | 理由 |
 |---|---|---|
