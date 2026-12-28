@@ -11,17 +11,8 @@ export { MockCloud, loginFixture };
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const TMP = path.join(ROOT, 'tmp');
 export const DIST = path.join(ROOT, 'dist');
-const PRIVACY_POLICY_VERSION = /PRIVACY_POLICY_VERSION\s*=\s*'([^']+)'/.exec(
-  fs.readFileSync(path.join(ROOT, 'packages', 'extension', 'src', 'shared', 'privacy-consent.ts'), 'utf8'),
-)?.[1] ?? '';
 
-async function acceptPrivacyAndSync(page) {
-  if (!PRIVACY_POLICY_VERSION) throw new Error('无法读取隐私政策版本');
-  await page.evaluate(async (policyVersion) => {
-    await chrome.storage.local.set({
-      'ql:privacyConsent': { accepted: true, policyVersion, acceptedAt: Date.now() },
-    });
-  }, PRIVACY_POLICY_VERSION);
+async function waitForContentScriptSync(page) {
   // 先触发一次账号列表，写入只读快照；动态内容脚本按快照里的站点注册。
   await page.evaluate(() => chrome.runtime.sendMessage({ kind: 'par.list' }));
   // 等后台真正完成动态内容脚本注册（而不是睡一个固定时长）。
@@ -30,7 +21,7 @@ async function acceptPrivacyAndSync(page) {
     const registered = await page.evaluate(() => chrome.scripting.getRegisteredContentScripts());
     const ids = new Set(registered.map((s) => s.id));
     if (ids.has('akso-shield-bridge') && ids.has('akso-shield-main') && ids.has('akso-auto-login')) return;
-    if (Date.now() >= deadline) throw new Error('动态内容脚本注册超时（privacyConsent 已写入但后台未完成注册）');
+    if (Date.now() >= deadline) throw new Error('动态内容脚本注册超时（后台未完成注册）');
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
 }
@@ -53,7 +44,7 @@ export function extensionIdFromKey(keyB64) {
 }
 
 /** 不直接改 dist（否则前一个脚本会污染后一个）。每次验证使用自己的临时副本。 */
-// 使用具体站点授权，让后台按真实隐私同意流程注册内容脚本；
+// 使用具体站点授权，让后台按站点授权注册内容脚本；
 // 不用全站通配，避免依赖只读账号快照的异步写入时序。
 export const FIXTURE_HOST_PERMISSIONS = ['*://example.com/*', '*://127.0.0.1/*', 'https://www.dragonrain.top/*'];
 
@@ -113,8 +104,7 @@ export async function prepareSignedInPass({ name, profileName = name, cloudOptio
   await connectMockCloud(context, cloud);
   const page = await openExtensionPage(context, ext.extId, pagePath);
   await loginFixture(page, cloud);
-  await acceptPrivacyAndSync(page);
+  await waitForContentScriptSync(page);
   return { ext, cloud, profile, context, page };
 }
-
 

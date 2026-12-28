@@ -80,11 +80,15 @@ if (cs) {
     cs.includes('out.push(...(await configuredSiteOrigins()))')
     && cs.includes('const origin = siteOriginFromPattern(hostPermissionPattern(row.siteHost));')
     && cs.includes('await db.accounts.list()'));
-  check('未同意隐私政策时不注册任何内容脚本', /const consent = await hasCurrentPrivacyConsent\(\);\s*const origins = consent \? await grantedSiteOrigins\(\) : \[\];/.test(cs));
+  check('内容脚本按站点授权直接注册，不再有隐私同意前置门禁',
+    /const origins = await grantedSiteOrigins\(\);/.test(cs)
+    && !/hasCurrentPrivacyConsent|privacyConsent|PRIVACY_CONSENT_KEY/.test(cs));
+  check('隐私同意模块与引导页已移除',
+    !existsSync(join(SRC, 'shared', 'privacy-consent.ts')) && !existsSync(join(SRC, 'ui', 'onboarding')));
   check('注册走原子更新/补注册并清理多余旧 id（防止撤销授权后残留，也不留注销空窗）',
     cs.includes('chrome.scripting.updateContentScripts(toUpdate)') && cs.includes('chrome.scripting.registerContentScripts(toRegister)') && cs.includes('chrome.scripting.unregisterContentScripts({ ids: toRemove })'));
   check('翻译内容脚本仅在翻译开关开启时注册', cs.includes('if (settings.translate_enabled)') && cs.includes('content/translate.js'));
-  check('权限/同意/翻译开关变化都会重新同步注册', ['permissions.onAdded.addListener', 'permissions.onRemoved.addListener', 'changes[PRIVACY_CONSENT_KEY]', 'changes.translate_enabled'].every((s) => cs.includes(s)));
+  check('权限/翻译开关变化都会重新同步注册', ['permissions.onAdded.addListener', 'permissions.onRemoved.addListener', 'changes.translate_enabled'].every((s) => cs.includes(s)));
   check('不再主动撤销统一全站授权（它代表用户允许按已添加站点展开）', !cs.includes('revokeLegacyBroadGrant'));
   check('新增账号或站点后（本地快照变化）会重新展开授权站点并同步脚本',
     cs.includes('CACHE_META_KEY') && cs.includes('changes[CACHE_META_KEY]'));

@@ -1,4 +1,4 @@
-// 云端登录持久化与敏感数据隔离（4.9.4）——静态判据 + 真跑 cloud-store / privacy-consent 逻辑。
+// 云端登录持久化与敏感数据隔离（4.9.4）——静态判据 + 真跑 cloud-store 逻辑；隐私协议已整体移除。
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,14 +53,9 @@ const require = createRequire(import.meta.url);
 
 fs.mkdirSync(OUT, { recursive: true });
 const storeOut = path.join(OUT, 'store.cjs');
-const consentOut = path.join(OUT, 'consent.cjs');
 await build({
   entryPoints: [path.join(SRC, 'background', 'core', 'cloud-store.ts')],
   outfile: storeOut, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent',
-});
-await build({
-  entryPoints: [path.join(SRC, 'shared', 'privacy-consent.ts')],
-  outfile: consentOut, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent',
 });
 
 function resetAreas(initLocal = {}, initSession = {}) {
@@ -73,10 +68,6 @@ function resetAreas(initLocal = {}, initSession = {}) {
 function freshStore() {
   delete require.cache[storeOut];
   return require(storeOut);
-}
-function freshConsent() {
-  delete require.cache[consentOut];
-  return require(consentOut);
 }
 
 const KEY = 'ql:cloudAuth';
@@ -143,38 +134,6 @@ globalThis.fetch = async () => new Response(JSON.stringify({ error: 'forbidden' 
 try { await store.cloudRequest('/api/accounts'); } catch { /* 预期失败 */ }
 check('非 bad_password 的 403 会清除云端登录', local.__data[KEY] === null && (await store.getCloudAuth()) === null);
 
-resetAreas(
-  {
-    [KEY]: auth,
-    'ql:siteSchemes': [{ host: 'a.example.test', scheme: 'https' }],
-    'ql:usageStats': { quickLogin: 1 },
-    'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-25', acceptedAt: 1 },
-    'ql:llmSettings': { api_key: 'sk-local', model: 'deepseek-flash' },
-    'ql:llmKeyMemory': { configuredAt: 123 },
-  },
-  {
-    'ql:translateHistory': [{ original: 'a', translated: 'b' }],
-    [KEY]: auth,
-    'ql:parTokens': [['acct', { token: 't' }]],
-    'sb:pendingAutoLogins:7': { password: 'secret' },
-  },
-);
-const consent = freshConsent();
-await consent.clearMemorySecrets(session, local);
-check('撤回同意/清凭据会删除 local 的 cloudAuth', !(KEY in local.__data));
-check('清凭据会删除 local 的 DeepSeek Key，同时清 session 的翻译历史、平台 token 与待登录临时凭据',
-  !('ql:llmSettings' in local.__data) && !('ql:translateHistory' in session.__data) && !('ql:parTokens' in session.__data) && !('sb:pendingAutoLogins:7' in session.__data));
-check('清凭据不动 local 站点授权、统计与隐私同意记录（不误删用户配置）',
-  Array.isArray(local.__data['ql:siteSchemes']) && !!local.__data['ql:usageStats'] && local.__data['ql:privacyConsent']?.accepted === true);
-check('撤回同意同时清掉旧版 DeepSeek 提醒标记（不留失效提示）', !('ql:llmKeyMemory' in local.__data));
-
-const pv = freshConsent();
-check('隐私政策版本已记录为 2026-12-25', pv.PRIVACY_POLICY_VERSION === '2026-12-25');
-resetAreas({ 'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-23', acceptedAt: 123 } });
-check('旧版本隐私同意仍视为有效（同意一次长期有效）', (await pv.hasCurrentPrivacyConsent(local)) === true);
-await pv.acceptPrivacyConsent(local);
-check('重新同意后记录新版本，当前同意有效', (await pv.hasCurrentPrivacyConsent(local)) === true && local.__data['ql:privacyConsent'].policyVersion === '2026-12-25');
-
 const cloudCode = code('background/core/cloud-store.ts');
 const llmCode = code('shared/llm-settings.ts');
 const histCode = code('shared/translate-history.ts');
@@ -190,16 +149,30 @@ check('平台 token 与页签绑定仍读写 chrome.storage.session',
   && /chrome\.storage\.session\.get\(SESSION_KEYS\.parTokens\)/.test(parCode)
   && /chrome\.storage\.session\.set\(\{ \[SESSION_KEYS\.parTokens\]/.test(parCode));
 check('待自动填写临时凭据仍只用 chrome.storage.session（或内存），不写 local', autoCode.includes('chrome.storage.session') && !autoCode.includes('chrome.storage.local'));
+const privacySrc = [
+  code('background/content-scripts.ts'),
+  code('background/service-worker.ts'),
+  code('ui/translate/translate.ts'),
+  code('content/translate.ts'),
+  code('shared/translate-settings.ts'),
+].join('\n');
+const docsText = [
+  need('README.md'),
+  need('docs/INSTALL.md'),
+  need('docs/USER-MANUAL.md'),
+  need('docs/SECURITY.md'),
+].join('\n');
 check('源代码与文档不再把云端令牌描述为「仅本次会话/关闭浏览器需重新登录」',
-  !/云端授权令牌.{0,80}(只保存在本次浏览器会话|仅保存在本次浏览器会话内存)/.test(cloudCode + need('README.md') + need('docs/USER-MANUAL.md') + need('docs/SECURITY.md'))
-  && need('packages/extension/src/ui/onboarding/onboarding.html').includes('授权令牌保存在本机扩展存储'));
-const privacyPage = need('../akso-cloud/web/privacy-akso-pass.html');
-check('隐私政策页同步到 2026-12-25，写清云端令牌与 DeepSeek Key 本机持久化',
-  privacyPage.includes('datetime="2026-12-25"')
-  && privacyPage.includes('授权令牌保存在本机扩展存储')
-  && privacyPage.includes('<strong>DeepSeek API Key：</strong>您自行配置的 API Key 保存在本机扩展存储')
-  && !privacyPage.includes('授权令牌仅保存在扩展的本次浏览器会话内存中')
-  && !privacyPage.includes('DeepSeek API Key 只保存在扩展的本次浏览器会话'));
+  !/云端授权令牌.{0,80}(只保存在本次浏览器会话|仅保存在本次浏览器会话内存)/.test(cloudCode + need('README.md') + need('docs/USER-MANUAL.md') + need('docs/SECURITY.md')));
+check('隐私协议/同意流程已从源码彻底移除（模块、引导页、门禁与 storage 键均不存在）',
+  !fs.existsSync(path.join(SRC, 'shared', 'privacy-consent.ts'))
+  && !fs.existsSync(path.join(SRC, 'ui', 'onboarding'))
+  && !/privacyConsent|privacy-consent|PRIVACY_CONSENT|hasCurrentPrivacyConsent|ui\/onboarding|onboarding\.html/.test(privacySrc));
+check('用户文档不再包含隐私告知/隐私政策/同意流程（该流程已废除）',
+  !/隐私告知|隐私政策|同意隐私|撤回同意|privacy\/akso-pass|privacy-akso-pass/.test(docsText));
+check('akso-cloud 的隐私政策页与静态资源已下线',
+  !fs.existsSync(path.join(ROOT, '..', 'akso-cloud', 'web', 'privacy-akso-pass.html'))
+  && !fs.existsSync(path.join(ROOT, '..', 'akso-cloud', 'web', 'static')));
 
 const passed = results.filter(Boolean).length;
 console.log(`\n=== 汇总：${passed}/${results.length} 通过 ===`);

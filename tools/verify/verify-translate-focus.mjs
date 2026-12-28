@@ -54,7 +54,7 @@ const fixture = await prepareSignedInPass({
   args: ['--disable-features=Translate'],
 });
 const { context: ctx, cloud } = fixture;
-// 翻译默认开启但需先同意隐私告知：先走真实设置键启用翻译与悬浮图标，再测焦点行为。
+// 翻译默认开启，且内容脚本按站点授权注入：先走真实设置键启用翻译与悬浮图标，再测焦点行为。
 await fixture.page.evaluate(() => chrome.storage.sync.set({
   translate_enabled: true,
   floating_icon_enabled: true,

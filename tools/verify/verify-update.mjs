@@ -216,8 +216,35 @@ check('最后两步才是 manifest.json 与 background.js', ops.at(-2) === 'writ
 check('移除旧文件发生在替换入口之前', ops.indexOf('remove:obsolete.js') < ops.length - 2);
 check('manifest/background 确实是新内容', new TextDecoder().decode(root.files.get('background.js')) === 'console.log("ok")');
 
+console.log('\n=== 记住的安装目录：点击手势内恢复读写权限 ===');
+const permissionLog = [];
+const permHandle = (query, request) => ({
+  async queryPermission(options) { permissionLog.push(`query:${options?.mode}`); return query; },
+  async requestPermission(options) { permissionLog.push(`request:${options?.mode}`); return request; },
+});
+permissionLog.length = 0;
+check('已授予读写权限时直接复用，不再弹权限请求',
+  (await dir.ensureDirectoryPermission(permHandle('granted', 'denied'), true)) === true
+  && permissionLog.join(',') === 'query:readwrite');
+permissionLog.length = 0;
+check('点击手势内恢复：prompt 句柄请求读写权限并被允许后复用',
+  (await dir.ensureDirectoryPermission(permHandle('prompt', 'granted'), true)) === true
+  && permissionLog.join(',') === 'query:readwrite,request:readwrite');
+permissionLog.length = 0;
+check('用户拒绝恢复读写权限时返回 false，交由上层回退目录选择器',
+  (await dir.ensureDirectoryPermission(permHandle('prompt', 'denied'), true)) === false
+  && permissionLog.join(',') === 'query:readwrite,request:readwrite');
+permissionLog.length = 0;
+check('不带用户手势时只查询不主动请求权限',
+  (await dir.ensureDirectoryPermission(permHandle('prompt', 'granted'), false)) === false
+  && permissionLog.join(',') === 'query:readwrite');
+
 const profileHtml = readFileSync(join(ROOT, 'packages/extension/src/ui/profile/profile.html'), 'utf8');
 check('软件更新卡片属于登录后内容，未登录不显示', /<section[^>]*\bid="pf-update"[^>]*\bdata-auth-only\b[^>]*\bhidden\b/.test(profileHtml));
+check('更新卡片说明已记住目录与权限确认复用',
+  profileHtml.includes('首次选择安装目录后会被记住')
+  && profileHtml.includes('浏览器弹出读写权限确认')
+  && profileHtml.includes('无需重新选择目录'));
 const updatePanelSource = readFileSync(join(ROOT, 'packages/extension/src/ui/profile/update-panel.ts'), 'utf8');
 const installSource = updatePanelSource.slice(updatePanelSource.indexOf('async function install'));
 const refreshFeedAt = installSource.indexOf("kind: 'update.check', force: true");
@@ -227,6 +254,17 @@ check('安装前强制刷新云端清单、再申请下载地址（避免旧大�
   && installSource.includes('云端更新包已更新，已刷新版本信息'));
 check('刷新后已是最新时不下载并恢复空闲态',
   installSource.includes("if (!hasNewerRelease(freshRelease))") && installSource.includes("当前已是最新版本，无需更新。"));
+const firstPickAt = installSource.indexOf('pickInstallDirectory()');
+const requestRestoreAt = installSource.indexOf('ensureDirectoryPermission(rememberedHandle, true)');
+check('记住目录在点击手势内先尝试恢复权限，失败才回退目录选择器',
+  requestRestoreAt >= 0 && firstPickAt > requestRestoreAt
+  && installSource.includes('permissionDeclined')
+  && installSource.includes('已记住的安装目录没有获得读写权限'));
+check('更新面板不再依赖后台静默查询权限（rememberedReady 已移除）',
+  !updatePanelSource.includes('rememberedReady')
+  && updatePanelSource.includes("restoringPermission ? '恢复授权…' : '选择文件夹…'")
+  && updatePanelSource.includes('正在恢复安装目录访问权限…')
+  && updatePanelSource.includes('浏览器弹出确认'));
 
 console.log('=== 更新后扩展 ID 与默认快捷键 ===');
 const packSource = readFileSync(join(ROOT, 'scripts/pack-release.mjs'), 'utf8');

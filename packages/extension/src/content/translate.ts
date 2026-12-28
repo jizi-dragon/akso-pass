@@ -170,7 +170,7 @@ async function getSettings(): Promise<CachedSettings> {
   if (settingsCache && now - settingsCache.ts < SETTINGS_TTL_MS) {
     return settingsCache;
   }
-  // 翻译设置默认值：用户未在面板关闭时默认开启；无隐私同意时内容脚本不会注册。
+  // 翻译设置默认值：用户未在面板关闭时默认开启；内容脚本仅在已授权站点注册。
   let out: CachedSettings = {
     translate_enabled: true,
     floating_icon_enabled: false,

@@ -61,7 +61,7 @@ const openFromTab = async (fromPage, url) => {
   // 第一次弹窗会把焦点带到新页签；后台页签上的程序化点击可能不被视为用户手势。
   // 每次点击前先切回发起页，保证 window.open 有真实的激活上下文。
   await fromPage.bringToFront();
-  const pagePromise = ctx.waitForEvent('page', { timeout: 8000 });
+  const pagePromise = ctx.waitForEvent('page', { timeout: 20000 });
   await fromPage.locator('#__verify_adopt_open').click();
   const opened = await pagePromise;
   await opened.waitForLoadState('domcontentloaded').catch(() => {});

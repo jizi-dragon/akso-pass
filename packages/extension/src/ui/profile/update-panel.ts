@@ -176,7 +176,7 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
   let feedback = '';
   let feedbackKind: FeedbackKind = '';
   let rememberedHandle: FileSystemDirectoryHandle | null = null;
-  let rememberedReady = false;
+  let restoringPermission = false;
   let handleEpoch = 0;
   let lastFocusBeforeRestartModal: HTMLElement | null = null;
   // 读取状态的请求和后台自动检查可能同时完成：以最后到达的 storage 变化为准，避免旧响应盖掉新版本。
@@ -184,13 +184,10 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
 
   currentEl.textContent = `当前 v${EXT_VERSION}`;
 
-  // 只复用已明确授予读写权限的目录句柄；没授权就走文件选择器，不在点击后弹权限窗。
-  void loadRememberedDirectory().then(async (handle) => {
+  // 记住的目录句柄只负责“上次选了哪”；读写权限在点击「下载并更新」时申请/恢复（浏览器要求手势）。
+  void loadRememberedDirectory().then((handle) => {
     if (!handle || handleEpoch !== 0) return;
-    const ready = await ensureDirectoryPermission(handle, false);
-    if (handleEpoch !== 0) return;
     rememberedHandle = handle;
-    rememberedReady = ready;
   }).catch(() => { /* 目录记忆不可用时每次重新选择即可 */ });
 
   function setFeedback(text: string, kind: FeedbackKind = ''): void {
@@ -204,7 +201,7 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
 
   function statusOf(release: UpdateRelease | null): string {
     if (phase === 'loading') return '正在读取更新状态…';
-    if (phase === 'picking') return '请选择 Akso Pass 安装文件夹';
+    if (phase === 'picking') return restoringPermission ? '正在恢复安装目录访问权限…' : '请选择 Akso Pass 安装文件夹';
     if (phase === 'checking') return '正在检查最新版本…';
     if (phase === 'downloading') return `正在下载 v${release?.version ?? ''}…`;
     if (phase === 'verifying') return '正在校验更新包…';
@@ -218,7 +215,11 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
   }
 
   function metaOf(release: UpdateRelease | null): string {
-    if (phase === 'picking') return '在系统窗口里选择当前正在使用的解压目录（根目录里能看到 manifest.json）。';
+    if (phase === 'picking') {
+      return restoringPermission
+        ? '已记住上次的安装目录；若浏览器弹出确认，请选择「允许」（可选「始终允许」），无需重新选择目录。'
+        : '在系统窗口里选择当前正在使用的解压目录（根目录里能看到 manifest.json）。';
+    }
     if (phase === 'checking') return '正在连接 Akso Cloud 更新服务。';
     if (phase === 'downloading' && release) {
       return `新版本 v${release.version} · 安装包 ${formatBytes(release.zipBytes)} · 正在从 Akso Cloud 下载。`;
@@ -260,7 +261,7 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
     installBtn.hidden = !newer;
     installBtn.disabled = phase !== 'idle' && phase !== 'ready';
     installBtn.textContent = phase === 'picking'
-      ? '选择文件夹…'
+      ? (restoringPermission ? '恢复授权…' : '选择文件夹…')
       : phase === 'downloading'
         ? '下载中…'
         : phase === 'verifying'
@@ -419,28 +420,46 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
       return;
     }
 
-    // 目录选择必须在点击手势的同步调用链里最先发起；此前不能等任何网络请求。
+    // 目录授权/选择必须在点击手势的同步调用链里最先发起；此前不能等任何网络请求。
     phase = 'picking';
+    restoringPermission = false;
     setFeedback('');
     progress = 0;
     progressText = '';
     render();
-    let handle: FileSystemDirectoryHandle | null;
+    let handle: FileSystemDirectoryHandle | null = null;
     let reused = false;
+    let permissionDeclined = false;
     try {
-      if (rememberedReady && rememberedHandle) {
-        handle = rememberedHandle;
-        reused = true;
-      } else {
+      if (rememberedHandle) {
+        // 已记住目录：先在点击手势里恢复读写权限（浏览器可能弹出「允许/始终允许」确认）。
+        // 允许后直接复用，不再弹目录选择器；拒绝或失败再回退到选择器。
+        restoringPermission = true;
+        render();
+        const granted = await ensureDirectoryPermission(rememberedHandle, true);
+        restoringPermission = false;
+        if (granted) {
+          handle = rememberedHandle;
+          reused = true;
+        } else {
+          permissionDeclined = true;
+        }
+      }
+      if (!handle) {
+        render();
         handle = await pickInstallDirectory();
       }
     } catch (error) {
+      restoringPermission = false;
       setFeedback(errorMessage(error), 'error');
       phase = 'idle';
       render();
       return;
     }
     if (!handle) {
+      if (permissionDeclined) {
+        setFeedback('已记住的安装目录没有获得读写权限，已取消更新。请重新点击「下载并更新」并在浏览器提示中允许，或重新选择目录。', 'error');
+      }
       phase = 'idle';
       render();
       return;
@@ -457,7 +476,6 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
         // 记住的目录已经被移走或换成了别的版本：作废这条记忆，让用户重新选当前目录。
         handleEpoch += 1;
         rememberedHandle = null;
-        rememberedReady = false;
         await forgetDirectory().catch(() => { /* 记忆库不可用不影响重新选择 */ });
         handle = await pickInstallDirectory();
         if (!handle) {
@@ -474,7 +492,6 @@ export function initUpdatePanel(options: UpdatePanelOptions): UpdatePanelHandle 
       if (!reused) {
         handleEpoch += 1;
         rememberedHandle = handle;
-        rememberedReady = true;
         try {
           await rememberDirectory(handle);
         } catch {

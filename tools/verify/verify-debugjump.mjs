@@ -1,4 +1,4 @@
-// 调试跳转真机判据：真实登录+隐私同意后，动态注册的内容脚本才会注入。
+// 调试跳转真机判据：真实登录后，动态注册的内容脚本才会注入。
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';

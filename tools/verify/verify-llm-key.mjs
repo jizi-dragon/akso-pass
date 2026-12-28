@@ -184,7 +184,6 @@ const launch = () => chromium.launchPersistentContext(profile, {
   headless: true,
   args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--disable-default-apps', '--no-default-browser-check'],
 });
-const CONSENT = { accepted: true, policyVersion: '2026-12-25', acceptedAt: 1 };
 const translateUrl = `chrome-extension://${extId}/ui/translate/translate.html`;
 try {
   ctx = await launch();
@@ -239,7 +238,7 @@ try {
   }));
 
   // A. 从未配置：不显示丢失提醒或旧按钮，文案说明 Key 保存在本机
-  await reset({ 'ql:privacyConsent': CONSENT }, {});
+  await reset({}, {});
   await reload();
   check('高级设置默认折叠，不把配置说明堆在首屏',
     await page.evaluate(() => document.getElementById('adv')?.open === false));
@@ -254,7 +253,7 @@ try {
 
   // B. local 已有 Key：重新加载页面仍只回显脱敏值，本地清理旧提醒标记
   const persistedKey = 'sk-local-persist-1234567890';
-  await reset({ 'ql:privacyConsent': CONSENT, [LLM]: { api_key: persistedKey, model: 'deepseek-flash' }, [MEM]: { configuredAt: 123 } }, {});
+  await reset({ [LLM]: { api_key: persistedKey, model: 'deepseek-flash' }, [MEM]: { configuredAt: 123 } }, {});
   await reload();
   s = await snap();
   let st = await storage();
@@ -279,12 +278,11 @@ try {
   await page.goto('about:blank');
   let sw = ctx.serviceWorkers()[0];
   if (!sw) sw = await ctx.waitForEvent('serviceworker', { timeout: 5000 });
-  await sw.evaluate(async ({ key, legacy, consent }) => {
+  await sw.evaluate(async ({ key, legacy }) => {
     await chrome.storage.local.clear();
     await chrome.storage.session.clear();
-    await chrome.storage.local.set({ 'ql:privacyConsent': consent });
     await chrome.storage.session.set({ [key]: legacy });
-  }, { key: LLM, legacy: { api_key: sessionLegacyKey, model: 'deepseek-v4-pro' }, consent: CONSENT });
+  }, { key: LLM, legacy: { api_key: sessionLegacyKey, model: 'deepseek-v4-pro' } });
   await page.goto(translateUrl);
   await page.waitForLoadState('domcontentloaded');
   await waitReady();
@@ -347,16 +345,16 @@ try {
   s = await snap();
   check('清除后重新加载仍为“未配置”，页面不会冒出旧提醒', s.state === '未配置' && !s.hasLostBanner && s.clearDisabled);
 
-  // I. 隐私政策版本升级：既有同意继续有效，不再弹窗，本机 Key 不被误清
+  // I. 隐私协议已废除：翻译面板不再渲染同意横幅，也没有同意门禁；本机 Key 不被误清
   await reset({
-    'ql:privacyConsent': { accepted: true, policyVersion: '2026-12-23', acceptedAt: 1 },
     [LLM]: { api_key: persistedKey, model: 'deepseek-flash' },
   }, {});
   await reload();
   s = await snap();
   st = await storage();
-  check('隐私政策版本升级不再次征求同意，且本机已保存的 Key 不被误清',
-    !s.consentVisible && s.state.startsWith('已配置') && st.local[LLM]?.api_key === persistedKey);
+  check('隐私同意流程已废除：无同意横幅、翻译开关可见为开启，且本机已保存的 Key 不被误清',
+    !s.consentVisible && s.state.startsWith('已配置') && st.local[LLM]?.api_key === persistedKey
+    && await page.evaluate(() => document.getElementById('enabled_label')?.textContent === '翻译功能已开启'));
 } finally {
   if (ctx) await ctx.close().catch(() => {});
   fs.rmSync(profile, { recursive: true, force: true });

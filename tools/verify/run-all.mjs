@@ -23,7 +23,7 @@ const rawJobs = jobsIdx >= 0 ? args[jobsIdx + 1] : process.env.VERIFY_JOBS;
 const parsedJobs = rawJobs === undefined ? NaN : Number(rawJobs);
 const JOBS = Number.isInteger(parsedJobs) && parsedJobs > 0
   ? parsedJobs
-  : Math.min(8, Math.max(2, (os.availableParallelism?.() ?? os.cpus().length) - 1));
+  : 4;
 
 // 真起浏览器的脚本名单
 const BROWSER_SCRIPTS = new Set([
@@ -178,7 +178,7 @@ if (!wantBrowser && !wantStatic && !wantBrowserOnly) {
   console.error('  node tools/verify/run-all.mjs --browser-only        只跑浏览器脚本');
   console.error('  node tools/verify/run-all.mjs --browser              跑全部');
   console.error('  node tools/verify/run-all.mjs --browser --only v310  只跑匹配的');
-  console.error('  node tools/verify/run-all.mjs --browser --jobs 8     指定并发数（默认取 CPU 数-1，最多 8）');
+  console.error('  node tools/verify/run-all.mjs --browser --jobs 8     指定并发数（默认 4）');
   console.error('  node tools/verify/run-all.mjs --list                 只列清单');
   process.exit(2);
 }

@@ -19,7 +19,6 @@ import {
   type TranslationSettings,
 } from '../../shared/translate-settings';
 import { shortcutsPageText, shortcutsPageUrl } from '../../shared/browser-env';
-import { hasCurrentPrivacyConsent } from '../../shared/privacy-consent';
 import { initSidebarAdmin } from '../sidebar-admin';
 import { ENGINE_LABEL, type EngineId } from '../../shared/engines';
 import {
@@ -52,7 +51,6 @@ const el = {
   enabledLabel: $<HTMLElement>('enabled_label'),
   enabledSub: $<HTMLElement>('enabled_sub'),
   disabledBanner: $<HTMLDivElement>('disabled-banner'),
-  consentBanner: $<HTMLDivElement>('consent-banner'),
   floatingIcon: $<HTMLInputElement>('floating_icon_enabled'),
   iconFill: $<HTMLInputElement>('icon_fill_enabled'),
   iconFillLabel: $<HTMLElement>('icon-fill-label'),
@@ -158,12 +156,6 @@ function selectedEngine(): EngineId {
 /* ── DeepSeek（BYOK） ── */
 
 let llmSettings: LlmSettings = { api_key: '', model: 'deepseek-flash' };
-let privacyConsented = false;
-
-function renderPrivacyState(): void {
-  el.consentBanner.classList.toggle('hidden', privacyConsented);
-  renderEnabledState(el.enabled.checked && privacyConsented);
-}
 
 function renderLlmModels(selected: DeepSeekModel): void {
   el.llmModel.innerHTML = '';
@@ -233,10 +225,6 @@ async function onSaveDeepseek(): Promise<void> {
 }
 
 async function onDeepseekTest(): Promise<void> {
-  if (!privacyConsented) {
-    el.llmFeedback.textContent = '请先同意隐私政策，再使用 DeepSeek 翻译';
-    return;
-  }
   el.llmTest.disabled = true;
   el.llmFeedback.textContent = '正在测试…';
   try {
@@ -306,12 +294,11 @@ function applyHotkeyText(): void {
 }
 
 function renderEnabledState(enabled: boolean): void {
-  const effective = enabled && privacyConsented;
-  el.enabledLabel.textContent = effective ? '翻译功能已开启' : '翻译功能已关闭';
-  el.enabledSub.textContent = effective
+  el.enabledLabel.textContent = enabled ? '翻译功能已开启' : '翻译功能已关闭';
+  el.enabledSub.textContent = enabled
     ? `${hotkeyLabel} 与页面图标可用`
     : `${hotkeyLabel} 与页面图标已暂停`;
-  el.disabledBanner.classList.toggle('hidden', effective);
+  el.disabledBanner.classList.toggle('hidden', enabled);
 }
 
 // 按开关刷新落地方式文案
@@ -466,12 +453,6 @@ function showFeedback(msg: string, ok = true): void {
 async function onSave(): Promise<void> {
   try {
     const settings = await collect();
-    if (settings.translate_enabled && !privacyConsented) {
-      el.enabled.checked = false;
-      renderEnabledState(false);
-      showFeedback('请先打开隐私告知并同意，再开启翻译', false);
-      return;
-    }
     await saveTranslationSettings(settings);
     await persistLlm();
     renderEnabledState(settings.translate_enabled);
@@ -497,10 +478,6 @@ async function renderHotkey(): Promise<void> {
 
 // 在当前页试一次翻译
 async function onTest(): Promise<void> {
-  if (!privacyConsented) {
-    showFeedback('请先同意隐私政策，再试翻译', false);
-    return;
-  }
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (!tab?.id) {
@@ -536,8 +513,6 @@ async function onTest(): Promise<void> {
 /* ── 装配 ── */
 async function init(): Promise<void> {
   el.verChip.textContent = `v${EXT_VERSION}`;
-  privacyConsented = await hasCurrentPrivacyConsent();
-  renderPrivacyState();
 
   el.shortcutLink.textContent = shortcutsPageText();
   el.shortcutLink.addEventListener('click', (e) => {
@@ -622,13 +597,6 @@ async function init(): Promise<void> {
       if (changes[LLM_SETTINGS_KEY]) {
         void reloadLlmState();
       }
-    }
-    if (area === 'local' && changes['ql:privacyConsent']) {
-      void hasCurrentPrivacyConsent().then((next) => {
-        privacyConsented = next;
-        renderPrivacyState();
-        renderLlmState();
-      });
     }
   });
 }

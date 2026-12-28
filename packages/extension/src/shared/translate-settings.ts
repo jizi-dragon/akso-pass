@@ -30,7 +30,7 @@ export interface TranslationSettings {
   translation_provider: EngineId;
 }
 
-// 翻译设置默认值：同意隐私告知后默认启用；悬浮图标与点图标填充仍需用户主动开启。
+// 翻译设置默认值：默认启用；悬浮图标与点图标填充仍需用户主动开启。
 export const TRANSLATION_DEFAULTS: TranslationSettings = {
   translate_enabled: true,
   floating_icon_enabled: false,

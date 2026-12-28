@@ -116,7 +116,7 @@ const { context: ctx, page: ext, cloud } = await prepareSignedInPass({
 const errors = [];
 ctx.on('page', (p) => p.on('pageerror', (e) => errors.push(String(e).slice(0, 120))));
 
-// 走真实 par.create → par.open 路径：授权、隐私同意、待登录凭据都由扩展自己准备。
+// 走真实 par.create → par.open 路径：授权、待登录凭据都由扩展自己准备。
 const host = `127.0.0.1:${port}`;
 const created = await ext.evaluate((siteHost) => chrome.runtime.sendMessage({
   kind: 'par.create', siteHost, tabName: '延迟挂监听复现', username: 'probe-user', password: 'probe-pass', open: false,

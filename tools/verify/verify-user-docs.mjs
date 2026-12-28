@@ -117,8 +117,8 @@ check('内容脚本按开关分流到填充/剪贴板',
   /settings\.icon_fill_enabled/.test(translateContent)
   && /writeClipboard\(reply\.text/.test(translateContent));
 check('用户手册说明点图标填充开关且标明默认关闭', /点图标时填充输入框/.test(manual) && /只复制到剪贴板/.test(manual) && /默认关闭/.test(manual));
-check('用户手册写明内容脚本/联网翻译需先同意隐私告知',
-  /隐私告知/.test(manual) && /storage\.session/.test(manual));
+check('用户手册不再要求同意隐私告知，且仍说明本机/会话数据边界',
+  !/隐私告知|隐私政策|撤回同意/.test(manual) && /storage\.session/.test(manual));
 
 console.log('\n=== 6. 翻译快捷键 ===');
 check('manifest 翻译快捷键是 Ctrl+X',

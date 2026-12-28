@@ -47,10 +47,10 @@ const CASES = [
   },
   {
     file: join(SRC, 'background/content-scripts.ts'),
-    find: '  const consent = await hasCurrentPrivacyConsent();',
-    replace: '  const consent = true;',
-    expect: '未同意隐私政策时不注册任何内容脚本',
-    why: '未同意隐私政策就注入内容脚本不符合默认关闭',
+    find: '  const origins = await grantedSiteOrigins();',
+    replace: '  const consent = await hasCurrentPrivacyConsent();\n  const origins = await grantedSiteOrigins();',
+    expect: '内容脚本按站点授权直接注册，不再有隐私同意前置门禁',
+    why: '重新引入隐私同意门禁会让未同意用户拿不到页面脚本',
   },
   {
     file: join(SRC, 'background/core/shot-capture.ts'),

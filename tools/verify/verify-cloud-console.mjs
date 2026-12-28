@@ -178,6 +178,9 @@ const translateUrl = `chrome-extension://${extId}/ui/translate/translate.html`;
 const shotUrl = `chrome-extension://${extId}/ui/shot/shot.html`;
 try {
   await page.goto(profileUrl);
+  // 确保测试页在前台：后台页签的 rAF 会被节流，Playwright actionability 的「稳定」检查
+  // 会因此变成约 2s/次（本脚本 14 处 page.click 都会中招）；拉回前台后动作恢复毫秒级。
+  await page.bringToFront();
   mark('profile goto');
   await page.locator('#pf-guest').waitFor({ state: 'visible' });
   await page.locator('#pf-forgot-btn').waitFor({ state: 'visible' });

@@ -18,7 +18,7 @@
 > | **源码分层与隔离平面实现（权威口径）** | [packages/extension/src/](packages/extension/src/)（background / content / ui / shared / storage） |
 > | **踩过的坑（67 条，只增不改，含判据）** | [docs/PITFALLS.md](docs/PITFALLS.md) |
 > | 功能清单与使用说明（给人看的） | [docs/USER-MANUAL.md](docs/USER-MANUAL.md) |
-> | 安全边界与隐私基线 | [docs/SECURITY.md](docs/SECURITY.md) |
+> | 安全边界与数据基线 | [docs/SECURITY.md](docs/SECURITY.md) |
 > | 现场排障与诊断埋点怎么读 | [docs/DIAG-GUIDE.md](docs/DIAG-GUIDE.md) |
 > | 验证脚本怎么跑、每个脚本覆盖什么 | [tools/verify/README.md](tools/verify/README.md) |
 > | 版本里程碑与每次缺陷的根因 | [CHANGELOG.md](CHANGELOG.md) |
@@ -241,20 +241,14 @@ npm run verify -- --only v310       # 只跑名字含 v310 的（最快）
 npm run verify -- --only jarhygiene
 ```
 
-★★ **提交前的最快完整跑法**（2026-10-18 实测）：
-`akso-cloud/tools/acceptance.py`（≈44 s）**已经跑了本仓 14 个静态脚本**，
-而它跑的那 14 个**全部不需要浏览器** —— 所以配上 `--browser-only` 就是全覆盖、零重复：
+★★ **提交前的最快完整跑法**（2026-12-28 实测，默认 4 并发）：
+`npm run verify:static`（42 个静态脚本，≈12 s）通过后，再跑 `npm run verify:browser`
+（28 个浏览器脚本，≈36 s）；一条命令 `npm run verify`（= `--browser`，70 个脚本，≈44 s）即可全量。
+`--jobs N` / `VERIFY_JOBS=N` 可覆盖并发数；`akso-cloud` 已没有跨仓 `acceptance.py` 编排，
+别再把本仓脚本在两边各跑一遍（详见 `tools/verify/README.md`）。
 
-| 跑法 | 耗时 | 有重复吗 |
-|---|---|---|
-| `acceptance.py` + `run-all.mjs --browser` | ≈44 + 110 = **154 s** | ★ 有（14 个静态脚本跑两遍） |
-| ★ `acceptance.py` + `run-all.mjs --browser-only` | ≈44 + 62 = **106 s** | ✅ 没有 |
-
-★ 这个"不重叠"是**判据**（`acceptance.py` §10），不是约定 —— 谁把其中某个脚本改成要浏览器，
-  那条判据当场红。详见 `tools/verify/README.md` 的同名小节。
-
-★ **本行曾写"跑全部 12 个"，而实际早已是 27 个**（脚本是 `readdirSync` 自动发现的）。
-⇒ 数字一律用 `npm run verify:list` 取，不要在文档里抄第二份（规则 12 的同类风险）。
+★ **不要手工抄脚本数字**：脚本是 `readdirSync` 自动发现的，当前 70 个（42 静态 + 28 浏览器），
+一律以 `npm run verify:list` 为准（规则 12 的同类风险）。
 ★★ 而且**绝大多数脚本并不需要浏览器**（打码、图标、CSS 变量、文档文本、本次新增的
 缺陷回归都是静态的、秒级）—— `--browser` 只是编排器的**统一确认开关**，
 不是"每个脚本都真起 Chromium"（README 里那句描述已过时，见 `tools/verify/README.md`）。
@@ -268,11 +262,10 @@ npm run verify -- --only jarhygiene
 ★ 而 `run-all.mjs` 现在把这个划分写成了**可核对的名单**（`BROWSER_SCRIPTS`）并**双向自证**：
 凡源码里加载 `playwright-core` 的必须在名单里、名单里的必须真的加载它
 ⇒ 新加一个起浏览器的脚本却忘了登记，会**当场报错**（`--static` / `--browser-only` 两个开关依赖它）。
-★ **`--static` 是日常入口**（2026-10-18 实测：25 个静态脚本 **58 秒**），`--browser` 才是全量（**110 秒**）；
+★ **`--static` 是日常入口**（2026-12-28 实测：42 个静态脚本 **12.1 秒**），`--browser` 才是全量
+（70 个脚本 **44.4 秒**；`--browser-only` 28 个脚本 **36.1 秒**），默认并发 **4**；
 打码、图标、CSS 变量、品牌色、文档、盒子对账、本轮新增的缺陷回归**都是纯静态、秒级**的
 ⇒ 它们**可以直接单独跑**，不必为了改一行等几分钟。
-（原文写"每个脚本都真起一个带扩展的 Chromium（数十秒）并往 `tmp/` 写档案"，
-在脚本数量涨到 27 个之后已经不成立。）
 
 ### 提交与文档
 

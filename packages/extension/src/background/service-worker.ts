@@ -105,7 +105,6 @@ import { loadLlmSettings } from '../shared/llm-settings';
 import { translateWithDeepSeek } from '../shared/deepseek';
 import { recordUsageQueued } from '../shared/usage-stats';
 import { appendTranslationHistory } from '../shared/translate-history';
-import { hasCurrentPrivacyConsent } from '../shared/privacy-consent';
 import { initContentScriptSync, syncRegisteredContentScripts } from './content-scripts';
 import { toSnakeCase, validateTranslation, looksLikeDictionaryEntry } from '../shared/snake-case';
 import {
@@ -1185,9 +1184,6 @@ async function handleTranslateRequest(rawText: string): Promise<{
     return { success: false, error: '输入框内容为空' };
   }
   try {
-    if (!(await hasCurrentPrivacyConsent())) {
-      return { success: false, error: '请先在 Akso Pass 的隐私引导页阅读并同意隐私政策，再开启翻译' };
-    }
     const settings = await loadTranslationSettings();
     if (!settings.translate_enabled) {
       return { success: false, error: '翻译功能已关闭，请在「翻译面板」中开启' };
@@ -1249,9 +1245,6 @@ async function handleDeepseekTest(): Promise<{
 }> {
   const started = Date.now();
   try {
-    if (!(await hasCurrentPrivacyConsent())) {
-      return { success: false, error: '请先在 Akso Pass 的隐私引导页阅读并同意隐私政策，再使用 DeepSeek 翻译' };
-    }
     const settings = await loadLlmSettings();
     if (!settings.api_key) {
       return { success: false, error: '未配置 DeepSeek API Key' };
@@ -1734,18 +1727,7 @@ registerDingTalkHandlers();
 initContentScriptSync();
 void logCommandBindings();
 
-chrome.runtime.onInstalled.addListener(() => {
-  void (async () => {
-    await syncRegisteredContentScripts();
-    if (!(await hasCurrentPrivacyConsent())) {
-      try {
-        await chrome.tabs.create({ url: chrome.runtime.getURL('ui/onboarding/onboarding.html') });
-      } catch (e) {
-        log.warn('打开隐私引导页失败：%s', e instanceof Error ? e.message : String(e));
-      }
-    }
-  })();
-});
+chrome.runtime.onInstalled.addListener(() => void syncRegisteredContentScripts());
 chrome.runtime.onStartup.addListener(() => void syncRegisteredContentScripts());
 
 chrome.webNavigation.onErrorOccurred.addListener((details) => {

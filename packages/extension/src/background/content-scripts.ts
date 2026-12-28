@@ -1,7 +1,6 @@
 // 按用户统一授权 / 逐站点授权动态注册内容脚本：商店版 manifest 不声明 host 内容脚本。
 
 import { getLogger } from '../shared/log';
-import { PRIVACY_CONSENT_KEY, hasCurrentPrivacyConsent } from '../shared/privacy-consent';
 import { ALL_SITES_ORIGIN, hostPermissionPattern } from '../shared/site-origin';
 import type { ParallelAccount } from '../shared/types';
 import { loadTranslationSettings } from '../shared/translate-settings';
@@ -20,7 +19,12 @@ const IDS = [
   'akso-translate',
 ];
 
-const CLOUD_HOSTS = new Set(['www.dragonrain.top', 'api.deepseek.com']);
+const CLOUD_HOSTS = new Set([
+  'www.dragonrain.top',
+  'api.deepseek.com',
+  // 截图/资产生意经 COS 读取本机截图，是云端服务而不是用户业务站点，不能被当成注入目标。
+  'jizi-1345427022.cos.ap-shanghai.myqcloud.com',
+]);
 
 /** 把权限里的具体站点 origin 收敛成可用于 scripting.matches 的 pattern；不是站点 pattern 返回 null。 */
 function siteOriginFromPattern(origin: string): string | null {
@@ -84,8 +88,7 @@ export async function grantedSiteOrigins(): Promise<string[]> {
 let syncChain: Promise<void> = Promise.resolve();
 
 async function applyRegistration(): Promise<void> {
-  const consent = await hasCurrentPrivacyConsent();
-  const origins = consent ? await grantedSiteOrigins() : [];
+  const origins = await grantedSiteOrigins();
   try {
     const existing = await chrome.scripting.getRegisteredContentScripts({ ids: IDS });
     if (origins.length === 0) {
@@ -120,7 +123,7 @@ async function applyRegistration(): Promise<void> {
   }
 }
 
-/** 串行化注册，避免权限/设置/同意状态连续变化时旧调用覆盖新状态。 */
+/** 串行化注册，避免权限/设置连续变化时旧调用覆盖新状态。 */
 export function syncRegisteredContentScripts(): Promise<void> {
   syncChain = syncChain.then(applyRegistration, applyRegistration).catch(() => undefined);
   return syncChain;
@@ -131,9 +134,6 @@ export function initContentScriptSync(): void {
   chrome.permissions.onRemoved.addListener(() => void syncRegisteredContentScripts());
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && changes.translate_enabled) {
-      void syncRegisteredContentScripts();
-    }
-    if (area === 'local' && changes[PRIVACY_CONSENT_KEY]) {
       void syncRegisteredContentScripts();
     }
     // 新增/删除账号或站点后，快照里的账号集合变了；全站授权下要跟着更新注入站点。

@@ -496,6 +496,8 @@
         <p id="pf-update-feedback" class="pf-form-status" role="status" aria-live="polite" hidden></p>
         <p class="pf-note pf-update-note">
           更新包会先校验再写入你选择的安装目录；写入完成后会弹窗提醒你重新加载扩展。
+          首次选择安装目录后会被记住：之后点击「下载并更新」时若浏览器弹出读写权限确认，
+          点「允许」（可选「始终允许」）即可直接复用，无需重新选择目录。
           下载更新需先登录上方的 Akso Cloud 账号；也可以
           <a href="https://www.dragonrain.top/download" target="_blank" rel="noopener noreferrer">前往下载页手动更新</a>。
         </p>
@@ -552,11 +554,6 @@
         <p class="pf-log-empty" id="pf-log-empty" hidden>暂无日志。</p>
       </section>
 
-      <footer class="pf-legal" aria-label="隐私与授权">
-        <a href="../onboarding/onboarding.html">隐私与授权</a>
-        <span aria-hidden="true">·</span>
-        <a href="https://www.dragonrain.top/privacy/akso-pass" target="_blank" rel="noopener noreferrer">隐私政策</a>
-      </footer>
     </main>
 
     <div id="pf-logout-modal" class="pf-modal-backdrop" hidden>
