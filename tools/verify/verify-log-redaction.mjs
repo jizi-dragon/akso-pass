@@ -184,15 +184,18 @@ console.log('\n=== 6. 闭环：`shared/log.ts` 的产出必须有消费者 ===')
   check('`ql.diag` handler 把日志缓冲带上（诊断包才拿得到）',
     !!diagCase && /out\.logs\s*=\s*drain\(\)/.test(diagCase[0]));
 
-  // 读平行管理页源码
+  // 读平行管理页源码：导出诊断入口已移除，管理页不再组装诊断包。
   const panel = readFileSync(join(SRC, 'ui', 'parallel', 'parallel.ts'), 'utf8');
-  const bundle = /const bundle = \{[\s\S]*?\n    \};/.exec(panel);
-  check('诊断包的 bundle 里含 `appLogs`', !!bundle && /appLogs\s*:/.test(bundle[0]));
-  check('诊断包的 bundle 里含 `logLevel`', !!bundle && /logLevel\s*:/.test(bundle[0]));
+  const panelHtml = readFileSync(join(SRC, 'ui', 'parallel', 'parallel.html'), 'utf8');
+  check('管理页已移除「导出诊断」入口（HTML 不再含 export-diag / 导出诊断）',
+    !/export-diag/.test(panelHtml) && !/导出诊断/.test(panelHtml));
+  check('管理页不再组装诊断包（parallel.ts 不再含 appLogs / exportedAt / exportDiagBtn）',
+    !/appLogs\s*:/.test(panel) && !/\bexportedAt\b/.test(panel) && !/\bexportDiagBtn\b/.test(panel));
 
   //   会静默返回空串、断言恒假，而报错读起来像"被测代码有问题"）
   check('判据前提：确实取到了 `ql.diag` 的 case 块', !!diagCase);
-  check('判据前提：确实取到了诊断包的 bundle 块', !!bundle);
+  check('判据前提：确实读到了管理页源码（日志转发装配仍在）',
+    panel.length > 5000 && /installLogForwarding\(\)/.test(panel));
 }
 
 // 剥注释与字符串

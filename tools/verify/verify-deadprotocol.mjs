@@ -50,6 +50,7 @@ function filesMatching(re) {
 // 只有两个文件的协议白名单
 const ALLOWED_SINGLE_FILE = {
   hold: '`hold` 是 BridgeDownPayload（background → 壳的应答），壳只接收不发送',
+  'ql.diag': '管理页「导出诊断」按钮已移除；ql.diag 保留为 service-worker 诊断接口，由 tools/verify 台架直接发送调用',
 };
 
 console.log('=== 前提 ===');

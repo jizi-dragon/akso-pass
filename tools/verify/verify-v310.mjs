@@ -123,19 +123,18 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(1200);
 
-/* ===== F4: 导入数据/导出数据入口已移除 ===== */
+/* ===== F4: 导入数据/导出数据/导出诊断入口已移除 ===== */
 const removed = await page.evaluate(() => {
-  const ids = ['data-import', 'data-export', 'data-import-file'];
+  const ids = ['data-import', 'data-export', 'data-import-file', 'export-diag'];
   const buttons = [...document.querySelectorAll('button')]
     .map((b) => (b.textContent ?? '').trim())
-    .filter((t) => /导入数据|导出数据/.test(t));
+    .filter((t) => /导入数据|导出数据|导出诊断/.test(t));
   return {
     ids: ids.filter((id) => document.getElementById(id)),
     buttons,
-    diag: !!document.getElementById('export-diag'),
   };
 });
-console.log(`F4 已移除入口: IDs=${JSON.stringify(removed.ids)} 按钮=${JSON.stringify(removed.buttons)} 导出诊断=${removed.diag}`);
-console.log(`F4 导入数据/导出数据入口已移除（导出诊断保留）: ${removed.ids.length === 0 && removed.buttons.length === 0 && removed.diag ? '✔' : '✖'}`);
+console.log(`F4 已移除入口: IDs=${JSON.stringify(removed.ids)} 按钮=${JSON.stringify(removed.buttons)}`);
+console.log(`F4 导入数据/导出数据/导出诊断入口已移除: ${removed.ids.length === 0 && removed.buttons.length === 0 ? '✔' : '✖'}`);
 
 await ctx.close();

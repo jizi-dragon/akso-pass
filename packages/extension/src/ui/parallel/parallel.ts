@@ -15,7 +15,6 @@ import type {
 } from '../../shared/messages';
 import { DEFAULT_FAVORITES, EXT_VERSION, FAVORITES_MAX, LOCAL_KEYS } from '../../shared/constants';
 import { getForwardingLogger } from '../../shared/log';
-import { stampLocal } from '../../shared/time';
 import { fillHotkeyHints } from '../../shared/shortcuts';
 import { installLogForwarding } from '../../shared/forward-log';
 import { send } from '../send';
@@ -89,7 +88,6 @@ const excelCancel = document.getElementById('excel-cancel') as HTMLButtonElement
 const excelSummary = document.getElementById('excel-summary') as HTMLDivElement;
 const excelRowsEl = document.getElementById('excel-rows') as HTMLTableSectionElement;
 
-const exportDiagBtn = document.getElementById('export-diag') as HTMLButtonElement;
 const addAccountModal = document.getElementById('add-account-modal') as HTMLDivElement;
 const addAccountBtn = document.getElementById('add-account-btn') as HTMLButtonElement;
 const addAccountClose = document.getElementById('add-account-close') as HTMLButtonElement;
@@ -4447,62 +4445,6 @@ document.addEventListener('dragend', () => {
   sortDrag = null;
   clearSortDragMarks();
   disarmSortDrag();
-});
-
-exportDiagBtn.addEventListener('click', () => {
-  void (async () => {
-    const [diagRes, forensicsData] = await Promise.all([
-      chrome.runtime.sendMessage({ kind: 'ql.diag' }).catch(() => null),
-      chrome.storage.local.get(LOCAL_KEYS.forensics).then((s) => s[LOCAL_KEYS.forensics] ?? []).catch(() => []),
-    ]);
-    const bundle = {
-      exportedAt: stampLocal(),
-      version: EXT_VERSION,
-      // 账号信息脱敏：不含密码/用户名原文，只含结构与状态
-      accounts: browserAccounts.map((a) => ({
-        id: a.id,
-        tabName: a.tabName,
-        siteHost: a.siteHost,
-        box: boxOf(a),
-        hasPassword: a.password,
-        tabIds: a.tabIds,
-        hasToken: a.hasToken,
-        enforcementOff: a.enforcementOff ?? false,
-      })),
-      boxes,
-      rulesState: (diagRes as { result?: { data?: { tabRules?: unknown; parallel?: unknown } } } | null)?.result?.data ?? null,
-      diagLog: (await chrome.storage.local.get('ql:diag').then((s) => s['ql:diag'] ?? []).catch(() => [])) as string[],
-      forensics: forensicsData,
-      //   `drain()` 取出来带回来的）。
-      //
-      //   三者的分工是**刻意**的，不要合并：
-      //     | 字段 | 是什么 | 回答的问题 |
-      //     |---|---|---|
-      //
-      //      所以**导出前请先复现一次问题**，否则拿到的是空数组。
-      //      这也是它必须进诊断包的原因：晚一步就永远看不到了。
-      appLogs: (diagRes as { result?: { data?: { logs?: unknown[]; logLevel?: string } } } | null)
-        ?.result?.data?.logs ?? [],
-      logLevel: (diagRes as { result?: { data?: { logLevel?: string } } } | null)?.result?.data?.logLevel ?? null,
-    };
-    const text = JSON.stringify(bundle, null, 2);
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // 剪贴板不可用（无焦点等）：仍会下载文件
-    }
-    const blob = new Blob([text], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `akso-pass-diag-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    exportDiagBtn.textContent = '已导出 ✓';
-    setTimeout(() => {
-      exportDiagBtn.textContent = '导出诊断';
-    }, 2000);
-  })();
 });
 
 interface FavDraft {

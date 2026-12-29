@@ -52,11 +52,10 @@ const CASES = [
     broken: '',
   },
   {
-    label: '④ 拆掉诊断包的 `appLogs` ⇒ handler 带了前端也不收',
+    label: '④ K2 并行页重新组装诊断包 `appLogs` ⇒ 管理页已移除诊断导出的回归判据必须红',
     file: PANEL_TS,
-    anchor: '      appLogs: (diagRes as { result?: { data?: { logs?: unknown[]; logLevel?: string } } } | null)\n'
-          + '        ?.result?.data?.logs ?? [],',
-    broken: '',
+    anchor: 'installLogForwarding();',
+    broken: 'installLogForwarding();\nconst __defectDiagBundle = { appLogs: [] }; // 缺陷版：管理页又组装诊断包',
   },
   {
     label: '⑤ 热路径改回 `diag()` ⇒ 环形 60 又被刷满、真实失败被挤掉',
@@ -313,7 +312,7 @@ for (const f of COVERED) {
   // 每个文件里那个"本轮修好的东西"必须仍在
   const marker = f === LOG_TS ? 'return redact(text);'
     : f === SW_TS ? 'out.logs = drain();'
-    : f === PANEL_TS ? 'appLogs:'
+    : f === PANEL_TS ? 'installLogForwarding();'
     : f === PS_TS ? "log.debug('isEnforceable(%s) → 缓存 %s', host, cached);"
     : f === PSTORE_TS ? "export { OfflineError, isOfflineError } from './offline';"
     : f === MSGS_TS ? "| { kind: 'par.list' }"

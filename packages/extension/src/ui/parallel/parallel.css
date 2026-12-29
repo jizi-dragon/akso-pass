@@ -65,7 +65,7 @@
   opacity: 1;
 }
 
-/* ---- 头部小按钮（导出/导入） ---- */
+/* ---- 头部小按钮（批量/导入/添加等） ---- */
 .head-actions {
   display: flex;
   gap: var(--sp-2);

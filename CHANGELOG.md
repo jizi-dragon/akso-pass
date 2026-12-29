@@ -1,3 +1,12 @@
+## 4.10.4（2026-12-29）
+
+**移除管理页的「导出诊断」按钮**
+
+- 并行账号管理页页头删除「导出诊断」按钮及其点击处理（导出 JSON、复制剪贴板和临时按钮文案）；保留个人中心「导出日志」和后台 `ql.diag` 诊断协议。
+- 诊断指南改为通过 Service Worker 控制台读取 `ql:forensics` / `ql:diag`；用户手册同步去掉旧按钮表述。
+- 回归：`verify-v310` 改为断言导入/导出数据及导出诊断入口均已移除；`verify-log-redaction`、`verify-falsify-logredaction` 与 `verify-autologin-reject` 改为断言管理页不再组装诊断包，`verify-deadprotocol` 为保留的 `ql.diag` 补充台架调用白名单说明。
+- 版本 `4.10.4`（patch），本地构建与回归，不发布 Release、不改下载清单。
+
 ## 4.10.3（2026-12-28）
 
 **移除已下线的云端下载页入口与手动更新文案**

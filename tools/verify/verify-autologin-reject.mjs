@@ -100,16 +100,14 @@ check('守卫之后没有"先排下一次、再判断"的残留（代码里该�
 const diagNeedle = '${stampLocal()} ${msg}';
 const isoSlice = 'toISOString().slice(11, 23)';
 
-console.log('\n=== ⑤ 诊断包只许一种时间基准（本地 + 偏移 + 日期） ===');
+console.log('\n=== ⑤ 诊断日志只许一种时间基准（本地 + 偏移 + 日期） ===');
 check('代码里没有 `toISOString().slice(11, 23)`（UTC 无日期，正是要被消灭的形态）',
   countOf(allCode, isoSlice) === 0, `${countOf(allCode, isoSlice)} 次（注释里的引用不算）`);
 check('两处 diag 环写入都走 `stampLocal()`（parallel-session + tab-rules）',
   countOf(allSrc.join('\n'), diagNeedle) === 2, `${countOf(allSrc.join('\n'), diagNeedle)} 处`);
-check('诊断包 `exportedAt` 用 `stampLocal()`（备份导出已移除，仅保留唯一一处）',
-  countOf(allSrc.join('\n'), 'exportedAt: stampLocal()') === 1,
-  `${countOf(allSrc.join('\n'), 'exportedAt: stampLocal()')} 处`);
-check('没有 `exportedAt: new Date().toISOString()` 残留',
-  countOf(allSrc.join('\n'), 'exportedAt: new Date().toISOString()') === 0);
+check('平行管理页不再组装诊断包（已移除导出诊断按钮）',
+  countOf(stripComments(ui), 'exportedAt') === 0 && countOf(stripComments(ui), 'appLogs') === 0
+  && countOf(stripComments(ui), 'exportDiagBtn') === 0);
 check('反证脚本的两个注入锚点也跟上了（`verify-falsify-forensics.mjs` 不再钉旧形态）',
   countOf(falsifyForensics, isoSlice) === 0 && countOf(falsifyForensics, 'stampLocal()') === 2,
   `${countOf(falsifyForensics, isoSlice)} / ${countOf(falsifyForensics, 'stampLocal()')}`);
@@ -126,7 +124,8 @@ const redOf = (name, mutate) => {
       const s = (m.content ?? '').indexOf(SCHED);
       return g !== -1 && s !== -1 && g < s;
     },
-    'exportedAt 回到 ISO': () => countOf(m.ui ?? '', 'exportedAt: stampLocal()') === 1,
+    '管理页重新组装诊断包': () => countOf(m.ui ?? '', 'exportedAt') === 0
+      && countOf(m.ui ?? '', 'exportDiagBtn') === 0,
     '诊断包出现 UTC 无日期': () => countOf(m.ps ?? '', isoSlice) === 0,
   }[name];
   return preds ? preds() : false;
@@ -142,10 +141,10 @@ const f2 = redOf('内容脚本继续退避', () => ({
 }));
 check('② 内容脚本把 `retry === false` 改成 `=== true` ⇒ ④-a 的判据变红', f2 === false);
 
-const f3 = redOf('exportedAt 回到 ISO', () => ({
-  ui: ui.replace('exportedAt: stampLocal(),', 'exportedAt: new Date().toISOString(),'),
+const f3 = redOf('管理页重新组装诊断包', () => ({
+  ui: ui + "\nconst __redDiag = { exportedAt: stampLocal() };\n",
 }));
-check('③ 诊断包 `exportedAt` 回到 `toISOString()` ⇒ ⑤-c 的判据变红', f3 === false);
+check('③ 平行页重新出现诊断包 `exportedAt` ⇒ ⑤-c 的判据变红', f3 === false);
 
 const f4 = redOf('诊断包出现 UTC 无日期', () => ({
   ps: ps.replace(diagNeedle, '${new Date().toISOString().slice(11, 23)} ${msg}'),
