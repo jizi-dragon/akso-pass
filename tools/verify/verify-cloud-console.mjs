@@ -1,5 +1,6 @@
-// 个人中心云端管理台 + 看密码的浏览器回归：用本地云端桩验证真实扩展页面，
-// 不连接生产服务，不访问真实账号。验完关闭浏览器进程。
+// 个人中心看密码 + 管理台入口移除的浏览器回归：用本地云端桩验证真实扩展页面，
+// 不连接生产服务，不访问真实账号。管理台已迁到 akso-cloud 的 /admin，本仓四个页面都不再有任何管理入口。
+// 验完关闭浏览器进程。
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import http from 'node:http';
@@ -38,8 +39,6 @@ const hits = [];
 const dialogs = [];
 const adminUser = { id: 'u-admin', email: 'admin@example.com', displayName: '管理员', role: 'admin', status: 'active', sites: 1, accounts: 1, sessions: 2, createdAt: 1766800000000 };
 const normalUser = { id: 'u-user', email: 'member@example.com', displayName: '普通用户', role: 'user', status: 'active', sites: 0, accounts: 0, sessions: 1, createdAt: 1766800000000 };
-let users = [{ ...adminUser }, { ...normalUser }];
-let announcements = [{ id: 'ann1', weekStart: '2026-12-14', project: 'akso-pass', version: '4.9.26', title: '既有公告', summary: '', items: ['改动'], link: '', notifyStatus: 'skipped', publishedAt: 1766800000000 }];
 const projects = [{ id: 'p1', name: '项目甲', note: '', siteCount: 1, accountCount: 1, sortOrder: 0 }];
 const sites = [{ id: 's1', host: 'a.example.com', name: '站点甲', displayName: '站点甲', baseUrl: 'https://a.example.com', note: '', kind: '', projectId: 'p1', projectName: '项目甲', accountCount: 1 }];
 const boxes = [{ name: '甲一', isDefault: false, disabled: false, autoDisabled: false, count: 1, renameable: true, deletable: true, bindable: true, siteId: '', siteName: '', projectId: 'p1', projectName: '项目甲', sortOrder: 0 }, { name: '默认盒子', isDefault: true, disabled: true, autoDisabled: true, count: 0, renameable: false, deletable: false, bindable: false, siteId: '', siteName: '', projectId: '', projectName: '', sortOrder: 0 }];
@@ -54,7 +53,8 @@ const server = http.createServer((req, res) => {
     try { body = raw ? JSON.parse(raw) : null; } catch { body = raw; }
     hits.push({ method: req.method, path: u.pathname + u.search, body });
     const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-    if (req.headers.authorization === 'Bearer user-token' && u.pathname.startsWith('/api/admin/')) return json(403, { detail: '需要管理员账号' });
+    // 管理台 API 不应再被扩展调用；真被调用就明确记录（测试末尾断言无命中）
+    if (u.pathname.startsWith('/api/admin/')) return json(403, { detail: '管理台已迁至 akso-cloud /admin' });
     const auth = req.headers.authorization === 'Bearer admin-token' ? adminUser : req.headers.authorization === 'Bearer user-token' ? normalUser : null;
     if (u.pathname === '/api/auth/me') return auth ? json(200, { user: auth }) : json(401, { detail: '未登录' });
     if (u.pathname === '/api/auth/profile') return json(200, { profile: { email: auth?.email ?? '', displayName: auth?.displayName ?? '', avatar: '' }, maxAvatarBytes: 5 * 1024 * 1024, dingtalk: { enabled: false, bound: false, unionId: '', activated: false } });
@@ -64,32 +64,6 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/api/sites') return json(200, { sites });
     if (u.pathname === '/api/accounts' && req.method === 'GET') return json(200, { accounts, boxes: boxes.map((b) => b.name) });
     if (u.pathname === '/api/boxes' && req.method === 'GET') return json(200, { default: '默认盒子', boxes });
-    if (u.pathname === '/api/admin/stats') return json(200, { users: users.length, activeUsers: users.filter((x) => x.status === 'active').length, disabledUsers: users.filter((x) => x.status === 'disabled').length, sessions: users.reduce((n, x) => n + x.sessions, 0), sites: 1, accounts: 1, boxes: 1, dbBytes: 100000 });
-    if (u.pathname === '/api/admin/users' && req.method === 'GET') return json(200, { count: users.length, users });
-    if (u.pathname === '/api/admin/users' && req.method === 'POST') {
-      const added = { id: 'u-new', email: body.email, displayName: body.displayName || body.email.split('@')[0], role: 'user', status: body.status || 'active', sites: 0, accounts: 0, sessions: 0, createdAt: Date.now() };
-      users.push(added);
-      return json(200, { user: added });
-    }
-    let m = u.pathname.match(/^\/api\/admin\/users\/([^/]+)\/(password|status|role|revoke-sessions)$/);
-    if (m && req.method === 'POST') {
-      const user = users.find((x) => x.id === m[1]);
-      if (!user) return json(404, { detail: '用户不存在' });
-      if (m[2] === 'password') return json(200, { newPassword: body?.newPassword || 'Generated#2026', generated: !body?.newPassword });
-      if (m[2] === 'status') { user.status = body.status; user.sessions = user.status === 'active' ? 1 : 0; return json(200, { user }); }
-      if (m[2] === 'role') { user.role = body.role; return json(200, { user }); }
-      return json(200, { revoked: 2 });
-    }
-    if (req.method === 'DELETE' && u.pathname.startsWith('/api/admin/users/')) { users = users.filter((x) => x.id !== u.pathname.split('/').pop()); return json(200, { ok: true }); }
-    if (u.pathname === '/api/admin/audit') return json(200, { audit: [{ at: 1766800000000, actor: 'admin@example.com', action: 'user.create', target: 'member@example.com', detail: 'ok' }], count: 1 });
-    if (u.pathname === '/api/admin/mail-log') return json(200, { count: 1, retentionDays: 7, entries: [{ email: 'member@example.com', sentAt: 1766800000000, usedAt: null, attempts: 0, expired: false }] });
-    if (u.pathname === '/api/admin/mail-test') return json(200, { sentTo: body?.to || 'admin@example.com', server: 'smtp.example.test' });
-    if (u.pathname === '/api/admin/announcements' && req.method === 'GET') return json(200, { count: announcements.length, entries: announcements });
-    if (u.pathname === '/api/admin/announcements' && req.method === 'POST') {
-      const entry = { ...body, id: 'ann-new', notifyStatus: 'skipped', publishedAt: Date.now() };
-      announcements = [entry, ...announcements];
-      return json(200, { entry, notify: { status: 'skipped' } });
-    }
     if (u.pathname === '/api/accounts/a1/password' && req.method === 'POST') {
       if (body?.password !== 'cloud-login-pass') return json(403, { detail: 'akso-cloud 登录密码不正确' });
       return json(200, { username: 'alice', password: 'Platform#Secret9' });
@@ -143,6 +117,11 @@ const navLayout = () => page.evaluate(() => {
   };
 });
 const storedAuth = (token) => page.evaluate(({ base, token }) => chrome.storage.local.set({ 'ql:cloudAuth': { baseUrl: base, token, email: token === 'admin-token' ? 'admin@example.com' : 'member@example.com', displayName: token === 'admin-token' ? '管理员' : '普通用户', avatar: '' } }), { base: BASE, token });
+const pageHasNoAdminEntry = () => page.evaluate(() => ({
+  adminLinks: document.querySelectorAll('.sb-admin-link, #pf-nav-admin, #pf-admin-panel, #pf-tab-admin, a[href*="view=admin"], [data-admin-section]').length,
+  hrefs: [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).filter((h) => h && h.includes('admin')),
+  text: document.body.innerText.includes('管理台'),
+}));
 let sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 15000 });
 await sw.evaluate(() => {
   const real = globalThis.fetch.bind(globalThis);
@@ -179,13 +158,14 @@ const shotUrl = `chrome-extension://${extId}/ui/shot/shot.html`;
 try {
   await page.goto(profileUrl);
   // 确保测试页在前台：后台页签的 rAF 会被节流，Playwright actionability 的「稳定」检查
-  // 会因此变成约 2s/次（本脚本 14 处 page.click 都会中招）；拉回前台后动作恢复毫秒级。
+  // 会因此变成约 2s/次；拉回前台后动作恢复毫秒级。
   await page.bringToFront();
   mark('profile goto');
   await page.locator('#pf-guest').waitFor({ state: 'visible' });
   await page.locator('#pf-forgot-btn').waitFor({ state: 'visible' });
   const guestNav = await navLayout();
-  check('未登录时主导航顺序为账号中心、翻译面板、自动截图、个人中心，管理台隐藏', JSON.stringify(guestNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心']) && (await page.locator('#pf-nav-admin').isHidden()));
+  const guestNoAdmin = await pageHasNoAdminEntry();
+  check('未登录时主导航只有四项且没有任何管理台入口', JSON.stringify(guestNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心']) && guestNoAdmin.adminLinks === 0 && guestNoAdmin.hrefs.length === 0, JSON.stringify({ labels: guestNav.labels, ...guestNoAdmin }));
   check('登录卡保留邮箱/密码登录，不再提供浏览器授权入口', !(await page.locator('body').innerText()).includes('浏览器授权登录'));
   check('设备登录按钮/流程已移除', await page.locator('#pf-device-login').count() === 0 && (await page.content()).includes('忘记密码'));
 
@@ -226,139 +206,38 @@ try {
   check('重置请求带邮箱、验证码和新密码', !!resetCall && resetCall.body.email === 'demo@aksoinfo.com' && resetCall.body.code === '123456' && resetCall.body.newPassword === 'NewPass!234', JSON.stringify(resetCall?.body));
   mark('guest + reset');
 
-  await storedAuth('admin-token');
-  await page.reload();
-  await page.locator('#pf-member').waitFor({ state: 'visible' });
-  await page.locator('#pf-nav-admin').waitFor({ state: 'visible' });
-  check('管理员在左侧导航看到“管理台”，不再占用页内 tab', (await page.locator('#pf-nav-admin').innerText()).includes('管理台') && (await page.locator('#pf-tab-admin').count()) === 0);
-  const adminNav = await navLayout();
-  check('管理员看到的主菜单顺序不变，管理台作为独立最后一项贴近侧栏底部', JSON.stringify(adminNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心', '管理台']) && adminNav.top[4] > adminNav.bottom[3] && adminNav.top[4] > adminNav.sideHeight / 2, JSON.stringify(adminNav));
-  await page.click('#pf-nav-admin');
-  await page.locator('#pf-admin-panel').waitFor({ state: 'visible' });
-  await until(async () => (await page.locator('#pf-admin-user-rows tr').count()) === 2);
-  check('管理台默认显示用户列表与统计', (await page.locator('#pf-admin-user-rows').innerText()).includes('普通用户') && (await page.locator('#pf-admin-stats').innerText()).includes('2'));
-  await shot('cloud-console-admin-users.png');
-  await page.fill('#pf-admin-user-search', 'member', { force: true });
-  check('用户搜索即时过滤', await until(async () => (await page.locator('#pf-admin-user-rows tr').count()) === 1, 1500));
-  await page.fill('#pf-admin-user-search', '', { force: true });
-  await until(async () => (await page.locator('#pf-admin-user-rows tr').count()) === 3, 1500);
-  mark('admin panel + search');
+  // 管理员与普通用户都一样：四个页面都不再有管理台入口（管理已迁至 akso-cloud /admin）
+  for (const [label, token] of [['管理员', 'admin-token'], ['普通用户', 'user-token']]) {
+    await storedAuth(token);
+    await page.goto(profileUrl);
+    await page.locator('#pf-member').waitFor({ state: 'visible' });
+    const profileInfo = await pageHasNoAdminEntry();
+    const profileNav = await navLayout();
+    check(`${label}个人中心：主导航只有四项且无管理台入口/面板`, JSON.stringify(profileNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心']) && profileInfo.adminLinks === 0 && profileInfo.hrefs.length === 0, JSON.stringify({ labels: profileNav.labels, ...profileInfo }));
 
-  await page.click('#pf-admin-new-user');
-  let modal = page.locator('.pf-admin-modal').last();
-  await modal.waitFor({ state: 'visible' });
-  await modal.locator('input[name=email]').fill('new@example.com', { force: true });
-  await modal.locator('input[name=password]').fill('Temp#Pass123', { force: true });
-  await modal.locator('input[name=displayName]').fill('新同事', { force: true });
-  await modal.locator('button[type=submit]').click({ force: true });
-  await until(async () => (await page.locator('.pf-admin-modal h3').last().innerText()).includes('用户已创建'));
-  modal = page.locator('.pf-admin-modal').last();
-  const secretEl = modal.locator('.pf-admin-secret .is-password');
-  const createdPw = await secretEl.innerText();
-  check('新建用户成功并一次性展示初始密码', createdPw === 'Temp#Pass123' && (await modal.innerText()).includes('只显示'));
-  const secretHandle = await secretEl.elementHandle();
-  await modal.locator('button[data-role=done]').click({ force: true });
-  await until(async () => (await page.locator('.pf-admin-modal').count()) === 0);
-  check('关闭凭据弹窗后清除密码 DOM 内容', secretHandle ? await secretHandle.evaluate((el) => el.textContent === '') : false);
-  await until(async () => (await page.locator('#pf-admin-user-rows tr').count()) === 3);
-  const newUserHit = hits.find((x) => x.method === 'POST' && x.path === '/api/admin/users');
-  check('新建用户请求体正确', newUserHit?.body.email === 'new@example.com' && newUserHit?.body.password === 'Temp#Pass123' && newUserHit?.body.displayName === '新同事');
-  mark('create user');
+    await page.goto(parallelUrl);
+    await page.locator('.account-card').first().waitFor({ state: 'visible' });
+    const parallelInfo = await pageHasNoAdminEntry();
+    const parallelNav = await navLayout();
+    check(`${label}账号中心：主导航只有四项且无管理台入口`, JSON.stringify(parallelNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心']) && parallelInfo.adminLinks === 0 && parallelInfo.hrefs.length === 0, JSON.stringify({ labels: parallelNav.labels, ...parallelInfo }));
 
-  const bobRow = page.locator('#pf-admin-user-rows tr', { hasText: 'member@example.com' });
-  await bobRow.locator('button[data-user-action=status]').click({ force: true });
-  const disabledOk = await until(async () => {
-    if (users.find((x) => x.id === 'u-user').status !== 'disabled') return false;
-    try {
-      return (await page.locator('#pf-admin-user-rows').innerText()).includes('已停用');
-    } catch {
-      return false;
-    }
-  });
-  check('停用/启用用户走确认并刷新', disabledOk,
-    disabledOk ? '' : JSON.stringify({ status: users.find((x) => x.id === 'u-user').status, hits: hits.slice(-4) }));
-  await page.locator('#pf-admin-user-rows tr', { hasText: 'member@example.com' }).locator('button[data-user-action=role]').click({ force: true });
-  check('调整用户角色', await until(async () => users.find((x) => x.id === 'u-user').role === 'admin'));
-  await bobRow.locator('button[data-user-action=revoke]').click({ force: true });
-  check('踢下线用户会话', await until(async () => hits.some((x) => x.path === '/api/admin/users/u-user/revoke-sessions')));
-  await page.locator('#pf-admin-user-rows tr', { hasText: 'member@example.com' }).locator('button[data-user-action=reset]').click({ force: true });
-  modal = page.locator('.pf-admin-modal').last();
-  await modal.waitFor({ state: 'visible' });
-  await modal.locator('button[type=submit]').click({ force: true });
-  await until(async () => (await page.locator('.pf-admin-modal h3').last().innerText()).includes('密码已重置'));
-  modal = page.locator('.pf-admin-modal').last();
-  check('管理员重置密码返回一次性新密码', (await modal.locator('.pf-admin-secret .is-password').innerText()) === 'Generated#2026' && hits.some((x) => x.path === '/api/admin/users/u-user/password' && x.body?.newPassword === undefined));
-  await modal.locator('button[data-role=done]').click({ force: true });
-  await until(async () => (await page.locator('.pf-admin-modal').count()) === 0);
-  await page.locator('#pf-admin-user-rows tr', { hasText: '新同事' }).locator('button[data-user-action=delete]').click({ force: true });
-  modal = page.locator('.pf-admin-modal').last();
-  await modal.waitFor({ state: 'visible' });
-  const delBtn = modal.locator('button[type=submit]');
-  check('删除用户需输入完整邮箱确认', await delBtn.isDisabled());
-  await modal.locator('input[name=confirmEmail]').fill('new@example.com', { force: true });
-  check('邮箱匹配后允许删除', await until(async () => !(await delBtn.isDisabled())));
-  await delBtn.click({ force: true });
-  check('删除用户成功并关闭确认弹窗', await until(async () => hits.some((x) => x.method === 'DELETE' && x.path === '/api/admin/users/u-new')) && (await page.locator('.pf-admin-modal').count()) === 0 && (await page.locator('#pf-admin-user-rows').innerText()).includes('普通用户'));
-  mark('user actions');
+    await page.goto(translateUrl);
+    await page.locator('.sb-side').waitFor({ state: 'visible' });
+    await until(async () => (await navLayout()).labels.length === 4);
+    const translateInfo = await pageHasNoAdminEntry();
+    const translateNav = await navLayout();
+    check(`${label}翻译面板：主导航只有四项且无管理台入口`, JSON.stringify(translateNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心']) && translateInfo.adminLinks === 0 && translateInfo.hrefs.length === 0, JSON.stringify({ labels: translateNav.labels, ...translateInfo }));
 
-  await page.click('[data-admin-section=mail]');
-  await until(async () => (await page.locator('#pf-admin-mail-rows tr').count()) >= 1);
-  check('发信管理显示记录且不含验证码', (await page.locator('#pf-admin-mail').innerText()).includes('member@example.com') && !(await page.locator('#pf-admin-mail').innerText()).includes('验证码：'));
-  await page.fill('#pf-admin-mail-to', 'qa@example.com', { force: true });
-  await page.click('#pf-admin-mail-test');
-  check('测试邮件发送并显示反馈', await until(async () => (await page.locator('#pf-admin-mail-feedback').innerText()).includes('qa@example.com')) && hits.some((x) => x.path === '/api/admin/mail-test' && x.body?.to === 'qa@example.com'));
+    await page.goto(shotUrl);
+    await page.locator('.sb-side').waitFor({ state: 'visible' });
+    await until(async () => (await navLayout()).labels.length === 4);
+    const shotInfo = await pageHasNoAdminEntry();
+    const shotNav = await navLayout();
+    check(`${label}自动截图：主导航只有四项且无管理台入口`, JSON.stringify(shotNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心']) && shotInfo.adminLinks === 0 && shotInfo.hrefs.length === 0, JSON.stringify({ labels: shotNav.labels, ...shotInfo }));
+    mark(`${token} no admin entry on four pages`);
+  }
+  check('扩展全程未请求任何 /api/admin/ 管理接口', !hits.some((x) => x.path.startsWith('/api/admin/')), JSON.stringify(hits.filter((x) => x.path.startsWith('/api/admin/'))));
 
-  await page.click('[data-admin-section=announcements]');
-  await until(async () => (await page.locator('#pf-admin-ann-rows tr').count()) === 1);
-  await page.fill('#pf-admin-ann-week', '2026-12-21', { force: true });
-  await page.selectOption('#pf-admin-ann-project', 'akso-cloud', { force: true });
-  await page.fill('#pf-admin-ann-version', '0.9.37', { force: true });
-  await page.fill('#pf-admin-ann-title', '管理端进入扩展', { force: true });
-  await page.fill('#pf-admin-ann-summary', '云端只保留接口', { force: true });
-  await page.fill('#pf-admin-ann-items', '管理能力迁移到 akso-pass\n新增邮箱验证码重置密码', { force: true });
-  await page.fill('#pf-admin-ann-link', 'https://github.com/example/notes', { force: true });
-  await page.click('#pf-admin-ann-form button[type=submit]');
-  check('发布更新公告并显示钉钉状态', await until(async () => (await page.locator('#pf-admin-ann-feedback').innerText()).includes('已发布') && (await page.locator('#pf-admin-ann-rows tr').count()) === 2));
-  const annHit = hits.find((x) => x.method === 'POST' && x.path === '/api/admin/announcements');
-  check('公告请求包含表单内容', annHit?.body.project === 'akso-cloud' && annHit?.body.items?.length === 2 && annHit?.body.link === 'https://github.com/example/notes');
-  await shot('cloud-console-admin.png');
-
-  check('管理台不再提供问题反馈入口',
-    (await page.locator('[data-admin-section=feedback]').count()) === 0
-    && (await page.locator('#pf-admin-feedback').count()) === 0);
-
-  await page.click('[data-admin-section=audit]');
-  check('审计页签读取并展示日志', await until(async () => (await page.locator('#pf-admin-audit-rows').innerText()).includes('user.create')));
-  check('测试中的非管理员请求未触发', !hits.some((x) => x.path.startsWith('/api/admin/') && x.method === 'GET' && false));
-  mark('mail + announcements + audit');
-
-  await page.goto(parallelUrl);
-  await page.locator('.account-card').first().waitFor({ state: 'visible' });
-  await page.locator('.sb-admin-link').waitFor({ state: 'visible' });
-  const parallelAdminNav = await navLayout();
-  check('账号中心也为管理员显示同一个底部管理台入口', JSON.stringify(parallelAdminNav.labels) === JSON.stringify(['账号中心', '翻译面板', '自动截图', '个人中心', '管理台']) && parallelAdminNav.top[4] > parallelAdminNav.bottom[3] && parallelAdminNav.top[4] > parallelAdminNav.sideHeight / 2, JSON.stringify(parallelAdminNav));
-  await page.goto(translateUrl);
-  await page.locator('.sb-admin-link').waitFor({ state: 'visible' });
-  check('翻译面板也为管理员显示底部管理台入口', await page.locator('.sb-admin-link').isVisible());
-  mark('admin nav all pages');
-
-  await storedAuth('user-token');
-  await page.goto(profileUrl);
-  await page.reload();
-  await page.locator('#pf-member').waitFor({ state: 'visible' });
-  check('普通用户不显示管理台入口', await page.locator('#pf-nav-admin').isHidden() && (await page.locator('#pf-tab-admin').count()) === 0);
-
-  await page.goto(parallelUrl);
-  await page.locator('.account-card').first().waitFor({ state: 'visible' });
-  await page.locator('.sb-admin-link').waitFor({ state: 'hidden' });
-  check('普通用户在账号中心也不显示管理台入口', await page.locator('.sb-admin-link').isHidden());
-  await page.goto(translateUrl);
-  await page.locator('.sb-admin-link').waitFor({ state: 'hidden' });
-  check('普通用户在翻译面板不显示管理台入口', await page.locator('.sb-admin-link').isHidden());
-  await page.goto(shotUrl);
-  await page.locator('.sb-admin-link').waitFor({ state: 'hidden' });
-  check('普通用户在自动截图不显示管理台入口', await page.locator('.sb-admin-link').isHidden());
-  mark('normal hidden');
   await page.goto(parallelUrl);
   await page.locator('.account-card').first().waitFor({ state: 'visible' });
   await page.locator('.account-card button', { hasText: '查看密码' }).click({ force: true });

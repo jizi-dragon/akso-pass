@@ -1,3 +1,21 @@
+## 4.10.6（2026-12-30）
+
+**移除扩展内管理台入口与管理员控制台（管理后台迁至 akso-cloud `/admin`）**
+
+- 删除扩展内嵌管理台：`ui/profile/admin-panel.ts`、`ui/sidebar-admin.ts`、`background/core/cloud-admin.ts`；`shared/messages.ts` 去掉 `cloud.admin.access` / `cloud.admin.request` 请求与响应类型，Service Worker 去掉对应分发；`profile.ts` / `parallel.ts` / `translate.ts` / `shot.ts` 去掉初始化调用，`profile.html` / `parallel.html` / `translate.html` / `shot.html` 去掉「管理台」入口，`profile.html` 删除 `#pf-admin-panel` 整块，`profile.css` / `sidebar.css` 删除配套样式。
+- 管理后台统一由 akso-cloud 的 `/admin` 提供（0.9.45 起）；4.10.6 起扩展左侧导航只保留「账号中心 / 翻译面板 / 自动截图 / 个人中心」四项，管理员与普通用户四个页面都不再有管理台入口或面板，也不再请求 `/api/admin/`。
+- 回归：`verify-cloud-console.mjs` 重写，保留邮箱验证码重置与查看密码流程，改为对管理员/普通用户两种身份在四个页面断言无管理台入口/面板/请求；README、用户手册、功能与安全文档同步。
+- 版本 `4.10.6`（patch），本地构建与回归，不发布 Release、不改下载清单。
+
+## 4.10.5（2026-12-29）
+
+**Alt+Q 轮盘起始盒子按站点绑定优先匹配**
+
+- 起始盒子匹配改为三级：当前站点绑定的可用盒子 → 当前站点所属项目首个可用盒子 → 全局第一个可用盒子（由轮盘第 0 页兜底）；绑定的盒子被禁用或为空时跳过，继续按后续规则匹配。
+- 匹配逻辑抽为纯函数 `pickWheelPreferredBox` 并由 Service Worker 的 `wheelContextFor` 调用；用户手册同步新规则。
+- 回归：`verify-acct-grid` 新增 10 个三级匹配边界用例（站点绑定优先、跨项目绑定、禁用/空盒跳过、项目与全局回退、子域不误匹配、多绑定按顺序）。
+- 版本 `4.10.5`（patch），本地构建与回归，不发布 Release、不改下载清单。
+
 ## 4.10.4（2026-12-29）
 
 **移除管理页的「导出诊断」按钮**

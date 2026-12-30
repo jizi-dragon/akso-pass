@@ -39,7 +39,9 @@
   服务端会话入口在 `src/background/core/cloud-account.ts`，账号状态在 `cloud-store.ts`。
 - 个人中心 `src/ui/profile/profile.{html,ts,css}` 已承载：云端邮箱密码登录、钉钉扫码登录、
   邮箱验证码找回密码（公司邮箱限定 + 验证通过后才显示新密码步骤）、个人资料、账号明文密码查看
-  （先向云端复核登录密码）和管理员控制台。管理台入口在左侧导航「管理台」。
+  （先向云端复核登录密码）。4.10.6 起扩展内不再提供管理员控制台：管理后台已迁至 akso-cloud 的 `/admin`
+  （`https://www.dragonrain.top/admin`），原 `ui/profile/admin-panel.ts`、`ui/sidebar-admin.ts`、
+  `background/core/cloud-admin.ts` 及相关消息已删除。
 - 不再提供浏览器授权/设备流登录 UI；设备流后端接口仅保留兼容旧集成。
 - 账号切换键位：A/D 当前项目内循环盒子，W/S 跨项目循环；`tools/verify/verify-acct-grid.mjs` 等覆盖。
 - 更新路径：登录后个人中心「软件更新」走扩展内自更新（云端 `latest.json`、下载校验写入后确认重新加载），

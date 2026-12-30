@@ -31,15 +31,11 @@
           <span class="sb-nav-icon" aria-hidden="true">◉</span>
           <span>自动截图</span>
         </a>
-        <a id="pf-nav-profile" class="sb-nav-item is-active" href="profile.html" aria-current="page">
+        <a class="sb-nav-item is-active" href="profile.html" aria-current="page">
           <span class="sb-nav-icon" aria-hidden="true">人</span>
           <span>个人中心</span>
         </a>
       </nav>
-      <a id="pf-nav-admin" class="sb-nav-item sb-admin-link" href="profile.html?view=admin" hidden>
-        <span class="sb-nav-icon" aria-hidden="true">盾</span>
-        <span>管理台</span>
-      </a>
       <div class="sb-side-foot">
         <span>个人中心</span>
         <span class="sb-foot-right">
@@ -50,7 +46,7 @@
 
     <main class="wrap sb-main">
       <header class="pf-head">
-        <h2 id="pf-page-title">个人中心</h2>
+        <h2>个人中心</h2>
       </header>
       <p id="pf-account-notice" class="pf-account-notice" role="status" hidden></p>
 
@@ -227,7 +223,7 @@
             </div>
           </div>
 
-          <div id="pf-subtabs" class="pf-subtabs" role="tablist" aria-label="云端账号设置">
+          <div class="pf-subtabs" role="tablist" aria-label="云端账号设置">
             <button id="pf-tab-profile" class="pf-subtab is-active" type="button" role="tab" aria-selected="true" aria-controls="pf-profile-panel">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>个人资料
             </button>
@@ -341,121 +337,6 @@
             </div>
           </form>
 
-          <section id="pf-admin-panel" class="pf-subpanel pf-admin" role="tabpanel" aria-label="管理台" hidden>
-            <div class="pf-admin-head">
-              <div>
-                <h4>管理员控制台</h4>
-                <p class="pf-field-hint">维护 Akso Cloud 用户、发信、更新公告与审计记录。仅管理员账号可进入。</p>
-              </div>
-              <button id="pf-admin-refresh" class="pf-btn" type="button">刷新当前页</button>
-            </div>
-            <div class="pf-admin-nav" role="tablist" aria-label="管理功能">
-              <button class="pf-admin-navbtn is-active" type="button" role="tab" aria-selected="true" aria-controls="pf-admin-users" data-admin-section="users">用户</button>
-              <button class="pf-admin-navbtn" type="button" role="tab" aria-selected="false" aria-controls="pf-admin-mail" data-admin-section="mail">发信</button>
-              <button class="pf-admin-navbtn" type="button" role="tab" aria-selected="false" aria-controls="pf-admin-announcements" data-admin-section="announcements">更新公告</button>
-              <button class="pf-admin-navbtn" type="button" role="tab" aria-selected="false" aria-controls="pf-admin-audit" data-admin-section="audit">审计</button>
-            </div>
-            <p id="pf-admin-notice" class="pf-form-status pf-admin-notice" role="status" aria-live="polite" hidden></p>
-
-            <div id="pf-admin-users" class="pf-admin-section" role="tabpanel" aria-label="用户管理">
-              <div id="pf-admin-stats" class="pf-grid pf-admin-stats" aria-label="云端规模"></div>
-              <div class="pf-admin-block">
-                <div class="pf-admin-block-head">
-                  <div>
-                    <h5>用户</h5>
-                    <p id="pf-admin-users-desc" class="pf-field-hint">加载中…</p>
-                  </div>
-                  <button id="pf-admin-new-user" class="pf-btn pf-btn-primary" type="button">新建用户</button>
-                </div>
-                <div class="pf-admin-toolbar">
-                  <input id="pf-admin-user-search" type="search" placeholder="按邮箱或名字筛选…" autocomplete="off" aria-label="按邮箱或名字筛选用户" />
-                  <select id="pf-admin-user-status" aria-label="按状态筛选用户">
-                    <option value="all">全部状态</option>
-                    <option value="active">正常</option>
-                    <option value="disabled">已停用</option>
-                  </select>
-                </div>
-                <div class="pf-admin-table-wrap">
-                  <table class="pf-admin-table">
-                    <thead>
-                      <tr><th>用户</th><th>站点</th><th>账号</th><th>会话</th><th>角色</th><th>状态</th><th>操作</th></tr>
-                    </thead>
-                    <tbody id="pf-admin-user-rows"></tbody>
-                  </table>
-                </div>
-                <p id="pf-admin-users-empty" class="pf-admin-empty" hidden>没有符合条件的用户。</p>
-              </div>
-            </div>
-
-            <div id="pf-admin-mail" class="pf-admin-section" role="tabpanel" aria-label="发信管理" hidden>
-              <div class="pf-admin-block">
-                <div class="pf-admin-block-head">
-                  <div>
-                    <h5>发信记录</h5>
-                    <p id="pf-admin-mail-desc" class="pf-field-hint">验证码邮件的发送记录；正文请到发信邮箱查看。</p>
-                  </div>
-                </div>
-                <div class="pf-admin-toolbar pf-admin-mail-test">
-                  <input id="pf-admin-mail-to" type="email" placeholder="留空则发给当前管理员邮箱" autocomplete="off" aria-label="测试邮件收件邮箱" />
-                  <button id="pf-admin-mail-test" class="pf-btn" type="button">发测试邮件</button>
-                </div>
-                <p id="pf-admin-mail-feedback" class="pf-form-status" role="status" aria-live="polite" hidden></p>
-                <div class="pf-admin-table-wrap">
-                  <table class="pf-admin-table">
-                    <thead><tr><th>收件邮箱</th><th>发出时间</th><th>状态</th><th>尝试次数</th></tr></thead>
-                    <tbody id="pf-admin-mail-rows"></tbody>
-                  </table>
-                </div>
-                <p id="pf-admin-mail-empty" class="pf-admin-empty" hidden>暂无发信记录。</p>
-              </div>
-            </div>
-
-            <div id="pf-admin-announcements" class="pf-admin-section" role="tabpanel" aria-label="更新公告" hidden>
-              <form id="pf-admin-ann-form" class="pf-admin-block" novalidate>
-                <div class="pf-admin-block-head">
-                  <div>
-                    <h5>发布更新公告</h5>
-                    <p class="pf-field-hint">发布会同步发送钉钉更新通知；发布后不可修改或删除，请确认内容后再提交。</p>
-                  </div>
-                </div>
-                <div class="pf-admin-form-grid">
-                  <label class="pf-admin-field"><span>周起始（周一）</span><input id="pf-admin-ann-week" type="date" required /></label>
-                  <label class="pf-admin-field"><span>项目</span><select id="pf-admin-ann-project"><option value="akso-pass">akso-pass</option><option value="akso-workbench">akso-workbench</option><option value="akso-cloud">akso-cloud</option></select></label>
-                  <label class="pf-admin-field"><span>版本（可空）</span><input id="pf-admin-ann-version" type="text" maxlength="24" placeholder="4.5.2" autocomplete="off" /></label>
-                  <label class="pf-admin-field"><span>标题</span><input id="pf-admin-ann-title" type="text" maxlength="80" placeholder="一句话概括这周" autocomplete="off" required /></label>
-                </div>
-                <label class="pf-admin-field"><span>摘要（可空）</span><textarea id="pf-admin-ann-summary" rows="2" maxlength="600" placeholder="本次更新解决什么问题、带来什么变化"></textarea></label>
-                <label class="pf-admin-field"><span>更新内容（一行一条，1–12 条）</span><textarea id="pf-admin-ann-items" rows="4" maxlength="3000" placeholder="用户能感知的变化，一条一句" required></textarea></label>
-                <label class="pf-admin-field"><span>链接（可空，仅 http/https）</span><input id="pf-admin-ann-link" type="url" maxlength="300" placeholder="https://github.com/…" autocomplete="off" /></label>
-                <p id="pf-admin-ann-feedback" class="pf-form-status" role="status" aria-live="polite" hidden></p>
-                <div class="pf-admin-form-foot"><button id="pf-admin-ann-submit" class="pf-btn pf-btn-primary" type="submit">发布并通知</button><span class="pf-field-hint">发布后不可修改或删除</span></div>
-              </form>
-              <div class="pf-admin-block">
-                <div class="pf-admin-block-head"><h5>已发布公告</h5></div>
-                <div class="pf-admin-table-wrap">
-                  <table class="pf-admin-table">
-                    <thead><tr><th>周起始</th><th>项目</th><th>版本</th><th>标题</th><th>钉钉通知</th><th>发布时间</th></tr></thead>
-                    <tbody id="pf-admin-ann-rows"></tbody>
-                  </table>
-                </div>
-                <p id="pf-admin-ann-empty" class="pf-admin-empty" hidden>暂无公告。</p>
-              </div>
-            </div>
-
-            <div id="pf-admin-audit" class="pf-admin-section" role="tabpanel" aria-label="管理审计" hidden>
-              <div class="pf-admin-block">
-                <div class="pf-admin-block-head"><h5>最近管理操作</h5></div>
-                <p class="pf-field-hint">显示最近的用户维护、发信与公告操作，不含密码或令牌。</p>
-                <div class="pf-admin-table-wrap">
-                  <table class="pf-admin-table">
-                    <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>说明</th></tr></thead>
-                    <tbody id="pf-admin-audit-rows"></tbody>
-                  </table>
-                </div>
-                <p id="pf-admin-audit-empty" class="pf-admin-empty" hidden>暂无审计记录。</p>
-              </div>
-            </div>
-          </section>
         </div>
       </section>
 

@@ -225,7 +225,7 @@ npm run verify:list       # 列出回归脚本（不跑）
 | `src/background/core/tab-rules.ts`（DNR 规则） | `npm run verify -- --only v310` + **手工确认规则是逐条安装的**（`updateSessionRules` 是原子批量，一批被拒会连坐） |
 | `src/content/shield-main.ts`（平面补丁） | 至少跑 `--only defect` 与 `--only jarhygiene`（这两个覆盖串号与会话卫生） |
 | `src/content/auto-login.ts`（填表节奏） | `--only fillrhythm`（9/9）与 `--only autologin`（5/5） |
-| 云端数据源 / 账号入口相关（`cloud-account` / `cloud-admin` / `cloud-store` / 个人中心） | `--only dynsnap` + `node tools/verify/verify-cloud-console.mjs`；邮箱验证码重置、管理员管理台与看密码另有该脚本真起 Chromium 覆盖。4.9.26 起不再提供浏览器授权登录（设备流后端仅保留供旧集成）。 |
+| 云端数据源 / 账号入口相关（`cloud-account` / `cloud-store` / 个人中心） | `--only dynsnap` + `node tools/verify/verify-cloud-console.mjs`；邮箱验证码重置、看密码，以及四个页面已无管理台入口另有该脚本真起 Chromium 覆盖（4.10.6 起管理后台在 akso-cloud `/admin`）。4.9.26 起不再提供浏览器授权登录（设备流后端仅保留供旧集成）。 |
 | `src/ui/**`（popup / parallel / wheel） | 无自动化覆盖 ⇒ **必须浏览器装载实测**。★ 改完要在 `chrome://extensions` **点「重新加载」**——Chrome 会缓存扩展 SW 脚本，直接重启浏览器也可能复用旧脚本 |
 | `manifest.json` | ① 版本号与另两处一致（规则 7）；② 新增权限是否真的必要；③ `content_scripts` 的 `world` / `run_at` 未被动过 |
 | `scripts/build.mjs` | ① `format: 'iife'` 与 `target: chrome110` 未变；② `entryPoints` 与 `manifest.json` 引用的产物**一一对应**（漏一个 = 装载时报"找不到文件"，而那是运行期才发现的） |

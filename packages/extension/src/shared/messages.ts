@@ -98,9 +98,6 @@ export type RuntimeRequest =
   | { kind: 'cloud.account.dingtalkBindAck' }
   | { kind: 'cloud.account.dingtalkUnbind' }
   | { kind: 'cloud.account.dingtalkActivate' }
-  /** 管理台页面通过后台访问管理员 API（不把云端令牌交给页面）。 */
-  | { kind: 'cloud.admin.access' }
-  | { kind: 'cloud.admin.request'; method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; path: string; body?: unknown }
   /* ---- 实例状态轮盘（v3.15：Alt+W）---- */
   | { kind: 'status.context' }
   | { kind: 'status.load' }
@@ -186,8 +183,6 @@ export type RuntimeResponse =
   | { kind: 'cloud.account.dingtalkBindAck'; result: Result<{ ok: true }> }
   | { kind: 'cloud.account.dingtalkUnbind'; result: Result<CloudDingTalkBindState> }
   | { kind: 'cloud.account.dingtalkActivate'; result: Result<CloudDingTalkBindState> }
-  | { kind: 'cloud.admin.access'; result: Result<{ admin: boolean }> }
-  | { kind: 'cloud.admin.request'; result: Result<unknown> }
   /* ---- 实例状态轮盘（v3.15：Alt+W）---- */
   | { kind: 'status.context'; result: Result<StatusContext> }
   | { kind: 'status.load'; result: Result<StatusList> }

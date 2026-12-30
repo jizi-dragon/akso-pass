@@ -8,7 +8,6 @@ import type {
 } from '../../shared/messages';
 import { ALL_SITES_ORIGIN } from '../../shared/site-origin';
 import { send } from '../send';
-import { PROFILE_AUTH_VIEW_EVENT } from './admin-panel';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -237,7 +236,6 @@ function setAuthView(next: AuthView): void {
   guestEl.hidden = next !== 'guest';
   memberEl.hidden = next !== 'member';
   for (const section of authOnlyEls) section.hidden = next !== 'member';
-  window.dispatchEvent(new CustomEvent(PROFILE_AUTH_VIEW_EVENT, { detail: next }));
 }
 
 function resetSiteAccessPrompt(): void {

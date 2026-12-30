@@ -19,7 +19,6 @@ import {
   type TranslationSettings,
 } from '../../shared/translate-settings';
 import { shortcutsPageText, shortcutsPageUrl } from '../../shared/browser-env';
-import { initSidebarAdmin } from '../sidebar-admin';
 import { ENGINE_LABEL, type EngineId } from '../../shared/engines';
 import {
   clearTranslationHistory,
@@ -602,4 +601,3 @@ async function init(): Promise<void> {
 }
 
 void init();
-initSidebarAdmin();

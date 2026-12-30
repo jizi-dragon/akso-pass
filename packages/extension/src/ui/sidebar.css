@@ -1,6 +1,6 @@
 /* 侧边导航共享外壳 */
 
-/* 管理台入口由脚本按管理员身份解除 hidden；本文件后续的 flex 布局不能盖过 hidden。 */
+/* 侧栏隐藏项：后续的 flex 布局不能盖过 hidden。 */
 .sb-side [hidden] {
   display: none !important;
 }
@@ -126,27 +126,6 @@ body {
   gap: var(--sp-2);
 }
 
-/* 管理台是独立入口：常驻在侧栏底部，不属于四项主菜单。 */
-.sb-admin-link {
-  margin-top: auto;
-  border: 1px solid color-mix(in srgb, var(--sb-brand) 22%, var(--sb-border));
-  background: color-mix(in srgb, var(--sb-brand-soft-2) 72%, var(--sb-surface));
-  color: var(--sb-brand);
-}
-
-.sb-admin-link:hover {
-  background: var(--sb-brand-soft);
-  color: var(--sb-brand);
-}
-
-.sb-admin-link.is-active {
-  border-color: color-mix(in srgb, var(--sb-brand) 35%, var(--sb-border));
-}
-
-.sb-side:has(.sb-admin-link:not([hidden])) .sb-side-foot {
-  margin-top: 0;
-}
-
 .sb-side-foot > span:first-child {
   white-space: nowrap;
 }
@@ -193,10 +172,6 @@ body {
   .sb-nav-item {
     width: auto;
     white-space: nowrap;
-  }
-  .sb-admin-link {
-    margin-top: 0;
-    margin-left: auto;
   }
   .sb-side-foot {
     display: none;

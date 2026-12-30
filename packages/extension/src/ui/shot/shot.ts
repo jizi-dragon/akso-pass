@@ -10,7 +10,6 @@ import type {
 } from '../../shared/types';
 import { shotDb } from '../../storage/shot-db';
 import { send } from '../send';
-import { initSidebarAdmin } from '../sidebar-admin';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -454,7 +453,6 @@ chrome.runtime.onMessage.addListener((message: unknown) => {
 });
 
 el('ver-chip').textContent = `v${EXT_VERSION}`;
-initSidebarAdmin();
 void (async () => {
   await refreshSessions(false);
   await refreshRunning();

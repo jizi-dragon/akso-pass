@@ -258,7 +258,72 @@ const exe = findChromium();
 if (!exe) {
   console.log('\n  ⚠ 找不到 playwright 的 Chromium，跳过运行期断言');
 } else {
-  console.log('\n=== ④ 运行期：计数（不丢项）+ 定尺几何 ===');
+console.log('\n=== ③-c Alt+Q 起始盒：站点绑定 → 所属项目 → 全局 ===');
+{
+  const { build } = await import(pathToFileURL(path.join(ROOT, 'node_modules/esbuild/lib/main.js')).href);
+  const outfile = path.join(ROOT, 'tmp', 'wheel-context-under-test.mjs');
+  await build({
+    entryPoints: [path.join(SRC, 'background/core/wheel-context.ts')],
+    outfile, bundle: true, format: 'esm', platform: 'node', target: 'node20', logLevel: 'silent',
+  });
+  const { pickWheelPreferredBox } = await import(pathToFileURL(outfile).href);
+  const sites = [
+    { id: 's1', host: 'a.example.com', projectId: 'p1' },
+    { id: 's2', host: 'b.example.com', projectId: 'p2' },
+    { id: 's3', host: 'c.example.com', projectId: '' },
+    { id: 's4', host: 'd.example.com', projectId: 'p4' },
+    { id: 's5', host: 'f.example.com', projectId: 'p7' },
+    { id: 's6', host: 'g.example.com', projectId: '' },
+    { id: 's7', host: 'h.example.com', projectId: 'p9' },
+  ];
+  const boxes = [
+    { name: '甲禁用绑定', projectId: 'p1', siteId: 's1', disabled: true, count: 3 },
+    { name: '甲空绑定', projectId: 'p1', siteId: 's1', disabled: false, count: 0 },
+    { name: '甲项目首盒', projectId: 'p1', siteId: '', disabled: false, count: 1 },
+    { name: '甲专属绑定', projectId: 'p1', siteId: 's1', disabled: false, count: 2 },
+    { name: '乙禁用项目盒', projectId: 'p2', siteId: '', disabled: true, count: 2 },
+    { name: '乙空绑定', projectId: 'p2', siteId: 's2', disabled: false, count: 0 },
+    { name: '乙项目首盒', projectId: 'p2', siteId: '', disabled: false, count: 1 },
+    { name: '丙专属绑定', projectId: 'p9', siteId: 's3', disabled: false, count: 1 },
+    { name: '丁禁用绑定', projectId: 'p4', siteId: 's4', disabled: true, count: 2 },
+    { name: '丁空绑定', projectId: 'p4', siteId: 's4', disabled: false, count: 0 },
+    { name: '丁项目首盒', projectId: 'p4', siteId: '', disabled: false, count: 1 },
+    { name: '己禁用盒', projectId: 'p7', siteId: '', disabled: true, count: 3 },
+    { name: '己空盒', projectId: 'p7', siteId: '', disabled: false, count: 0 },
+    { name: '辛绑定一', projectId: 'p9', siteId: 's7', disabled: false, count: 1 },
+    { name: '辛绑定二', projectId: 'p9', siteId: 's7', disabled: false, count: 1 },
+    { name: '全局首盒', projectId: 'p6', siteId: '', disabled: false, count: 1 },
+  ];
+  const cases = [
+    ['站点绑定的可用盒优先于项目首盒（带端口仍匹配）', 'a.example.com:8443', '甲专属绑定', true],
+    ['禁用/空绑定盒跳过，落到所属项目首个可用盒', 'b.example.com', '乙项目首盒', true],
+    ['绑定盒跨项目仍优先于项目盒', 'c.example.com', '丙专属绑定', true],
+    ['绑定盒全部禁用/为空时跳到项目首个可用盒', 'd.example.com', '丁项目首盒', true],
+    ['无匹配站点回退全局（由轮盘第 0 页兜底）', 'e.example.com', '', false],
+    ['子域不模糊匹配', 'sub.a.example.com', '', false],
+    ['所属项目没有可用盒时回退全局', 'f.example.com', '', false],
+    ['站点不属于任何项目时不误选项目盒', 'g.example.com', '', false],
+    ['同一站点多个绑定盒按全局盒子顺序取首个', 'h.example.com', '辛绑定一', true],
+    ['空 host 不匹配任何站点', '', '', false],
+  ];
+  let badContext = 0;
+  for (const [label, host, wantBox, wantMatched] of cases) {
+    const got = pickWheelPreferredBox(host, sites, boxes);
+    if (got.preferredBox !== wantBox || got.matched !== wantMatched) {
+      fail(`${label}：期望 ${JSON.stringify(wantBox)}/${wantMatched}，实际 ${JSON.stringify(got)}`);
+      badContext++;
+    }
+  }
+  if (!badContext) ok(`${cases.length} 个三级匹配边界用例全部正确（站点绑定优先、禁用/空盒跳过、项目与全局回退）`);
+  const swSrc = code('background/service-worker.ts');
+  if (/pickWheelPreferredBox\(host, state\.sites, state\.boxes\)/.test(swSrc)) {
+    ok('Service Worker 的 wheelContextFor 已接入统一的起始盒匹配函数');
+  } else {
+    fail('Service Worker 未接入 pickWheelPreferredBox —— 纯函数再对也无法影响 Alt+Q');
+  }
+}
+
+console.log('\n=== ④ 运行期：计数（不丢项）+ 定尺几何 ===');
   const { chromium } = await import(pathToFileURL(path.join(ROOT, 'node_modules/playwright-core/index.mjs')).href);
   const { build } = await import(pathToFileURL(path.join(ROOT, 'node_modules/esbuild/lib/main.js')).href);
   const browser = await chromium.launch({ executablePath: exe, headless: true });

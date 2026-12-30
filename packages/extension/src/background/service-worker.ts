@@ -123,7 +123,6 @@ import {
   getCloudAuth,
   invalidateCloudCache,
 } from './core/cloud-store';
-import { cloudAdminAccess, cloudAdminRequest } from './core/cloud-admin';
 import {
   activateDingTalk,
   ackDingTalkBind,
@@ -158,6 +157,7 @@ import {
 } from './core/instance-status';
 import { StatusCache } from './core/status-cache';
 import { hostNoPortOf, tabRules } from './core/tab-rules';
+import { pickWheelPreferredBox } from './core/wheel-context';
 import {
   deleteShotSession,
   deleteShotStep,
@@ -789,14 +789,6 @@ async function dispatch(req: RuntimeRequest, sender: chrome.runtime.MessageSende
     case 'cloud.account.dingtalkActivate': {
       const r = await tryRun(() => activateDingTalk());
       return { kind: 'cloud.account.dingtalkActivate', result: r };
-    }
-    case 'cloud.admin.access': {
-      const r = await tryRun(() => cloudAdminAccess());
-      return { kind: 'cloud.admin.access', result: r };
-    }
-    case 'cloud.admin.request': {
-      const r = await tryRun(() => cloudAdminRequest(req.method, req.path, req.body));
-      return { kind: 'cloud.admin.request', result: r };
     }
     //
     //   一句"点了没反应"背后**没有任何线索**。
@@ -1468,7 +1460,7 @@ async function openAccountWheelWindow(host: string, pendingAccountId: string, ta
   return createWheelWindow(host, pendingAccountId, tab);
 }
 
-// 取起始盒子：当前页站点所属项目的第一个可用盒（顺序即全局项目/盒子顺序）
+// 取起始盒子：当前页站点绑定的可用盒 → 所属项目的第一个可用盒 → 全局第一个可用盒（由轮盘第 0 页兜底）
 async function wheelContextFor(
   hostHint: string,
   tab?: chrome.tabs.Tab,
@@ -1484,8 +1476,6 @@ async function wheelContextFor(
   if (!host) {
     return { host: '', preferredBox: '', matched: false };
   }
-  const bare = hostNoPortOf(host);
-
   let state;
   try {
     state = await parallelStore.uiState();
@@ -1497,17 +1487,7 @@ async function wheelContextFor(
     return { host, preferredBox: '', matched: false };
   }
 
-  const site = state.sites.find((s) => hostNoPortOf(s.host) === bare);
-  if (!site || !site.projectId) {
-    return { host, preferredBox: '', matched: false };
-  }
-  const first = state.boxes.find(
-    (b) => !b.disabled && (b.projectId ?? '') === site.projectId && b.count > 0,
-  );
-  if (!first) {
-    return { host, preferredBox: '', matched: false };
-  }
-  return { host, preferredBox: first.name, matched: true };
+  return { host, ...pickWheelPreferredBox(host, state.sites, state.boxes) };
 }
 
 async function toggleAccountWheel(): Promise<void> {
